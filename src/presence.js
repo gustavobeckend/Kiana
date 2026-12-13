@@ -3,7 +3,7 @@ const {ActivityType}=require('discord.js');
 const {randomInt}=require('node:crypto');
 const INTERVAL_MS=5*60*1000;
 const STATUS_INTERVAL_MS=6*60*60*1000;
-const phrases=['Nada suspeito por aqui.','Hoje eu tô de boa.','Só mais uma partida.','Confia em mim. Ou não.','O silêncio é suspeito.','Eu não fiz nada.','Um pouco de caos faz bem.','Que a sorte esteja com vocês.','Só observando.','Nem tudo precisa fazer sentido.','Tudo sob controle. Talvez.','O resto é segredo.'];
+const phrases=["Nada suspeito por aqui.","Hoje eu tô de boa.","Eu não fiz nada.","Um pouco de caos faz bem.","Que a sorte esteja com vocês.","Só observando.","Nem tudo precisa fazer sentido.","O resto é segredo.","Tô preparando umas coisinhas novas.","Preparei uns fogos meio diferentes pra hoje.","Imagina, só imagina: você anda naturalmente e, do nada, BOOOM!... Ih, morreu...","Bora, a saideira! Essa é impossível perder.","Eu até podia desarmar todas elas, mas que graça teria?"];
 const games=['VALORANT','Counter-Strike 2','League of Legends','Overwatch 2','Rainbow Six Siege','Rocket League','Apex Legends','Marvel Rivals'];
 const shows=['Attack on Titan','Jujutsu Kaisen','Death Note','Cyberpunk: Edgerunners','Breaking Bad','Dark','Arcane','The Mentalist'];
 // ActivityType.Streaming is a cosmetic presence, not a video broadcast.
