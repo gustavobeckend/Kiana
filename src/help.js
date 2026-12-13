@@ -32,7 +32,7 @@ function commandSyntax(item,clientLocale){
   const option=item[5];
   const kind=lang==='en'?'type':'tipo',user=lang==='en'?'user':'usuario',channel=lang==='en'?'channel':'canal';
   if(option==='reset-user'||option==='reset-server'){const target=option==='reset-user'?user+':@user ':'';return {name,syntax:'/'+name+' '+target+kind+':<xp|bomb|all>',example:'/'+name+' '+target+kind+':xp'};}
-  if(option==='log')return {name,syntax:'/'+name+' ['+channel+']',example:'/'+name+' '+channel+':#logs'};
+  if(option==='log')return {name,syntax:'/'+name,example:'/'+name};
   const optionName=option==='page'?(lang==='en'?'page':'pagina'):option==='user'?(lang==='en'?'user':'usuario'):option==='language'?(lang==='en'?'language':'idioma'):'';
   const syntax='/'+name+(optionName?' '+(option==='language'?optionName+':<pt-br|en|es>':'['+optionName+']'):'');
   const example='/'+name+(optionName?' '+optionName+':'+(option==='page'?'2':option==='user'?'@user':'pt-br'):'');

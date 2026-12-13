@@ -2,6 +2,7 @@
 const {Events,PermissionFlagsBits:P,ChannelType,AuditLogEvent:A,escapeMarkdown}=require('discord.js');
 const {translator,locale}=require('./i18n');
 const {renderLog,imagePreview}=require('./log-card');
+const {enabledLog}=require('./log-options');
 const RED=0xed4245,GREEN=0x57f287,BLUE=0x5865f2;
 const limit=(v,n)=>Array.from(String(v??'')).slice(0,n).join('');
 const safe=v=>escapeMarkdown(limit(v,1000));
@@ -14,8 +15,10 @@ function logChannel(guild,id){
   if(!c.permissionsFor(me)?.has([P.ViewChannel,P.SendMessages,P.EmbedLinks,P.AttachFiles]))return null;
   return c;
 }
-async function sendLog(guild,store,payload){
-  const channel=logChannel(guild,store.get(guild.id).logChannelId);
+async function sendLog(guild,store,payload,category){
+  const cfg=store.get(guild.id);
+  if(!enabledLog(cfg,category))return false;
+  const channel=logChannel(guild,cfg.logChannelId);
   if(!channel)return false;
   try{await channel.send({...payload,allowedMentions:{parse:[]}});return true;}
   catch(error){if(payload.files){try{const embeds=payload.embeds?.map(({image,...e})=>e);await channel.send({embeds,allowedMentions:{parse:[]}});return true;}catch{}}
@@ -33,7 +36,11 @@ const auditNames=new Map([
   [A.MemberPrune,'Limpeza de membros'],[A.MemberMove,'Membro movido de call'],[A.MemberDisconnect,'Membro desconectado da call'],
   [A.ChannelCreate,'Canal criado'],[A.ChannelUpdate,'Canal alterado'],[A.ChannelDelete,'Canal excluído'],
   [A.ChannelOverwriteCreate,'Permissões de canal alteradas'],[A.ChannelOverwriteUpdate,'Permissões de canal alteradas'],[A.ChannelOverwriteDelete,'Permissões de canal alteradas'],
-  [A.RoleCreate,'Cargo criado'],[A.RoleUpdate,'Cargo alterado'],[A.RoleDelete,'Cargo excluído'],[A.GuildUpdate,'Servidor alterado']
+  [A.RoleCreate,'Cargo criado'],[A.RoleUpdate,'Cargo alterado'],[A.RoleDelete,'Cargo excluído'],[A.GuildUpdate,'Servidor alterado'],
+  [A.InviteCreate,'Convite criado'],[A.InviteUpdate,'Convite alterado'],[A.InviteDelete,'Convite excluído'],
+  [A.ThreadCreate,'Tópico criado'],[A.ThreadUpdate,'Tópico alterado'],[A.ThreadDelete,'Tópico excluído'],
+  [A.EmojiCreate,'Emoji criado'],[A.EmojiUpdate,'Emoji alterado'],[A.EmojiDelete,'Emoji excluído'],[A.StickerCreate,'Figurinha criada'],[A.StickerUpdate,'Figurinha alterada'],[A.StickerDelete,'Figurinha excluída'],
+  [A.MessagePin,'Mensagem fixada'],[A.MessageUnpin,'Mensagem desafixada']
 ].filter(([key])=>key!==undefined));
 function auditTitle(entry,botId){
   if(isBombAudit(entry,botId))return null;
@@ -48,10 +55,28 @@ function auditTitle(entry,botId){
   }
   return auditNames.get(entry.action)||null;
 }
+const auditGroups=new Map([
+  ['ban',[A.MemberBanAdd]],['unban',[A.MemberBanRemove]],['kick',[A.MemberKick,A.MemberPrune]],
+  ['voice_mod',[A.MemberMove,A.MemberDisconnect]],['member_roles',[A.MemberRoleUpdate]],
+  ['message_delete',[A.MessageDelete]],['message_bulk',[A.MessageBulkDelete]],
+  ['channels',[A.ChannelCreate,A.ChannelUpdate,A.ChannelDelete,A.MessagePin,A.MessageUnpin]],
+  ['permissions',[A.ChannelOverwriteCreate,A.ChannelOverwriteUpdate,A.ChannelOverwriteDelete]],
+  ['roles',[A.RoleCreate,A.RoleUpdate,A.RoleDelete]],['server',[A.GuildUpdate]],
+  ['invites',[A.InviteCreate,A.InviteUpdate,A.InviteDelete]],['threads',[A.ThreadCreate,A.ThreadUpdate,A.ThreadDelete]],
+  ['expressions',[A.EmojiCreate,A.EmojiUpdate,A.EmojiDelete,A.StickerCreate,A.StickerUpdate,A.StickerDelete]]
+].flatMap(([key,actions])=>actions.filter(a=>a!==undefined).map(a=>[a,key])));
+function auditCategory(entry){
+  if(entry.action===A.MemberUpdate){
+    if(entry.changes?.some(c=>c.key==='communication_disabled_until'))return 'timeout';
+    if(entry.changes?.some(c=>c.key==='mute'||c.key==='deaf'))return 'voice_mod';
+  }
+  return auditGroups.get(entry.action);
+}
 async function auditLog(entry,guild,store){
   const title=auditTitle(entry,guild.client.user?.id);if(!title)return;
   const cfg=store.get(guild.id),t=translator(cfg);
-  if(!logChannel(guild,cfg.logChannelId))return;
+  const category=auditCategory(entry);
+  if(!enabledLog(cfg,category)||!logChannel(guild,cfg.logChannelId))return;
   const channelId=entry.extra?.channel?.id||entry.extra?.channelId;
   if(channelId===cfg.logChannelId)return;
   const fields=[];
@@ -65,12 +90,12 @@ async function auditLog(entry,guild,store){
   if(changed)fields.push({name:t('Alterações'),value:limit(changed,1024)});
   const timeout=(entry.changes||[]).find(c=>c.key==='communication_disabled_until');
   if(timeout?.new){const ms=Date.parse(timeout.new);if(Number.isFinite(ms))fields.push({name:t('Até'),value:'<t:'+Math.floor(ms/1000)+':F>'});}
-  await sendLog(guild,store,{embeds:[{...userEmbed(null,entry.targetId,RED),title:t(title),fields}]});
+  await sendLog(guild,store,{embeds:[{...userEmbed(null,entry.targetId,RED),title:t(title),fields}]},category);
 }
-async function deleted(message,store){
+async function deleted(message,store,category='message_delete'){
   const guild=message.guild;if(!guild)return;
   const cfg=store.get(guild.id),channel=logChannel(guild,cfg.logChannelId);
-  if(!channel||message.channelId===channel.id||message.author?.bot||message.webhookId||message.system)return;
+  if(!enabledLog(cfg,category)||!channel||message.channelId===channel.id||message.author?.bot||message.webhookId||message.system)return;
   const t=translator(cfg);
   const content=message.partial||typeof message.content!=='string'?t('Conteúdo indisponível no cache.'):message.content||t('Sem texto.');
   const attachments=[...(message.attachments?.values()||[])];
@@ -82,7 +107,7 @@ async function deleted(message,store){
     const png=await renderLog({heading:t('Mensagem de texto deletada'),channel:'#'+(message.channel?.name||message.channelId),name:message.author?.globalName||message.author?.username||t('Desconhecido'),content,attachments:names,preview,date:new Date(message.createdTimestamp||Date.now()).toLocaleString(locale(cfg)),id:message.id});
     if(png.length<=8*1024*1024){file={attachment:png,name:'mensagem.png'};embed.image={url:'attachment://mensagem.png'};}
   }catch(error){console.error('Falha ao recriar mensagem apagada:',error.message);}
-  await sendLog(guild,store,{embeds:[embed],...(file?{files:[file]}:{})});
+  await sendLog(guild,store,{embeds:[embed],...(file?{files:[file]}:{})},category);
 }
 function registerLogs(client,store){
   const on=(event,fn)=>client.on(event,(...args)=>{void Promise.resolve().then(()=>fn(...args)).catch(error=>console.error('Falha no evento de log:',error.message));});
@@ -90,34 +115,60 @@ function registerLogs(client,store){
     if(oldState.channelId===state.channelId||state.member?.user.bot)return;
     const guild=state.guild,cfg=store.get(guild.id);if(!logChannel(guild,cfg.logChannelId))return;
     const t=translator(cfg),id=state.id,user=state.member?.user||oldState.member?.user;
+    const category=oldState.channelId&&state.channelId?'voice_move':state.channelId?'voice_join':'voice_leave';
+    if(!enabledLog(cfg,category))return;
     const title=oldState.channelId&&state.channelId?'Mudou de canal de voz':state.channelId?'Entrou no canal de voz':'Saiu do canal de voz';
     const description='<@'+id+'>\n'+(oldState.channelId?t('De')+': <#'+oldState.channelId+'>\n':'')+(state.channelId?t('Para')+': <#'+state.channelId+'>':'');
-    await sendLog(guild,store,{embeds:[{...userEmbed(user,id,GREEN),title:t(title),description}]});
+    await sendLog(guild,store,{embeds:[{...userEmbed(user,id,GREEN),title:t(title),description}]},category);
   });
   on(Events.MessageDelete,m=>deleted(m,store));
   on(Events.MessageBulkDelete,async(messages,channel)=>{
     if(!channel.guild)return;
-    const cfg=store.get(channel.guild.id);if(!logChannel(channel.guild,cfg.logChannelId)||channel.id===cfg.logChannelId)return;
+    const cfg=store.get(channel.guild.id);if(!enabledLog(cfg,'message_bulk')||!logChannel(channel.guild,cfg.logChannelId)||channel.id===cfg.logChannelId)return;
     const t=translator(cfg),list=[...messages.values()].filter(m=>!m.author?.bot&&!m.webhookId);
-    await sendLog(channel.guild,store,{embeds:[{title:t('Mensagens apagadas em massa'),color:RED,description:'<#'+channel.id+'>\n'+list.length+' '+t('mensagens')+'\n'+t('Até 20 mensagens detalhadas por exclusão em massa.'),timestamp:stamp()}]});
-    for(const message of list.slice(0,20))await deleted(message,store);
+    await sendLog(channel.guild,store,{embeds:[{title:t('Mensagens apagadas em massa'),color:RED,description:'<#'+channel.id+'>\n'+list.length+' '+t('mensagens')+'\n'+t('Até 20 mensagens detalhadas por exclusão em massa.'),timestamp:stamp()}]},'message_bulk');
+    for(const message of list.slice(0,20))await deleted(message,store,'message_bulk');
   });
   on(Events.GuildMemberUpdate,async(oldMember,member)=>{
     if(member.user.bot)return;
     const guild=member.guild,cfg=store.get(guild.id);if(!logChannel(guild,cfg.logChannelId))return;
     const t=translator(cfg);
-    if(!oldMember.partial&&oldMember.nickname!==member.nickname)await sendLog(guild,store,{embeds:[{...userEmbed(member.user,member.id,GREEN),title:t('Nickname alterado'),fields:[{name:t('Antigo nickname'),value:safe(oldMember.nickname||t('Nenhum apelido'))},{name:t('Novo nickname'),value:safe(member.nickname||t('Nenhum apelido'))}]}]});
-    if(!oldMember.partial&&oldMember.avatar!==member.avatar)await avatars(guild,store,oldMember,member);
+    if(enabledLog(cfg,'nickname')&&!oldMember.partial&&oldMember.nickname!==member.nickname)await sendLog(guild,store,{embeds:[{...userEmbed(member.user,member.id,GREEN),title:t('Nickname alterado'),fields:[{name:t('Antigo nickname'),value:safe(oldMember.nickname||t('Nenhum apelido'))},{name:t('Novo nickname'),value:safe(member.nickname||t('Nenhum apelido'))}]}]},'nickname');
+    if(enabledLog(cfg,'avatar')&&!oldMember.partial&&oldMember.avatar!==member.avatar)await avatars(guild,store,oldMember,member);
   });
   on(Events.UserUpdate,async(oldUser,user)=>{
-    if(user.bot||oldUser.partial||oldUser.avatar===user.avatar)return;
-    for(const guild of client.guilds.cache.values())if(guild.members.cache.has(user.id)&&logChannel(guild,store.get(guild.id).logChannelId))await avatars(guild,store,oldUser,user);
+    if(user.bot||oldUser.partial)return;
+    for(const guild of client.guilds.cache.values()){
+      if(!guild.members.cache.has(user.id))continue;
+      const cfg=store.get(guild.id),t=translator(cfg);
+      if(!logChannel(guild,cfg.logChannelId))continue;
+      if(enabledLog(cfg,'avatar')&&oldUser.avatar!==user.avatar)await avatars(guild,store,oldUser,user);
+      if(enabledLog(cfg,'username')&&(oldUser.username!==user.username||oldUser.globalName!==user.globalName))await sendLog(guild,store,{embeds:[{...userEmbed(user,user.id,BLUE),title:t('Nome de usuário alterado'),fields:[{name:t('Antes'),value:safe(oldUser.username+' / '+(oldUser.globalName||oldUser.username))},{name:t('Depois'),value:safe(user.username+' / '+(user.globalName||user.username))}]}]},'username');
+    }
+  });
+  on(Events.MessageUpdate,async(before,after)=>{
+    const guild=after.guild;if(!guild||after.author?.bot||after.webhookId||after.system||before.partial||after.partial||typeof before.content!=='string'||typeof after.content!=='string'||before.content===after.content)return;
+    const cfg=store.get(guild.id);if(!enabledLog(cfg,'message_edit')||after.channelId===cfg.logChannelId||!logChannel(guild,cfg.logChannelId))return;
+    const t=translator(cfg);
+    await sendLog(guild,store,{embeds:[{...userEmbed(after.author,after.author?.id,BLUE),title:t('Mensagem editada'),description:'<#'+after.channelId+'> [ID '+after.id+']',fields:[{name:t('Antes'),value:limit(before.content||t('Sem texto.'),1000)},{name:t('Depois'),value:limit(after.content||t('Sem texto.'),1000)}]}]},'message_edit');
+  });
+  on(Events.GuildMemberAdd,async member=>{
+    if(member.user.bot)return;
+    const cfg=store.get(member.guild.id),t=translator(cfg);
+    if(!enabledLog(cfg,'member_join'))return;
+    await sendLog(member.guild,store,{embeds:[{...userEmbed(member.user,member.id,GREEN),title:t('Membro entrou no servidor'),description:'<@'+member.id+'>',fields:[{name:t('Conta criada em'),value:'<t:'+Math.floor(member.user.createdTimestamp/1000)+':F>'}]}]},'member_join');
+  });
+  on(Events.GuildMemberRemove,async member=>{
+    if(member.user.bot)return;
+    const cfg=store.get(member.guild.id),t=translator(cfg);
+    if(!enabledLog(cfg,'member_leave'))return;
+    await sendLog(member.guild,store,{embeds:[{...userEmbed(member.user,member.id,RED),title:t('Membro saiu do servidor'),description:'<@'+member.id+'>'}]},'member_leave');
   });
   on(Events.GuildAuditLogEntryCreate,(entry,guild)=>auditLog(entry,guild,store));
 }
 async function avatars(guild,store,oldUser,user){
   const t=translator(store.get(guild.id));
   const u=user.user||user;
-  await sendLog(guild,store,{embeds:[{...userEmbed(u,user.id,BLUE),title:t('Avatar alterado'),description:t('Avatar anterior'),image:{url:oldUser.displayAvatarURL({size:256,extension:'png'})}},{color:BLUE,description:t('Novo avatar'),image:{url:user.displayAvatarURL({size:256,extension:'png'})}}]});
+  await sendLog(guild,store,{embeds:[{...userEmbed(u,user.id,BLUE),title:t('Avatar alterado'),description:t('Avatar anterior'),image:{url:oldUser.displayAvatarURL({size:256,extension:'png'})}},{color:BLUE,description:t('Novo avatar'),image:{url:user.displayAvatarURL({size:256,extension:'png'})}}]},'avatar');
 }
-module.exports={registerLogs,sendLog,logChannel,isBombAudit,auditTitle,deleted};
+module.exports={registerLogs,sendLog,logChannel,isBombAudit,auditTitle,auditCategory,deleted};
