@@ -1,5 +1,15 @@
 'use strict';
 const dict = {
+  "Não sei, algo mudou, mas não sei o que é.": {"en":"I don't know, something changed, but I don't know what.","es":"No sé, algo cambió, pero no sé qué."},
+  "A partir de agora, isso vai virar uma festa!": {"en":"From now on, this is going to be a party!","es":"¡A partir de ahora, esto se va a convertir en una fiesta!"},
+  "Bom, não sei que adm vocês irritaram, mas acho que ele veio devolver o favor.": {"en":"Well, I don't know which admin you annoyed, but I think they're returning the favor.","es":"Bueno, no sé a qué admin molestaron, pero creo que vino a devolverles el favor."},
+  "Vish... nem digo nada, melhor eu até parar de digitar...": {"en":"Uh-oh... I'd better say nothing. Maybe I should stop typing...","es":"Uy... mejor no digo nada. Será mejor que deje de escribir..."},
+  "Imagina o quão legal seria se tudo explodisse?!": {"en":"Imagine how cool it would be if everything exploded?!","es":"¡¿Imagínense lo genial que sería si todo explotara?!"},
+  "Tá tudo tão tranquilo por aqui... até demais.": {"en":"It's so quiet around here... a little too quiet.","es":"Está todo tan tranquilo por aquí... demasiado tranquilo."},
+  "Se eu fosse vocês, pensaria duas vezes antes de mandar a próxima mensagem.": {"en":"If I were you, I'd think twice before sending the next message.","es":"Si fuera ustedes, lo pensaría dos veces antes de enviar el próximo mensaje."},
+  "Acabei de ouvir um clique estranho. Deve ser impressão minha...": {"en":"I just heard a strange click. Must be my imagination...","es":"Acabo de oír un clic extraño. Debe ser mi imaginación..."},
+  "Nada de suspeito acontecendo por aqui. Absolutamente nada.": {"en":"Nothing suspicious happening here. Absolutely nothing.","es":"Nada sospechoso está pasando por aquí. Absolutamente nada."},
+  "Espero que vocês tenham sorte hoje. Acho que vão precisar.": {"en":"I hope you're lucky today. I think you'll need it.","es":"Espero que tengan suerte hoy. Creo que la van a necesitar."},
   "Parabéns! Você alcançou uma nova patente!": {"en":"Congratulations! You reached a new rank!","es":"¡Felicidades! ¡Alcanzaste un nuevo rango!"},
   "Cargo recebido": {"en":"Role received","es":"Rol recibido"},
   "Cargos recebidos": {"en":"Roles received","es":"Roles recibidos"},

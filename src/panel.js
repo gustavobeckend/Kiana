@@ -2,6 +2,7 @@
 const { ChannelType, MessageFlags, PermissionFlagsBits, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
 const { duration, chanceText, totalUnits, validateBomb, MAX_BOMBS } = require('./bombs');
 const { translator, langOf, timeText } = require('./i18n');
+const {announceActivation}=require('./bomb-notices');
 const P = 'bomb:';
 const row = (...components) => ({ type: 1, components });
 const button = (action, label, style = 2, disabled = false) => ({ type: 2, custom_id: P + action, label, style, disabled });
@@ -92,7 +93,9 @@ async function handlePanel(i, store) {
   if (i.isChannelSelectMenu() && action === 'channel-select') {
     const channelIds = validChannelIds(i.guild, i.values);
     const next = store.set(i.guildId, { ...config, channelIds, enabled: config.enabled && channelIds.length > 0 });
-    return i.update(channelPanel(next, t('Canais atualizados.')));
+    await i.update(channelPanel(next, t('Canais atualizados.')));
+    await announceActivation(i.guild,config,next,store);
+    return;
   }
   if (i.isButton()) {
     if (action === 'channel-back') return update(config);
@@ -105,7 +108,9 @@ async function handlePanel(i, store) {
       const channelIds = validChannelIds(i.guild, config.channelIds || []);
       const next = store.set(i.guildId, { ...config, channelIds, enabled: channelIds.length > 0 });
       if (!next.enabled) return i.update(channelPanel(next, t('Selecione pelo menos um canal.')));
-      return update(next, '', t('Sistema ativado.'));
+      await update(next, '', t('Sistema ativado.'));
+      await announceActivation(i.guild,config,next,store);
+      return;
     }
     const bomb = config.bombs.find(b => b.id === id);
     if (action === 'new') {
