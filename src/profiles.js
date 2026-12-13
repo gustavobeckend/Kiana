@@ -2,6 +2,7 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getStats, ranking, immunity } = require('./stats');
 const { renderLeaderboard } = require('./leaderboard-card');
+const { renderProfile } = require('./profile-card');
 const format = n => n.toLocaleString('pt-BR');
 const commands = [
   new SlashCommandBuilder().setName('profile').setDescription('Mostra o perfil de bombas de um membro').setDMPermission(false)
@@ -72,7 +73,14 @@ async function handleProfiles(i, store) {
     }
     throw error;
   }
-  await i.editReply({ embeds: [profileEmbed(member, store.get(i.guildId))], allowedMentions });
+  const currentConfig = store.get(i.guildId);
+  try {
+    const png = await renderProfile(member, currentConfig);
+    await i.editReply({ files: [{ attachment: png, name: 'profile.png', description: 'Perfil de bombas de ' + member.displayName }], allowedMentions });
+  } catch (error) {
+    console.error('Falha ao renderizar profile:', error.message);
+    await i.editReply({ embeds: [profileEmbed(member, currentConfig)], allowedMentions });
+  }
   return true;
 }
 module.exports = { commands, profileEmbed, leaderboardEmbed, handleProfiles };
