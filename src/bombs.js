@@ -24,8 +24,8 @@ function parseDuration(input) {
   if (/^\d+$/.test(value)) {
     minutes = Number(value);
   } else {
-    const units = { d: 1440, dia: 1440, dias: 1440, h: 60, hr: 60, hrs: 60, hora: 60, horas: 60, m: 1, min: 1, mins: 1, minuto: 1, minutos: 1 };
-    const part = /\s*(\d+)\s*(dias?|d|horas?|hrs?|h|minutos?|mins?|m)/y;
+    const units = { d: 1440, dia: 1440, dias: 1440, 'día':1440, 'días':1440, day:1440, days:1440, h: 60, hr: 60, hrs: 60, hora: 60, horas: 60, hour:60, hours:60, m: 1, min: 1, mins: 1, minuto: 1, minutos: 1, minute:1, minutes:1 };
+    const part = /\s*(\d+)\s*(d[ií]as?|days?|d|horas?|hours?|hrs?|h|minutos?|minutes?|mins?|m)/y;
     let offset = 0;
     let previous = Infinity;
     while (offset < value.length) {
