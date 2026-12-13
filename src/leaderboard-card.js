@@ -28,7 +28,7 @@ function svgCard(data) {
   out+=txt(50,43,'KIANA',13,'#f2a4cc',700)+txt(50,71,'Leaderboard de bombas',29,'#fff4fa',700);
   out+=txt(1168,46,'RANKING DO SERVIDOR',13,'#c2a9c3',700,'end')+txt(1168,68,fmt(data.total)+' participantes',16,'#e6cee2',400,'end');
   if(!champ) {
-    out+=rect(28,100,1144,H-168,20,'#231d2b')+txt(600,H/2,'Ninguém recebeu uma bomba ainda.',28,'#f4e4f1',700,'middle')+txt(600,H/2+38,'O ranking aparece quando a primeira bomba cair.',17,'#bca8c2',400,'middle');
+    out+=rect(28,100,1144,H-168,20,'#231d2b')+txt(600,100+(H-168)/2+10,'Ninguém recebeu uma bomba ainda.',28,'#f4e4f1',700,'middle');
   }else{
     out+=rect(28,100,314,bottom-100,22,'#261d2b','stroke="#71415e" stroke-width="1.5"');
     out+=rect(44,117,68,32,16,'url(#pink)')+txt(78,139,'#1',19,'#241323',700,'middle');
@@ -50,7 +50,7 @@ function svgCard(data) {
     });
     if(!data.rows.length)out+=txt(766,230,'Ainda não há outros classificados.',20,'#c5b2c9',400,'middle');
   }
-  out+=txt(28,H-23,'Cada bomba conta. Quanto mais rara, mais pontos.',14,'#c4a9c2')+txt(1172,H-23,'Página '+data.current+'/'+data.pages,15,'#f2b5d8',700,'end')+'</svg>';
+  out+=txt(1172,H-23,'Página '+data.current+'/'+data.pages,15,'#f2b5d8',700,'end')+'</svg>';
   return out;
 }
 let init;
