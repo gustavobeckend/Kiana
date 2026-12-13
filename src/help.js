@@ -41,7 +41,6 @@ function commandSyntax(item,clientLocale){
   return {name,syntax,example};
 }
 const requirements={bombs:'Gerenciar Servidor',lang:'Gerenciar Servidor',xp:'Gerenciar Servidor e Gerenciar Cargos','reset-user':'Administrador','reset-server':'Administrador','set-log':'Administrador'};
-const pageNotes={Ajuda:"Os status de jogos, transmissões e frases alternam automaticamente a cada 2 horas."};
 const sessions=new Map();
 const display=content=>({type:10,content});
 const separator=()=>({type:14,divider:true,spacing:1});
@@ -57,7 +56,6 @@ function helpComponents(config,owner,id,page=0,clientLocale='pt-BR',expires=Date
     if(item[5])lines.push('**'+t('Exemplo')+':** `'+example+'`');
     components.push(display(lines.join('\n')));
   }
-  if(pageNotes[category.name])components.push(separator(),display(t(pageNotes[category.name])));
   components.push(separator(),display('-# Kiana '+t('Categoria')+' '+(page+1)+' '+t('de')+' '+categories.length));
   components.push(row({type:3,custom_id:custom('select'),placeholder:t('Selecionar categoria'),disabled,min_values:1,max_values:1,options:categories.map((c,n)=>({label:t(c.name),value:String(n),default:n===page}))}));
   components.push(row({type:2,custom_id:custom(String(Math.max(0,page-1))),emoji:{name:'◀️'},style:2,disabled:disabled||page===0},{type:2,custom_id:custom(String(Math.min(categories.length-1,page+1))),emoji:{name:'▶️'},style:2,disabled:disabled||page===categories.length-1}));

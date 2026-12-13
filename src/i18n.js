@@ -5,7 +5,6 @@ const dict = {
   "Exibe o perfil com bombas, pontos, XP, nível, mensagens e tempo em call.": {"en":"Shows a profile with bombs, points, XP, level, messages and voice time.","es":"Muestra el perfil con bombas, puntos, XP, nivel, mensajes y tiempo en voz."},
   "Ativa ou desativa o XP, configura cargos por nível e o canal de avisos de nível para call e reserva.": {"en":"Enable or disable XP, configure level roles and set the level-up channel for voice and fallback.","es":"Activa o desactiva XP, configura roles por nivel y el canal de avisos de nivel para voz y respaldo."},
   "Ativa, desativa e configura bombas, durações, chances, canais e cargos imunes.": {"en":"Enable, disable and configure bombs, durations, chances, channels and immune roles.","es":"Activa, desactiva y configura bombas, duraciones, probabilidades, canales y roles inmunes."},
-  "Os status de jogos, transmissões e frases alternam automaticamente a cada 2 horas.": {"en":"Game, streaming and phrase statuses alternate automatically every 2 hours.","es":"Los estados de juegos, transmisiones y frases alternan automáticamente cada 2 horas."},
   "Permissão necessária": {"en":"Required permission","es":"Permiso necesario"},
   "Gerenciar Servidor e Gerenciar Cargos": {"en":"Manage Server and Manage Roles","es":"Gestionar servidor y gestionar roles"},
   "Registro de atividade": {"en":"Activity log","es":"Registro de actividad"},
