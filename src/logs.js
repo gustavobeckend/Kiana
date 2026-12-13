@@ -21,12 +21,20 @@ async function sendLog(guild,store,payload,category){
   if(!enabledLog(cfg,category))return false;
   const channel=logChannel(guild,cfg.logChannelId);
   if(!channel)return false;
+  const embeds=payload.embeds?.map((embed,index)=>{
+    const {timestamp,...rest}=embed;
+    if(index!==0&&!timestamp)return rest;
+    const ms=timestamp?Date.parse(timestamp):Date.now();
+    const date='<t:'+Math.floor((Number.isFinite(ms)?ms:Date.now())/1000)+':f>';
+    return {...rest,description:(rest.description?rest.description+'\n\n':'')+date};
+  });
+  if(embeds)payload={...payload,embeds};
   try{await channel.send({...payload,allowedMentions:{parse:[]}});return true;}
   catch(error){if(payload.files){try{const embeds=payload.embeds?.map(({image,...e})=>e);await channel.send({embeds,allowedMentions:{parse:[]}});return true;}catch{}}
     console.error('Falha ao enviar log:',error.message);return false;}
 }
 function userEmbed(user,id,color){
-  return {color, ...(user?{author:{name:limit('@'+user.username,256),icon_url:user.displayAvatarURL({size:64})}}:{}),footer:{text:'ID: '+(id||user?.id||'?')},timestamp:stamp()};
+  return {color, ...(user?{author:{name:limit('@'+user.username,256),icon_url:user.displayAvatarURL({size:64})}}:{}),footer:{text:'ID: '+(id||user?.id||'?')}};
 }
 function isBombAudit(entry,botId){
   return entry.action===A.MemberUpdate&&entry.executorId===botId&&entry.reason==='Perlica: bomba aleatória';
