@@ -24,3 +24,12 @@ test('help rejeita interação sem sessão sem enviar aviso',async()=>{
   assert.equal(await handleHelp(i,{}),true);
   assert.equal(ack,1);
 });
+
+test('ajuda lista os 12 comandos, permissões e informações atuais',()=>{
+  const names=categories.flatMap(c=>c.items.map(i=>commandSyntax(i,'pt-BR').name));
+  assert.deepEqual([...names].sort(),['bombas','leaderboard-bomb','perfil','leaderboard-xp','leaderboard-call','leaderboard-messages','xp','lang','reset-user','reset-server','set-log','help'].sort());
+  const page=n=>helpComponents({lang:'pt-br'},'123','abc',n,'pt-BR',1000000)[0].components.map(x=>x.content||'').join('\n');
+  assert.match(page(3),/25 tipos de evento/);assert.match(page(3),/Administrador/);
+  assert.match(page(1),/3 XP por mensagem e 5 XP por minuto/);assert.match(page(4),/2 horas/);
+  assert.match(page(2),/Gerenciar Servidor e Gerenciar Cargos/);
+});

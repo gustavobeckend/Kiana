@@ -6,23 +6,23 @@ const HELP_IDLE_MS=300000;
 const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o painel de comandos da Kiana').setDescriptionLocalizations(localizations('Show Kiana command panel','Muestra el panel de comandos de Kiana','Exibe o painel de comandos da Kiana')).setDMPermission(false);
 const categories=[
   {name:'Bombas',items:[
-    ['bombs','Configurar bombas, chances, canais e cargos imunes.','bombas','bombas','bombs'],
+    ['bombs','Ativa, desativa e configura bombas, durações, chances, canais e cargos imunes.','bombas','bombas','bombs'],
     ['leaderboard-bomb','Exibe a classificação de pontos de bombas.','leaderboard-bomb','leaderboard-bomb','leaderboard-bomb','page']
   ]},
   {name:'Atividade e XP',items:[
-    ['profile','Exibe o perfil com bombas, XP, nível e tempo em call.','perfil','perfil','profile','user'],
+    ['profile','Exibe o perfil com bombas, pontos, XP, nível, mensagens e tempo em call.','perfil','perfil','profile','user'],
     ['leaderboard-xp','Exibe o ranking de XP e a progressão dos níveis.','leaderboard-xp','leaderboard-xp','leaderboard-xp','page'],
     ['leaderboard-call','Exibe o ranking por tempo em call.','leaderboard-call','leaderboard-call','leaderboard-call','page'],
     ['leaderboard-messages','Exibe o ranking por quantidade de mensagens enviadas.','leaderboard-messages','leaderboard-messages','leaderboard-messages','page']
   ]},
   {name:'Configuração',items:[
-    ['xp','Ativa ou desativa o XP, define o canal de level-up e configura cargos.','xp','xp','xp'],
+    ['xp','Ativa ou desativa o XP, configura cargos por nível e o canal de avisos de nível para call e reserva.','xp','xp','xp'],
     ['lang','Altera o idioma do bot no servidor.','lang','lang','lang','language']
   ]},
   {name:'Administração',items:[
     ['reset-user','Zera XP, bombas ou ambos de um membro mediante confirmação.','reset-user','reset-user','reset-user','reset-user'],
     ['reset-server','Zera XP, bombas ou ambos de todo o servidor mediante confirmação.','reset-server','reset-server','reset-server','reset-server'],
-    ['set-log','Configura ou desativa o canal privado de logs.','set-log','set-log','set-log','log']
+    ['set-log','Configura o canal privado de logs e seleciona quais dos 25 tipos de evento registrar.','set-log','set-log','set-log','log']
   ]},
   {name:'Ajuda',items:[
     ['help','Exibe este painel de comandos.','help','help','help']
@@ -40,6 +40,8 @@ function commandSyntax(item,clientLocale){
   const example='/'+name+(optionName?' '+optionName+':'+(option==='page'?'2':option==='user'?'@user':'pt-br'):'');
   return {name,syntax,example};
 }
+const requirements={bombs:'Gerenciar Servidor',lang:'Gerenciar Servidor',xp:'Gerenciar Servidor e Gerenciar Cargos','reset-user':'Administrador','reset-server':'Administrador','set-log':'Administrador'};
+const pageNotes={'Atividade e XP':"Os rankings de XP, call e mensagens exigem que o sistema de XP esteja ativo. 3 XP por mensagem e 5 XP por minuto em call.",Ajuda:"Os status de jogos, transmissões e frases alternam automaticamente a cada 2 horas."};
 const sessions=new Map();
 const display=content=>({type:10,content});
 const separator=()=>({type:14,divider:true,spacing:1});
@@ -51,9 +53,11 @@ function helpComponents(config,owner,id,page=0,clientLocale='pt-BR',expires=Date
   for(const item of category.items){
     const {name,syntax,example}=commandSyntax(item,clientLocale);
     const lines=['## /'+name,t(item[1]),'**'+t('Sintaxe')+':** `'+syntax+'`'];
+    if(requirements[item[0]])lines.push('-# '+t('Permissão necessária')+': '+t(requirements[item[0]]));
     if(item[5])lines.push('**'+t('Exemplo')+':** `'+example+'`');
     components.push(display(lines.join('\n')));
   }
+  if(pageNotes[category.name])components.push(separator(),display(t(pageNotes[category.name])));
   components.push(separator(),display('-# Kiana '+t('Categoria')+' '+(page+1)+' '+t('de')+' '+categories.length));
   components.push(row({type:3,custom_id:custom('select'),placeholder:t('Selecionar categoria'),disabled,min_values:1,max_values:1,options:categories.map((c,n)=>({label:t(c.name),value:String(n),default:n===page}))}));
   components.push(row({type:2,custom_id:custom(String(Math.max(0,page-1))),emoji:{name:'◀️'},style:2,disabled:disabled||page===0},{type:2,custom_id:custom(String(Math.min(categories.length-1,page+1))),emoji:{name:'▶️'},style:2,disabled:disabled||page===categories.length-1}));
