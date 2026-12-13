@@ -1,5 +1,6 @@
 'use strict';
 const dict = {
+  "Status": { "en": "Status", "es": "Estado" },
   "Sistema de bombas": {
     "en": "Bomb system",
     "es": "Sistema de bombas"
@@ -323,7 +324,7 @@ function translator(config) { const lang=typeof config==='string'?langOf({lang:c
 function locale(config) { return ({'pt-br':'pt-BR',en:'en-US',es:'es-ES'})[langOf(typeof config==='string'?{lang:config}:config)]; }
 function timeText(minutes, config, long=false) {
   const lang=langOf(config);
-  if (!long) return minutes%1440===0 ? (minutes/1440)+(lang==='en'?'d':minutes===1440?' dia':lang==='es'?' días':' dias') : minutes%60===0 ? (minutes/60)+'h' : minutes+'min';
+  if (!long) return minutes%1440===0 ? (minutes/1440)+(lang==='en'?'d':lang==='es'?(minutes===1440?' día':' días'):(minutes===1440?' dia':' dias')) : minutes%60===0 ? (minutes/60)+'h' : minutes+'min';
   const units=lang==='en'?[[1440,'day','days'],[60,'hour','hours'],[1,'minute','minutes']]:lang==='es'?[[1440,'día','días'],[60,'hora','horas'],[1,'minuto','minutos']]:[[1440,'dia','dias'],[60,'hora','horas'],[1,'minuto','minutos']];
   const parts=[]; for(const [scale,singular,plural] of units){const n=Math.floor(minutes/scale);minutes%=scale;if(n)parts.push(n+' '+(n===1?singular:plural));}
   return parts.join(lang==='en'?' and ':lang==='es'?' y ':' e ');
