@@ -53,6 +53,12 @@ class Activity {
     this.pauseGuild(guild.id,now);
     if(guild.available!==false)for(const state of guild.voiceStates.cache.values())this.voice(state,now);
   }
+  reset(guildId,userId,now=this.clock()){
+    // Sessões em andamento recomeçam a contar exatamente no momento do reset.
+    for(const s of this.sessions.values())if(s.guildId===guildId&&(!userId||s.userId===userId))s.since=now;
+    if(userId){if(this.data[guildId])delete this.data[guildId][userId];}else delete this.data[guildId];
+    this.dirty=true;this.flush();
+  }
   flush(){
     if(!this.dirty)return;
     fs.mkdirSync(path.dirname(this.file),{recursive:true});

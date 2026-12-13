@@ -17,6 +17,11 @@ const categories=[
     ['xp','Define os cargos automáticos por nível de XP.','xp','xp','xp'],
     ['lang','Altera o idioma do bot no servidor.','lang','lang','lang','language']
   ]},
+  {name:'Administração',items:[
+    ['reset-user','Zera XP, bombas ou ambos de um membro mediante confirmação.','reset-user','reset-user','reset-user','reset-user'],
+    ['reset-server','Zera XP, bombas ou ambos de todo o servidor mediante confirmação.','reset-server','reset-server','reset-server','reset-server'],
+    ['set-log','Configura ou desativa o canal privado de logs.','set-log','set-log','set-log','log']
+  ]},
   {name:'Ajuda',items:[
     ['help','Exibe este painel de comandos.','help','help','help']
   ]}
@@ -25,6 +30,9 @@ function commandSyntax(item,clientLocale){
   const lang=clientLocale==='pt-BR'?'pt':clientLocale==='es-ES'?'es':'en';
   const name=item[lang==='pt'?2:lang==='es'?3:4];
   const option=item[5];
+  const kind=lang==='en'?'type':'tipo',user=lang==='en'?'user':'usuario',channel=lang==='en'?'channel':'canal';
+  if(option==='reset-user'||option==='reset-server'){const target=option==='reset-user'?user+':@user ':'';return {name,syntax:'/'+name+' '+target+kind+':<xp|bomb|all>',example:'/'+name+' '+target+kind+':xp'};}
+  if(option==='log')return {name,syntax:'/'+name+' ['+channel+']',example:'/'+name+' '+channel+':#logs'};
   const optionName=option==='page'?(lang==='en'?'page':'pagina'):option==='user'?(lang==='en'?'user':'usuario'):option==='language'?(lang==='en'?'language':'idioma'):'';
   const syntax='/'+name+(optionName?' '+(option==='language'?optionName+':<pt-br|en|es>':'['+optionName+']'):'');
   const example='/'+name+(optionName?' '+optionName+':'+(option==='page'?'2':option==='user'?'@user':'pt-br'):'');

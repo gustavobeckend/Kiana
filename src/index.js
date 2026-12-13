@@ -1,10 +1,12 @@
 'use strict';
-const { Client, Events, GatewayIntentBits, PermissionFlagsBits, SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { Store } = require('./store');
 const { Activity } = require('./activity');
 const { command:xpCommand,handleXp,Rewards } = require('./xp-roles');
 const { syncCommands,syncGuildCommands } = require('./commands');
 const { command:helpCommand,handleHelp }=require('./help');
+const { commands:adminCommands,handleAdmin }=require('./admin');
+const { registerLogs }=require('./logs');
 const { eligible, drawBomb, duration } = require('./bombs');
 const { handlePanel } = require('./panel');
 const { recordBomb } = require('./stats');
@@ -27,12 +29,13 @@ async function handleLanguage(i,store) {
 const { commands: profileCommands, handleProfiles } = require('./profiles');
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error('Defina DISCORD_TOKEN no arquivo .env.');
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildMembers, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildModeration], partials:[Partials.Message,Partials.User,Partials.GuildMember] });
 const store = new Store();
+registerLogs(client,store);
 const activity = new Activity();
 const rewards=new Rewards(store,activity);
 const checkReward=member=>rewards.check(member).catch(error=>console.error('Falha no XP:',error.message));
-const commandList = () => [command, languageCommand, xpCommand, helpCommand, ...profileCommands];
+const commandList = () => [command, languageCommand, xpCommand, helpCommand, ...profileCommands, ...adminCommands];
 let activityReady=false;
 const pausedShards=new Set();
 const flushActivity=()=>{try{activity.tick();activity.flush();}catch(error){console.error('Falha ao salvar atividade:',error.message);}};
@@ -87,7 +90,7 @@ client.on(Events.MessageCreate, async message => {
   } catch (error) { console.error('Falha no sistema de bombas:', error.message); }
 });
 client.on(Events.InteractionCreate, async interaction => {
-  try { if (!await handleHelp(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store); }
+  try { if (!await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store); }
   catch (error) {
     console.error('Falha no painel:', error.message);
     if (interaction.isRepliable() && interaction.deferred && !interaction.replied) {

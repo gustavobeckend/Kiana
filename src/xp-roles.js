@@ -85,7 +85,7 @@ class Rewards{
     try{
       for(const id of ids){
         // Revalidar configuração e permissões imediatamente antes da concessão.
-        if(earnedRoles(this.store.get(guild.id),level).includes(id)&&safeRole(guild.roles.cache.get(id),guild)&&!member.roles.cache.has(id))await member.roles.add(id,'Kiana: XP level '+level);
+        if(earnedRoles(this.store.get(guild.id),progress(activityStats(this.activity.guildData(guild.id),member.id).xp).level).includes(id)&&safeRole(guild.roles.cache.get(id),guild)&&!member.roles.cache.has(id))await member.roles.add(id,'Kiana: XP level '+level);
       }
       this.retry.delete(key);
     }catch(error){this.retry.set(key,Date.now()+60000);console.error('Falha ao conceder cargo por XP:',error.message);}

@@ -8,7 +8,7 @@ test('ajuda usa Components V2, categorias e nomes localizados',()=>{
   assert.equal(c.components[0].content,'# Bombas');
   assert.ok(c.components.some(x=>x.content?.includes('/bombas')));
   const menu=c.components.at(-2).components[0];
-  assert.equal(menu.options.length,4);
+  assert.equal(menu.options.length,5);
   assert.equal(menu.options[0].default,true);
   assert.equal(c.components.at(-1).components[0].disabled,true);
   const [disabled]=helpComponents({lang:'en'},'123','abc',1,'en-US',1000000,true);

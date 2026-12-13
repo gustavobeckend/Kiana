@@ -4,7 +4,7 @@ Bot Discord em Node.js com sorteio de bombas por mensagem e painel administrativ
 
 ## Instalação
 
-Requer Node.js 22 ou superior. No Discord Developer Portal, crie um bot e convide-o com os escopos bot e applications.commands. Conceda Moderar Membros, Ver Canais e Enviar Mensagens (inclusive em threads, se usadas). O cargo do bot precisa estar acima dos membros que podem receber timeout. Não é necessário habilitar o intent privilegiado Message Content, pois o conteúdo das mensagens não é lido.
+Requer Node.js 22 ou superior. No Discord Developer Portal, crie um bot e convide-o com os escopos bot e applications.commands. Conceda Moderar Membros, Ver Canais e Enviar Mensagens (inclusive em threads, se usadas). O cargo do bot precisa estar acima dos membros que podem receber timeout. Para logs de mensagens e perfil, habilite Message Content Intent e Server Members Intent no Developer Portal.
 
 1. Execute `npm install`.
 2. Copie `.env.example` para `.env` e preencha DISCORD_TOKEN. Nunca publique esse token.
@@ -70,3 +70,7 @@ O nível começa em 0. O XP total necessário para atingir o nível L é 50 × L
 `/help` abre um painel privado em Components V2, com categorias, seletor e botões de navegação. Somente quem abriu pode interagir. Os controles são desativados após cinco minutos sem interação; cada navegação válida reinicia o prazo. O timeout é exclusivo do help. Os nomes de comandos e opções seguem o idioma do cliente Discord; as descrições seguem o idioma do servidor.
 
 A sincronização de comandos verifica os registros reais no Discord, tanto globais quanto por servidor, e registra no console os comandos removidos e ativos. Se uma lista continuar divergente, a falha é exibida no console. Não execute versões antigas com o mesmo token, pois podem recriar comandos removidos. Após sincronização bem-sucedida, recarregue o cliente Discord se a lista visual estiver desatualizada.
+
+## Administração e logs
+
+`/reset-user usuario tipo` e `/reset-server tipo` (Administrador) zeram XP, bombas ou ambos somente após confirmação privada de uso único (2 minutos). Preservam configurações, cargos já entregues e regras de recompensas. Sessões de voz recomeçam a contar no instante do reset. `/set-log canal:#logs` habilita logs num canal de texto privado, oculto para @everyone; sem canal desativa. Restrinja o acesso a moderadores e informe membros sobre o registro de mensagens apagadas. O bot precisa de Ver Registro de Auditoria, Ver Canal, Enviar Mensagens, Inserir Links e Anexar Arquivos, além dos intents privilegiados Message Content e Server Members. O log usa eventos de auditoria para moderação e ignora os timeouts com motivo de bomba da própria Kiana. Mensagens apagadas são reconstruídas como PNG com texto e nomes de anexos; imagens PNG/JPEG de até 2 MiB são incluídas se ainda acessíveis pelo CDN. Não há recuperação retroativa de mensagens não armazenadas em cache nem armazenamento permanente adicional de mensagens. Exclusão em massa detalha até 20 mensagens. Logs não incluem DMs nem o próprio canal de logs.
