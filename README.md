@@ -10,7 +10,7 @@ Requer Node.js 22 ou superior. No Discord Developer Portal, crie um bot e convid
 2. Copie `.env.example` para `.env` e preencha DISCORD_TOKEN. Nunca publique esse token.
 3. Opcionalmente, defina DISCORD_GUILD_ID para registrar o comando em um servidor de teste.
 4. Execute `npm start`.
-5. Use `/bombas` com a permissão Gerenciar Servidor e clique em Ativar.
+5. Use `/bombas` com a permissão Gerenciar Servidor clique em Ativar, selecione os canais de texto e confirme a ativação.
 
 ## Mecânica
 
@@ -36,7 +36,7 @@ Bots, webhooks, mensagens de sistema, dono, administradores, membros não moder�
 
 O comando /bombas abre um painel privado com Embed tradicional e bombas organizadas em campos inline. É possível ativar/desativar, criar, editar duração e chance, excluir com confirmação e escolher cargos imunes. A seleção de cargos substitui a lista anterior; limpe a seleção para remover todas as imunidades adicionais. Cada servidor tem sua configuração em data/guilds.json, persistida localmente. Mantenha esse diretório em um volume persistente no ambiente de hospedagem. Execute apenas uma instância por arquivo de configuração.
 
-O sistema começa desativado para evitar punições inesperadas. Limites: 25 bombas por servidor, 25 cargos imunes, duração de 1 minuto a 28 dias, chance mínima 0,000001%, soma máxima 100%. As chances iniciais são propostas e podem ser alteradas. Alterações entram em vigor imediatamente. O formulário aceita números inteiros em minutos (ex.: 7), unidades abreviadas (1m, 1min, 1h, 1hr, 1d), por extenso (1 hora, 2 dias) e durações compostas (1h30m, 1d 2h 3min). Use unidades inteiras em ordem decrescente; para uma hora e meia, digite 1h30m.
+O sistema começa desativado para evitar punições inesperadas. As bombas só são sorteadas nos canais selecionados (até 25 canais de texto ou de anúncios). Para ativar, selecione pelo menos um canal e confirme; o botão Canais permite alterar a seleção enquanto ativo. Remover todos os canais desativa o sistema. Configurações anteriores sem seleção são desativadas na primeira leitura, preservando bombas, imunidades e estatísticas. Limites: 25 bombas por servidor, 25 cargos imunes, duração de 1 minuto a 28 dias, chance mínima 0,000001%, soma máxima 100%. As chances iniciais são propostas e podem ser alteradas. Alterações entram em vigor imediatamente. O formulário aceita números inteiros em minutos (ex.: 7), unidades abreviadas (1m, 1min, 1h, 1hr, 1d), por extenso (1 hora, 2 dias) e durações compostas (1h30m, 1d 2h 3min). Use unidades inteiras em ordem decrescente; para uma hora e meia, digite 1h30m.
 
 ## Perfil e ranking
 

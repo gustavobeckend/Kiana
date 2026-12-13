@@ -13,7 +13,11 @@ class Store {
   }
   get(id) {
     if (!this.data.has(id)) this.set(id, defaults());
-    return this.data.get(id);
+    const config = this.data.get(id);
+    // Configurações antigas não podem ativar bombas em canais não autorizados.
+    if (!Array.isArray(config.channelIds)) return this.set(id, { ...config, enabled: false, channelIds: [] });
+    if (config.enabled && !config.channelIds.length) return this.set(id, { ...config, enabled: false });
+    return config;
   }
   set(id, config) {
     const next = new Map(this.data);

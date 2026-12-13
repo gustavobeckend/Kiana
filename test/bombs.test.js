@@ -29,10 +29,13 @@ test('validacao da criacao e edicao', () => {
   for (const [minutes,chance] of [['0','1'],['40321','1'],['5','0'],['5','100'],['5','0.0000001'],['5','NaN']]) assert.throws(() => validateBomb(minutes,chance,bombs));
 });
 test('imunes ignorados antes do sorteio', () => {
-  const config = {...defaults(), enabled:true, immuneRoles:['staff']};
+  const config = {...defaults(), enabled:true, channelIds:['chat'], immuneRoles:['staff']};
   const member = {id:'user', moderatable:true, isCommunicationDisabled:()=>false, roles:{cache:new Set()}};
-  const message = {guild:{ownerId:'owner'}, author:{bot:false}, member};
+  const message = {guild:{ownerId:'owner'}, author:{bot:false}, channelId:'chat', member};
   assert.equal(eligible(message,config),true);
+  assert.equal(eligible({...message,channelId:'other'},config),false);
+  assert.equal(eligible(message,{...config,channelIds:[]}),false);
+  assert.equal(eligible(message,{...config,channelIds:undefined}),false);
   assert.equal(eligible({...message,author:{bot:true}},config),false);
   assert.equal(eligible({...message,webhookId:'123'},config),false);
   assert.equal(eligible({...message,member:{...member,moderatable:false}},config),false);
@@ -46,10 +49,15 @@ test('configuracao persiste isolada por servidor', () => {
   try {
     const file = path.join(dir,'guilds.json');
     const first = new Store(file);
-    first.set('a',{...first.get('a'),enabled:true});
+    first.set('a',{...first.get('a'),enabled:true,channelIds:['chat']});
     assert.equal(first.get('b').enabled,false);
     const second = new Store(file);
     assert.equal(second.get('a').enabled,true);
+    assert.deepEqual(second.get('a').channelIds,['chat']);
+    second.set('legacy',{enabled:true,immuneRoles:[],bombs:[],stats:{user:{points:10}}});
+    assert.equal(second.get('legacy').enabled,false);
+    assert.deepEqual(second.get('legacy').channelIds,[]);
+    assert.deepEqual(second.get('legacy').stats,{user:{points:10}});
     assert.equal(second.get('b').enabled,false);
   } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });

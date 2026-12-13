@@ -5,7 +5,7 @@ const TOTAL = 100 * SCALE;
 const MAX_BOMBS = 25;
 const DEFAULTS = [[3,0.1],[5,0.01],[7,0.008],[10,0.006],[15,0.004],[30,0.002],[45,0.0015],[60,0.001],[120,0.0005],[360,0.0002],[1440,0.0001]];
 function defaults() {
-  return { enabled: false, immuneRoles: [], bombs: DEFAULTS.map(([minutes, chance]) => ({ id: randomUUID(), minutes, units: Math.round(chance * SCALE) })) };
+  return { enabled: false, channelIds: [], immuneRoles: [], bombs: DEFAULTS.map(([minutes, chance]) => ({ id: randomUUID(), minutes, units: Math.round(chance * SCALE) })) };
 }
 function duration(minutes) {
   if (minutes % 1440 === 0) return (minutes / 1440) + ' dia(s)';
@@ -66,6 +66,7 @@ function drawBomb(bombs, roll = randomInt(TOTAL)) {
 }
 function eligible(message, config) {
   if (!config.enabled || !message.guild || !message.author || message.author.bot || message.webhookId || message.system) return false;
+  if (!Array.isArray(config.channelIds) || !config.channelIds.includes(message.channelId)) return false;
   const member = message.member;
   if (!member || member.id === message.guild.ownerId || !member.moderatable || member.isCommunicationDisabled()) return false;
   if (config.immuneRoles.some(id => member.roles.cache.has(id))) return false;

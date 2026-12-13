@@ -1,5 +1,16 @@
 'use strict';
 const dict = {
+  "Canais selecionados": {"en":"Selected channels","es":"Canales seleccionados"},
+  "Nenhum canal selecionado.": {"en":"No channels selected.","es":"Ningún canal seleccionado."},
+  "Canais": {"en":"Channels","es":"Canales"},
+  "Escolha os canais onde as bombas podem acontecer.": {"en":"Choose the channels where bombs can occur.","es":"Elige los canales donde pueden ocurrir las bombas."},
+  "Escolha os canais e confirme a ativação.": {"en":"Choose the channels and confirm activation.","es":"Elige los canales y confirma la activación."},
+  "Selecione os canais de texto": {"en":"Select text channels","es":"Selecciona los canales de texto"},
+  "Confirmar ativação": {"en":"Confirm activation","es":"Confirmar activación"},
+  "Voltar": {"en":"Back","es":"Volver"},
+  "Canais das bombas": {"en":"Bomb channels","es":"Canales de bombas"},
+  "Canais atualizados.": {"en":"Channels updated.","es":"Canales actualizados."},
+  "Selecione pelo menos um canal.": {"en":"Select at least one channel.","es":"Selecciona al menos un canal."},
   "Status": { "en": "Status", "es": "Estado" },
   "Sistema de bombas": {
     "en": "Bomb system",

@@ -1,5 +1,5 @@
 'use strict';
-const { MessageFlags, PermissionFlagsBits, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
+const { ChannelType, MessageFlags, PermissionFlagsBits, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
 const { duration, chanceText, totalUnits, validateBomb, MAX_BOMBS } = require('./bombs');
 const { translator, langOf, timeText } = require('./i18n');
 const P = 'bomb:';
@@ -16,6 +16,9 @@ function panel(config, selectedId = '', notice = '', confirm = false) {
     '**'+t('Status')+':** ' + (config.enabled ? t("Ativado") : t("Desativado")),
     '**'+t('Bombas')+':** ' + bombs.length + '/' + MAX_BOMBS,
     '**'+t('Chance total por mensagem')+':** ' + percent(totalUnits(bombs)),
+    '',
+    '**'+t('Canais selecionados')+'**',
+    config.channelIds?.length ? config.channelIds.map(id => '<#' + id + '>').join(', ') : t('Nenhum canal selecionado.'),
     '',
     '**'+t('Cargos imunes a bombas')+'**',
     config.immuneRoles.length ? config.immuneRoles.map(id => '<@&' + id + '>').join(', ') : t("Nenhum cargo adicional.")
@@ -37,9 +40,29 @@ function panel(config, selectedId = '', notice = '', confirm = false) {
   const components = [];
   if (bombs.length) components.push(row({ type: 3, custom_id: P + 'select', placeholder: t("Selecione uma bomba"), min_values: 1, max_values: 1, options: bombs.map((b, index) => ({ label: t('Bomba')+' ' + (index + 1), description: t('Tempo')+': ' + time(b.minutes) + ' | '+t('Chance')+': ' + percent(b.units), value: b.id, default: selected?.id === b.id })) }));
   if (selected && confirm) components.push(row(button('confirm:' + selected.id, t("Confirmar exclusão"), 4), button('cancel:' + selected.id, t("Cancelar"))));
-  components.push(row(button('new', t("Criar bomba"), 3, bombs.length >= MAX_BOMBS), button('edit:' + (selected?.id || '-'), t("Editar"), 1, !selected), button('delete:' + (selected?.id || '-'), t("Excluir"), 4, !selected), button('toggle', config.enabled ? t("Desativar") : t("Ativar"), config.enabled ? 4 : 3)));
+  components.push(row(button('new', t("Criar bomba"), 3, bombs.length >= MAX_BOMBS), button('edit:' + (selected?.id || '-'), t("Editar"), 1, !selected), button('delete:' + (selected?.id || '-'), t("Excluir"), 4, !selected), button('toggle', config.enabled ? t("Desativar") : t("Ativar"), config.enabled ? 4 : 3), button('channels', t('Canais'), 2, !config.enabled)));
   components.push(row({ type: 6, custom_id: P + 'roles', placeholder: t("Definir cargos imunes"), min_values: 0, max_values: 25, default_values: config.immuneRoles.map(id => ({ id, type: 'role' })) }));
   return { embeds: [embed], components, allowedMentions: { parse: [] } };
+}
+function channelPanel(config, notice = '') {
+  const t = translator(config);
+  const ids = config.channelIds || [];
+  const description = [
+    t(config.enabled ? 'Escolha os canais onde as bombas podem acontecer.' : 'Escolha os canais e confirme a ativação.'),
+    '',
+    '**'+t('Canais selecionados')+'**',
+    ids.length ? ids.map(id => '<#'+id+'>').join(', ') : t('Nenhum canal selecionado.')
+  ];
+  if (notice) description.push('', notice);
+  const components = [row({ type: 8, custom_id: P+'channel-select', placeholder: t('Selecione os canais de texto'), channel_types: [ChannelType.GuildText, ChannelType.GuildAnnouncement], min_values: 0, max_values: 25, default_values: ids.map(id => ({id, type:'channel'})) })];
+  components.push(row(...(config.enabled ? [] : [button('activate', t('Confirmar ativação'), 3, !ids.length)]), button('channel-back', t('Voltar'))));
+  return { embeds: [{ title: t('Canais das bombas'), color: 0x5865F2, description: description.join('\n') }], components, allowedMentions: { parse: [] } };
+}
+function validChannelIds(guild, ids) {
+  return [...new Set(ids)].filter(id => {
+    const channel = guild.channels.cache.get(id);
+    return channel && [ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type);
+  }).slice(0,25);
 }
 function form(bomb,config) {
   const t=translator(config);
@@ -66,15 +89,37 @@ async function handlePanel(i, store) {
     const next = store.set(i.guildId, { ...config, immuneRoles: i.values.filter(id => id !== i.guildId) });
     return update(next, '', t("Cargos imunes atualizados."));
   }
+  if (i.isChannelSelectMenu() && action === 'channel-select') {
+    const channelIds = validChannelIds(i.guild, i.values);
+    const next = store.set(i.guildId, { ...config, channelIds, enabled: config.enabled && channelIds.length > 0 });
+    return i.update(channelPanel(next, t('Canais atualizados.')));
+  }
   if (i.isButton()) {
+    if (action === 'channel-back') return update(config);
+    if (action === 'channels') {
+      const channelIds = validChannelIds(i.guild, config.channelIds || []);
+      const next = store.set(i.guildId, { ...config, channelIds, enabled: config.enabled && channelIds.length > 0 });
+      return i.update(channelPanel(next));
+    }
+    if (action === 'activate') {
+      const channelIds = validChannelIds(i.guild, config.channelIds || []);
+      const next = store.set(i.guildId, { ...config, channelIds, enabled: channelIds.length > 0 });
+      if (!next.enabled) return i.update(channelPanel(next, t('Selecione pelo menos um canal.')));
+      return update(next, '', t('Sistema ativado.'));
+    }
     const bomb = config.bombs.find(b => b.id === id);
     if (action === 'new') {
       if (config.bombs.length >= MAX_BOMBS) return i.reply(privateMessage(t("Limite de bombas atingido.")));
       return i.showModal(form(undefined,config));
     }
     if (action === 'toggle') {
-      const next = store.set(i.guildId, { ...config, enabled: !config.enabled });
-      return update(next, '', next.enabled ? t("Sistema ativado.") : t("Sistema desativado."));
+      if (!config.enabled) {
+        const channelIds = validChannelIds(i.guild, config.channelIds || []);
+        const next = store.set(i.guildId, { ...config, channelIds, enabled: false });
+        return i.update(channelPanel(next));
+      }
+      const next = store.set(i.guildId, { ...config, enabled: false });
+      return update(next, '', t("Sistema desativado."));
     }
     if (!bomb) return update(config, '', t("Essa bomba não existe mais."));
     if (action === 'edit') return i.showModal(form(bomb,config));
@@ -95,4 +140,4 @@ async function handlePanel(i, store) {
     return i.reply({ ...panel(next, bomb.id, t("Bomba salva com sucesso.")), flags: MessageFlags.Ephemeral });
   }
 }
-module.exports = { handlePanel, panel };
+module.exports = { handlePanel, panel, channelPanel };
