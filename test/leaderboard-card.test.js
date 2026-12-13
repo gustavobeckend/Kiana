@@ -40,3 +40,14 @@ test('rankings de call e mensagens ordenam somente pela própria métrica e dest
   }
   assert.equal(pageData({},1,'call',{a:{messages:100,voiceMs:0}}).champion,null);
 });
+
+test('todos os leaderboards usam cabeçalho centralizado em gradiente',()=>{
+  for(const mode of ['bomb','xp','call','messages']){
+    const svg=svgCard(pageData({},1,mode,{}));
+    assert.match(svg,/<linearGradient id="header"/);
+    assert.match(svg,/fill="url\(#header\)"/);
+    assert.match(svg,/<text x="600" y="40"[^>]*text-anchor="middle"[^>]*>KIANA<\/text>/);
+    assert.match(svg,/<text x="600" y="71"[^>]*text-anchor="middle"[^>]*>Leaderboard de /);
+    assert.doesNotMatch(svg,/RANKING DO SERVIDOR/);
+  }
+});

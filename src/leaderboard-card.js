@@ -27,10 +27,9 @@ function simpleCard(data){
     return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#403044"/>'+(url?'<clipPath id="av'+key+'"><circle cx="'+x+'" cy="'+y+'" r="'+r+'"/></clipPath><image x="'+(x-r)+'" y="'+(y-r)+'" width="'+2*r+'" height="'+2*r+'" clip-path="url(#av'+key+')" xlink:href="'+url+'"/>':txt(x,y+r*.29,Array.from(p.name||'?')[0]||'?',r*.9,'#e9bdd9',700,'middle'));
   };
   let out='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="DejaVu Sans">';
-  out+='<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#20151f"/><stop offset="1" stop-color="#100f1a"/></linearGradient><linearGradient id="pink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f16b9f"/><stop offset="1" stop-color="#a96af1"/></linearGradient><clipPath id="simpleChampName"><rect x="246" y="143" width="578" height="42"/></clipPath><clipPath id="simpleRowName"><rect x="175" y="270" width="650" height="'+(H-300)+'"/></clipPath></defs>';
-  out+=rect(0,0,W,H,24,'url(#bg)')+rect(28,22,8,46,4,'#f16b9f');
-  out+=txt(50,43,'KIANA',13,'#f2a4cc',700)+txt(50,71,title,29,'#fff4fa',700);
-  out+=txt(1168,46,t('RANKING DO SERVIDOR'),13,'#c2a9c3',700,'end')+txt(1168,68,fmt(data.total)+' '+t('participantes'),16,'#e6cee2',400,'end');
+  out+='<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#20151f"/><stop offset="1" stop-color="#100f1a"/></linearGradient><linearGradient id="pink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f16b9f"/><stop offset="1" stop-color="#a96af1"/></linearGradient><linearGradient id="header" x1="0%" y1="0%" x2="100%" y2="0%"><stop stop-color="#46253e"/><stop offset="0.5" stop-color="#713d62"/><stop offset="1" stop-color="#432b65"/></linearGradient><clipPath id="simpleChampName"><rect x="246" y="143" width="578" height="42"/></clipPath><clipPath id="simpleRowName"><rect x="175" y="270" width="650" height="'+(H-300)+'"/></clipPath></defs>';
+  out+=rect(0,0,W,H,24,'url(#bg)')+rect(28,18,1144,68,16,'url(#header)');
+  out+=txt(600,40,'KIANA',14,'#f7bfdf',700,'middle','letter-spacing="3"')+txt(600,71,title,29,'#fff4fa',700,'middle');
   const champ=data.champion;
   if(!champ){
     out+=rect(28,100,1144,H-168,20,'#231d2b')+txt(600,100+(H-168)/2+10,t('Nenhuma atividade registrada.'),26,'#f4e4f1',700,'middle');
@@ -81,10 +80,9 @@ function svgCard(data) {
   };
   const rankColor=n=>palette[Math.min(n-1,palette.length-1)]||'#b8d89b';
   let out='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="DejaVu Sans">';
-  out+='<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#20151f"/><stop offset="1" stop-color="#100f1a"/></linearGradient><linearGradient id="pink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f16b9f"/><stop offset="1" stop-color="#a96af1"/></linearGradient><clipPath id="champName"><rect x="42" y="277" width="286" height="40"/></clipPath><clipPath id="rowName"><rect x="478" y="118" width="312" height="'+(H-165)+'"/></clipPath></defs>';
-  out+=rect(0,0,W,H,24,'url(#bg)')+rect(28,22,8,46,4,'#f16b9f');
-  out+=txt(50,43,'KIANA',13,'#f2a4cc',700)+txt(50,71,t(xp?"Leaderboard de XP":"Leaderboard de bombas"),29,'#fff4fa',700);
-  out+=txt(1168,46,t("RANKING DO SERVIDOR"),13,'#c2a9c3',700,'end')+txt(1168,68,fmt(data.total)+' '+t('participantes'),16,'#e6cee2',400,'end');
+  out+='<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#20151f"/><stop offset="1" stop-color="#100f1a"/></linearGradient><linearGradient id="pink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f16b9f"/><stop offset="1" stop-color="#a96af1"/></linearGradient><linearGradient id="header" x1="0%" y1="0%" x2="100%" y2="0%"><stop stop-color="#46253e"/><stop offset="0.5" stop-color="#713d62"/><stop offset="1" stop-color="#432b65"/></linearGradient><clipPath id="champName"><rect x="42" y="277" width="286" height="40"/></clipPath><clipPath id="rowName"><rect x="478" y="118" width="312" height="'+(H-165)+'"/></clipPath></defs>';
+  out+=rect(0,0,W,H,24,'url(#bg)')+rect(28,18,1144,68,16,'url(#header)');
+  out+=txt(600,40,'KIANA',14,'#f7bfdf',700,'middle','letter-spacing="3"')+txt(600,71,t(xp?"Leaderboard de XP":"Leaderboard de bombas"),29,'#fff4fa',700,'middle');
   if(!champ) {
     out+=rect(28,100,1144,H-168,20,'#231d2b')+txt(600,100+(H-168)/2+10,t(xp?"Nenhuma atividade registrada.":"Ninguém recebeu uma bomba ainda."),28,'#f4e4f1',700,'middle');
   }else{
