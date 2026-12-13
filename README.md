@@ -52,3 +52,7 @@ Os cards são produzidos localmente usando SVG, `@resvg/resvg-wasm` e fontes Dej
 ## Testes
 
 `npm test` testa sorteio, validação, imunidade e persistência. `npm run check` verifica a sintaxe dos módulos. O funcionamento ao vivo depende de token, permissões e teste em servidor Discord.
+
+## Idioma e explosões
+
+Use `/lang idioma:pt-br`, `/lang idioma:en` ou `/lang idioma:es` (Gerenciar Servidor). O idioma é salvo por servidor; nomes e opções localizados dos comandos dependem do idioma do cliente Discord. Os anúncios são traduzidos e escolhem uma imagem aleatória de `assets/explosions/` (GIF, PNG, WebP ou JPEG). Extraia o pacote de mídias na raiz do projeto; sem mídia disponível, o anúncio será textual. Conceda Anexar Arquivos ao bot para enviar imagens.
