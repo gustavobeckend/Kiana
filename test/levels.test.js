@@ -22,3 +22,13 @@ test('ranking de XP exibe níveis e barras sem alterar ranking de bombas',()=>{
   assert.match(svg,/Nível 1/);assert.match(svg,/Nível 0/);assert.match(svg,/Próximo nível 2/);
   assert.match(svg,/25%/);assert.match(svgCard(pageData({})),/Leaderboard de bombas/);
 });
+
+test('XP usa o mesmo tamanho compacto e o gradiente preenchido no próprio campo',()=>{
+  const data={a:{messages:150,voiceMs:0},b:{messages:80,voiceMs:0}};
+  const svg=svgCard(pageData({},1,'xp',data));
+  assert.match(svg,/width="1200" height="536"/);
+  assert.match(svg,/id="xpFillchamp"/);
+  assert.match(svg,/width="68.5" height="50"/);
+  assert.match(svg,/id="xpFillrow0"/);
+  assert.match(svg,/50 \/ 200 XP/);
+});

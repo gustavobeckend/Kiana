@@ -17,11 +17,23 @@ function pageData(config, page=1, mode='bomb',activity={}) {
 function svgCard(data) {
   const t=translator(data),fmt=n=>Number(n).toLocaleString(locale(data));
   const xp=data.mode==='xp';
-  const step=xp?76:54;
-  const W=1200,H=Math.max(xp?690:536,230+data.rows.length*step);
+  const step=54;
+  const W=1200,H=Math.max(536,230+data.rows.length*step);
   const bottom=H-64, champ=data.champion;
   const rect=(x,y,w,h,rx,fill,extra='')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rx+'" fill="'+fill+'" '+extra+'/>';
   const txt=(x,y,s,size=18,color='#f8ecf5',weight=400,anchor='start',extra='')=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" fill="'+color+'" font-weight="'+weight+'" text-anchor="'+anchor+'" '+extra+'>'+esc(s)+'</text>';
+  // O preenchimento usa o mesmo gradiente do card de pontos, mas avança
+  // apenas a fração de XP conquistada no nível atual.
+  const xpBar=(x,y,w,h,r,ratio,key,labels)=>{
+    const width=w*Math.min(1,Math.max(0,ratio));
+    const id='xpFill'+key;
+    const textLayer=color=>labels.map(l=>txt(l.x,l.y,l.text,l.size,color,l.weight||400,l.anchor||'start')).join('');
+    let result=rect(x,y,w,h,r,'#342535');
+    if(width>0)result+='<clipPath id="'+id+'">'+rect(x,y,width,h,r,'#fff')+'</clipPath><g clip-path="url(#'+id+')">'+rect(x,y,w,h,r,'url(#pink)')+'</g>';
+    result+=textLayer('#fff1fa');
+    if(width>0)result+='<g clip-path="url(#'+id+')">'+textLayer('#241323')+'</g>';
+    return result;
+  };
   const avatar=(p,x,y,r,key)=>{
     const url=typeof p.avatar==='string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(p.avatar)?p.avatar:null;
     return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#403044"/>'+ (url?'<clipPath id="av'+key+'"><circle cx="'+x+'" cy="'+y+'" r="'+r+'"/></clipPath><image x="'+(x-r)+'" y="'+(y-r)+'" width="'+r*2+'" height="'+r*2+'" clip-path="url(#av'+key+')" xlink:href="'+url+'"/>':txt(x,y+r*.29,Array.from(p.name||'?')[0]||'?',r*.9,'#e9bdd9',700,'middle'));
@@ -43,31 +55,35 @@ function svgCard(data) {
     if(xp){
       const p=progress(champ.xp);
       out+=txt(185,329,t('Nível')+' '+fmt(p.level),16,'#ff96c2',700,'middle');
-      out+=rect(48,349,274,48,11,'#342535')+txt(62,379,t('Mensagens'),15,'#d6bcd4')+txt(308,379,fmt(champ.messages),19,'#fff1fa',700,'end');
-      out+=rect(48,405,274,48,11,'#342535')+txt(62,435,t('Tempo em call'),14,'#d6bcd4')+txt(308,435,voiceTime(champ.voiceMs),17,'#fff1fa',700,'end');
-      out+=rect(48,461,274,50,11,'url(#pink)')+txt(62,491,'XP',13,'#241323',700)+txt(308,494,fmt(champ.xp),24,'#241323',700,'end');
-      out+=txt(48,536,t('Próximo nível')+' '+fmt(p.level+1),13,'#f4d7e7',700);
-      out+=rect(48,550,274,12,6,'#49364a')+rect(48,550,274*p.ratio,12,6,'url(#pink)');
-      out+=txt(48,584,fmt(p.current)+' / '+fmt(p.required)+' XP',13,'#e2c8df')+txt(322,584,Math.floor(p.ratio*100)+'%',13,'#f5acd2',700,'end');
+      out+=rect(48,349,274,53,11,'#342535');
+      out+=txt(62,369,t('Mensagens'),13,'#d6bcd4')+txt(308,369,fmt(champ.messages),15,'#fff1fa',700,'end');
+      out+=txt(62,390,t('Tempo em call'),13,'#d6bcd4')+txt(308,390,voiceTime(champ.voiceMs),15,'#fff1fa',700,'end');
+      out+=xpBar(48,411,274,50,11,p.ratio,'champ',[
+        {x:62,y:432,text:'XP '+Math.floor(p.ratio*100)+'%',size:12,weight:700},
+        {x:308,y:434,text:fmt(champ.xp),size:23,weight:700,anchor:'end'},
+        {x:62,y:452,text:t('Próximo nível')+' '+fmt(p.level+1),size:10},
+        {x:308,y:452,text:fmt(p.current)+' / '+fmt(p.required)+' XP',size:11,anchor:'end'}
+      ]);
     }else{
       out+=txt(185,327,t("PRIMEIRO COLOCADO"),12,'#ff96c2',700,'middle');
       out+=rect(48,349,274,53,11,'#342535')+txt(62,381,t("Bombas recebidas"),16,'#d6bcd4')+txt(308,381,fmt(champ.bombs),20,'#fff1fa',700,'end');
       out+=rect(48,411,274,50,11,'url(#pink)')+txt(62,441,t("PONTOS"),13,'#241323',700)+txt(308,444,fmt(champ.points),25,'#241323',700,'end');
     }
     out+=rect(360,100,812,bottom-100,20,'#201c29');
-    out+=rect(372,112,788,39,12,'#9f4678')+txt(408,137,'POS.',14,'#fff3f8',700,'middle')+txt(478,137,t("NOME"),14,'#fff3f8',700)+(xp?txt(850,137,t("MENSAGENS"),12,'#fff3f8',700,'end')+txt(1020,137,t("CALL"),12,'#fff3f8',700,'end')+txt(1138,137,'XP',14,'#fff3f8',700,'end'):txt(907,137,t("BOMBAS"),14,'#fff3f8',700,'end')+txt(1138,137,t("PONTOS"),14,'#fff3f8',700,'end'));
+    out+=rect(372,112,788,39,12,'#9f4678')+txt(408,137,'POS.',14,'#fff3f8',700,'middle')+txt(478,137,t("NOME"),14,'#fff3f8',700)+(xp?txt(850,137,t("MENSAGENS"),12,'#fff3f8',700,'end')+txt(1000,137,t("CALL"),12,'#fff3f8',700,'end')+txt(1138,137,'XP',14,'#fff3f8',700,'end'):txt(907,137,t("BOMBAS"),14,'#fff3f8',700,'end')+txt(1138,137,t("PONTOS"),14,'#fff3f8',700,'end'));
     data.rows.forEach((p,i)=>{
-      const y=158+i*step, color=rankColor(p.place),center=xp?35:24;
+      const y=158+i*step, color=rankColor(p.place),center=24;
       out+=rect(372,y,788,step-6,10,i%2?'#262130':'#2e2635');
       out+=rect(382,y+center-16,52,32,12,color)+txt(408,y+center+6,fmt(p.place),15,'#211a27',700,'middle');
       out+=avatar(p,455,y+center,18,'row'+i);
-      out+=txt(482,y+(xp?23:30),short(p.name||t("Desconhecido"),xp?23:29),17,'#f5e9f4',700,'start','clip-path="url(#rowName)"');
+      out+=txt(482,y+(xp?20:30),short(p.name||t("Desconhecido"),xp?23:29),17,'#f5e9f4',700,'start','clip-path="url(#rowName)"');
       if(xp){
         const lv=progress(p.xp);
-        out+=txt(482,y+43,t('Nível')+' '+fmt(lv.level),12,'#f2acd1',700);
-        out+=rect(482,y+53,195,7,3.5,'#49364a')+rect(482,y+53,195*lv.ratio,7,3.5,'url(#pink)');
-        out+=txt(686,y+60,Math.floor(lv.ratio*100)+'%',11,'#e4c5de');
-        out+=txt(850,y+40,fmt(p.messages),16,'#e4d2e5',400,'end')+txt(1020,y+40,voiceTime(p.voiceMs),15,'#e4d2e5',400,'end')+txt(1138,y+40,fmt(p.xp),18,color,700,'end');
+        out+=txt(482,y+37,t('Nível')+' '+fmt(lv.level),12,'#f2acd1',700);
+        out+=txt(850,y+30,fmt(p.messages),16,'#e4d2e5',400,'end')+txt(1000,y+30,voiceTime(p.voiceMs),15,'#e4d2e5',400,'end');
+        out+=xpBar(1015,y+8,133,32,10,lv.ratio,'row'+i,[
+          {x:1136,y:y+29,text:fmt(p.xp),size:18,weight:700,anchor:'end'}
+        ]);
       }else out+=txt(907,y+31,fmt(p.bombs),18,'#e4d2e5',400,'end')+txt(1138,y+31,fmt(p.points),20,color,700,'end');
     });
     if(!data.rows.length)out+=txt(766,230,t("Ainda não há outros classificados."),20,'#c5b2c9',400,'middle');
