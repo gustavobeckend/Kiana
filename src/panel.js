@@ -13,7 +13,7 @@ function panel(config, selectedId = '', notice = '', confirm = false) {
   const percent = units => (langOf(config)==='en'?chanceText(units):chanceText(units).replace('.', ',')) + '%';
   const time = minutes => timeText(minutes,config);
   const description = [
-    '**Status:** ' + (config.enabled ? t("Ativado") : t("Desativado")),
+    '**'+t('Status')+':** ' + (config.enabled ? t("Ativado") : t("Desativado")),
     '**'+t('Bombas')+':** ' + bombs.length + '/' + MAX_BOMBS,
     '**'+t('Chance total por mensagem')+':** ' + percent(totalUnits(bombs)),
     '',
