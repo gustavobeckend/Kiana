@@ -1,5 +1,6 @@
 'use strict';
 const dict = {
+  "Parabéns! Você subiu de nível!": {"en":"Congratulations! You leveled up!","es":"¡Felicidades! ¡Subiste de nivel!"},
   "Sistema de XP": {"en":"XP system","es":"Sistema de XP"},
   "Canal de level-up": {"en":"Level-up channel","es":"Canal de subida de nivel"},
   "3 XP por mensagem e 5 XP por minuto em call.": {"en":"3 XP per message and 5 XP per minute in voice.","es":"3 XP por mensaje y 5 XP por minuto en voz."},

@@ -13,8 +13,7 @@ function levelPayload(config,userId,before,after){
   const p=after.progress;
   const filled=Math.floor(p.ratio*16);
   const bar='█'.repeat(filled)+'░'.repeat(16-filled);
-  return {content:'<@'+userId+'>',embeds:[{title:t('Você subiu de nível!'),color:0xf16b9f,
-    description:t('Parabéns! Sua atividade no servidor desbloqueou um novo nível.'),
+  return {content:'<@'+userId+'>',embeds:[{title:t('Parabéns! Você subiu de nível!'),color:0xf16b9f,
     fields:[
       {name:t('Nível anterior'),value:fmt(before.progress.level),inline:true},
       {name:t('Novo nível'),value:fmt(p.level),inline:true},
