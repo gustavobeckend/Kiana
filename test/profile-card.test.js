@@ -33,9 +33,11 @@ test('perfil sem historico e imunidade automatica',()=>{
   assert.match(profileSvg(profileData(member(),config)),/Sem imunidade a bombas/);
 });
 test('perfil renderiza PNG vertical',async()=>{
-  const data=profileData(member(),{immuneRoles:['staff']});
+  const data=profileData(member(),{immuneRoles:['staff']},{'1':{messages:10,voiceMs:120000}});
+  assert.equal(data.activity.xp,14);
+  assert.match(profileSvg(data),/MENSAGENS/);
   const png=await pngFromSvg(profileSvg(data));
   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.equal(png.readUInt32BE(16),560);
-  assert.equal(png.readUInt32BE(20),720);
+  assert.equal(png.readUInt32BE(20),838);
 });
