@@ -45,12 +45,12 @@ function profileSvg(data) {
   out+=txt(60,541,'CARGO IMUNE',13,'#d4bcd6',700,'start');
   const roleColor=data.hasRole?'#a1ddc1':'#c9b4cc';
   out+=txt(500,541,data.hasRole?'Possui':'Não possui',16,roleColor,700,'end');
-  const roleSummary=data.hasRole?short(data.roleNames.join(', '),44):'Nenhum cargo imune configurado';
+  const roleSummary=data.hasRole?short(data.roleNames.join(', '),44):'Nenhum cargo imune no perfil';
   out+=txt(280,601,roleSummary,15,'#ded0df',400,'middle','clip-path="url(#roles)"');
   out+=rect(60,554,440,1,0,'#48364b');
   out+=txt(60,642,'Imunidade automática',15,'#cdb7d0',400,'start');
   out+=txt(500,642,data.automatic?'Sim':'Não',16,data.automatic?'#a1ddc1':'#c9b4cc',700,'end');
-  out+=txt(280,689,immune?'Protegido contra bombas':'Sujeito ao sorteio de bombas',13,immune?'#a1ddc1':'#e3afc9',700);
+  out+=txt(280,689,immune?'Protegido contra bombas':'Sem imunidade a bombas',13,immune?'#a1ddc1':'#e3afc9',700);
   return out+'</g></svg>';
 }
 async function renderProfile(member,config) {
