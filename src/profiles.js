@@ -77,13 +77,12 @@ async function handleProfiles(i, store, activityTracker) {
     const activity=activityTracker?.guildData(i.guildId)||{};
     const page = i.options.getInteger('pagina') || 1;
     await i.deferReply();
-    const components=xp?[{type:1,components:[{type:2,custom_id:'xp:open',label:t('Cargos por XP'),style:2}]}]:[];
     try {
       const png = await renderLeaderboard(i.guild, config, page, xp?'xp':'bomb',activity);
-      await i.editReply({ files: [{ attachment: png, name: xp?'leaderboard-xp.png':'leaderboard-bomb.png', description: t(xp?'Leaderboard de XP':'Ranking de bombas do servidor') }], components, allowedMentions });
+      await i.editReply({ files: [{ attachment: png, name: xp?'leaderboard-xp.png':'leaderboard-bomb.png', description: t(xp?'Leaderboard de XP':'Ranking de bombas do servidor') }], allowedMentions });
     } catch (error) {
       console.error('Falha ao renderizar leaderboard:', error.message);
-      await i.editReply({ embeds: [xp?xpEmbed(config,activity,page):leaderboardEmbed(config, page)], components, allowedMentions });
+      await i.editReply({ embeds: [xp?xpEmbed(config,activity,page):leaderboardEmbed(config, page)], allowedMentions });
     }
     return true;
   }

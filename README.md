@@ -63,7 +63,7 @@ Use `/lang idioma:pt-br`, `/lang idioma:en` ou `/lang idioma:es` (Gerenciar Serv
 
 ## Níveis e cargos por XP
 
-O nível começa em 0. O XP total necessário para atingir o nível L é 50 × L × (L + 1). Os cartões mostram nível e progresso. Use /xp ou o botão Cargos por XP no ranking de XP para configurar até 25 níveis, com até 5 cargos por nível. Requer Gerenciar Cargos; os cargos precisam estar abaixo da Kiana e do administrador que configura (exceto dono), sem permissões elevadas. Recompensas são cumulativas, aplicadas em mensagens ou verificações de voz, inclusive quando o XP já é suficiente. Remover uma regra não retira cargos já concedidos. O bot precisa de Gerenciar Cargos e posição adequada na hierarquia.
+O nível começa em 0. O XP total necessário para atingir o nível L é 50 × L × (L + 1). Os cartões mostram nível e progresso. Use exclusivamente /xp (painel privado) para configurar até 25 níveis, com até 5 cargos por nível. Requer Gerenciar Cargos; os cargos precisam estar abaixo da Kiana e do administrador que configura (exceto dono), sem permissões elevadas. Recompensas são cumulativas, aplicadas em mensagens ou verificações de voz, inclusive quando o XP já é suficiente. Remover uma regra não retira cargos já concedidos. O bot precisa de Gerenciar Cargos e posição adequada na hierarquia.
 
 ## Ajuda
 

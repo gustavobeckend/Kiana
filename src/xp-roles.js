@@ -42,7 +42,11 @@ async function handleXp(i,store){
   }
   const [action,raw]=slash?['open']:i.customId.slice(PREFIX.length).split(':');
   const level=Number(raw);
-  if(action==='open'){await i.reply({...panel(config),flags:MessageFlags.Ephemeral});return true;}
+  if(action==='open'){
+    // Botões de rankings antigos não podem abrir a configuração.
+    if(!slash){await i.deferUpdate().catch(()=>{});return true;}
+    await i.reply({...panel(config),flags:MessageFlags.Ephemeral});return true;
+  }
   if(action==='new'&&i.isButton()){
     const modal=new ModalBuilder().setCustomId(PREFIX+'level').setTitle(t('Definir nível'));
     const input=new TextInputBuilder().setCustomId('level').setLabel(t('Nível (1 a 10000)')).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(5);
