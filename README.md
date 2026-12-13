@@ -88,3 +88,5 @@ Logs de auditoria exibem Antes e Depois para cada propriedade fornecida pelo Dis
 Logs usam Components V2 com contêiner da Kiana, cabeçalho por evento, metadados compactos, comparações antes/depois, avatar e galeria para imagens. A configuração e filtros de /set-log não mudam. Em caso de rejeição de componentes, há fallback para embed convencional; se o upload falhar, mantém o registro textual.
 
 A presença global da Kiana alterna automaticamente a cada cinco minutos entre jogos competitivos e séries/animes, sem repetir títulos até esgotar a respectiva lista. A atividade Streaming é apenas visual e usa um endereço público da Twitch, não transmite conteúdo real.
+
+Além da atividade de jogo/transmissão, a presença envia um status personalizado (ActivityType.Custom) com uma frase curta, renovada a cada seis horas de execução, sem repetições até esgotar as 12 frases. Reiniciar o processo reinicia a rotação. A exibição simultânea depende da interface do Discord.

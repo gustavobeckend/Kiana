@@ -2,6 +2,8 @@
 const {ActivityType}=require('discord.js');
 const {randomInt}=require('node:crypto');
 const INTERVAL_MS=5*60*1000;
+const STATUS_INTERVAL_MS=6*60*60*1000;
+const phrases=['Nada suspeito por aqui.','Hoje eu tô de boa.','Só mais uma partida.','Confia em mim. Ou não.','O silêncio é suspeito.','Eu não fiz nada.','Um pouco de caos faz bem.','Que a sorte esteja com vocês.','Só observando.','Nem tudo precisa fazer sentido.','Tudo sob controle. Talvez.','O resto é segredo.'];
 const games=['VALORANT','Counter-Strike 2','League of Legends','Overwatch 2','Rainbow Six Siege','Rocket League','Apex Legends','Marvel Rivals'];
 const shows=['Attack on Titan','Jujutsu Kaisen','Death Note','Cyberpunk: Edgerunners','Breaking Bad','Dark','Arcane','The Mentalist'];
 // ActivityType.Streaming is a cosmetic presence, not a video broadcast.
@@ -20,15 +22,29 @@ function createRotation(random=randomInt){
     return activity;
   };
 }
+function createStatusRotation(random=randomInt,clock=Date.now){
+  let bag=[],last=null,expires=0;
+  return ()=>{
+    const now=clock();
+    if(last===null||now>=expires){
+      if(!bag.length)bag=[...phrases];
+      const choices=bag.filter(x=>x!==last);
+      const pool=choices.length?choices:bag;
+      last=pool[random(pool.length)];bag.splice(bag.indexOf(last),1);
+      expires=now+STATUS_INTERVAL_MS;
+    }
+    return {name:'Custom Status',type:ActivityType.Custom,state:last};
+  };
+}
 function startPresence(client){
-  const next=createRotation();
+  const next=createRotation(),status=createStatusRotation();
   const update=()=>{
     if(!client.isReady())return;
-    try{client.user.setPresence({status:'online',activities:[next()]});}
+    try{client.user.setPresence({status:'online',activities:[next(),status()]});}
     catch(error){console.error('Falha ao atualizar atividade da Kiana:',error.message);}
   };
   update();
   const timer=setInterval(update,INTERVAL_MS);timer.unref();
   return ()=>clearInterval(timer);
 }
-module.exports={games,shows,createRotation,startPresence,INTERVAL_MS};
+module.exports={games,shows,phrases,createRotation,createStatusRotation,startPresence,INTERVAL_MS,STATUS_INTERVAL_MS};
