@@ -25,8 +25,8 @@ function systemPanel(config,guild,notice=''){
   const t=translator(config),active=xpEnabled(config),valid=levelChannel(guild,config.xpChannelId);
   const description=[
     '**'+t('Status')+':** '+t(active?'Ativado':'Desativado'),
-    '**'+t('Canal de level-up')+':** '+(config.xpChannelId?'<#'+config.xpChannelId+'>':t('Nenhum canal selecionado.')),
-    '',t('3 XP por mensagem e 5 XP por minuto em call.'),
+    '**'+t('Canal de level-up (call e reserva)')+':** '+(config.xpChannelId?'<#'+config.xpChannelId+'>':t('Nenhum canal selecionado.')),
+    '',t('3 XP por mensagem e 5 XP por minuto em call.'),t('Level-up por mensagem aparece no próprio chat. Por call ou sem permissão no chat, usa o canal configurado.'),
     '',t(active?'O sistema está contabilizando a atividade.':'Deseja ativar o sistema de XP? Selecione o canal de level-up antes de ativar.')
   ];
   if(config.xpChannelId&&!valid)description.push('',t('O canal de level-up está indisponível ou sem permissões.'));
@@ -118,25 +118,37 @@ async function handleXp(i,store,activity,pausedShards=new Set()){
 }
 function earnedRoles(config,level){return [...new Set(entries(config).filter(([n])=>n<=level).flatMap(([,ids])=>ids))];}
 class Rewards{
-  constructor(store,activity){this.store=store;this.activity=activity;this.pending=new Set();this.retry=new Map();}
-  async check(member){
-    if(!member||member.user?.bot||member.guild.available===false)return;
-    const guild=member.guild,config=this.store.get(guild.id);
-    if(!xpEnabled(config)||!config.xpRoles||!Object.keys(config.xpRoles).length)return;
-    const level=progress(activityStats(this.activity.guildData(guild.id),member.id).xp).level;
-    const key=guild.id+':'+member.id;
-    if(this.pending.has(key)||(this.retry.get(key)||0)>Date.now())return;
+  constructor(store,activity){this.store=store;this.activity=activity;this.pending=new Map();this.retry=new Map();}
+  async check(member,options={}){
+    if(!member||member.user?.bot||member.guild.available===false)return [];
+    const guild=member.guild,key=guild.id+':'+member.id;
+    // Anúncio de nível aguarda uma concessão em curso; verificações comuns não empilham chamadas.
+    while(this.pending.has(key)){
+      if(!options.wait)return [];
+      await this.pending.get(key);
+    }
+    const config=this.store.get(guild.id);
+    if(!xpEnabled(config)||!config.xpRoles||!Object.keys(config.xpRoles).length||(this.retry.get(key)||0)>Date.now())return [];
+    const current=progress(activityStats(this.activity.guildData(guild.id),member.id).xp).level;
+    const level=Math.min(current,options.level??current);
     const ids=earnedRoles(config,level).filter(id=>!member.roles.cache.has(id)&&safeRole(guild.roles.cache.get(id),guild));
-    if(!ids.length)return;
-    this.pending.add(key);
+    if(!ids.length)return [];
+    const task=this.grant(member,ids,level,key);
+    this.pending.set(key,task);
+    try{return await task;}finally{if(this.pending.get(key)===task)this.pending.delete(key);}
+  }
+  async grant(member,ids,level,key){
+    const guild=member.guild,granted=[];
     try{
       for(const id of ids){
-        // Revalidar configuração e permissões imediatamente antes da concessão.
-        if(xpEnabled(this.store.get(guild.id))&&earnedRoles(this.store.get(guild.id),progress(activityStats(this.activity.guildData(guild.id),member.id).xp).level).includes(id)&&safeRole(guild.roles.cache.get(id),guild)&&!member.roles.cache.has(id))await member.roles.add(id,'Kiana: XP level '+level);
+        const cfg=this.store.get(guild.id),current=progress(activityStats(this.activity.guildData(guild.id),member.id).xp).level;
+        if(xpEnabled(cfg)&&earnedRoles(cfg,Math.min(current,level)).includes(id)&&safeRole(guild.roles.cache.get(id),guild)&&!member.roles.cache.has(id)){
+          await member.roles.add(id,'Kiana: XP level '+level);granted.push(id);
+        }
       }
       this.retry.delete(key);
     }catch(error){this.retry.set(key,Date.now()+60000);console.error('Falha ao conceder cargo por XP:',error.message);}
-    finally{this.pending.delete(key);}
+    return granted;
   }
 }
 module.exports={command,handleXp,panel,systemPanel,earnedRoles,safeRole,Rewards};

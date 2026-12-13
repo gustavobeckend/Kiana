@@ -1,5 +1,10 @@
 'use strict';
 const dict = {
+  "Parabéns! Você alcançou uma nova patente!": {"en":"Congratulations! You reached a new rank!","es":"¡Felicidades! ¡Alcanzaste un nuevo rango!"},
+  "Cargo recebido": {"en":"Role received","es":"Rol recibido"},
+  "Cargos recebidos": {"en":"Roles received","es":"Roles recibidos"},
+  "Canal de level-up (call e reserva)": {"en":"Level-up channel (voice and fallback)","es":"Canal de subida de nivel (voz y respaldo)"},
+  "Level-up por mensagem aparece no próprio chat. Por call ou sem permissão no chat, usa o canal configurado.": {"en":"Message level-ups appear in the same chat. Voice level-ups or unavailable chats use the configured channel.","es":"Las subidas por mensajes aparecen en el mismo chat. Por voz o sin permisos en el chat, se usa el canal configurado."},
   "Leaderboard de call": {"en":"Voice leaderboard","es":"Clasificación de voz"},
   "Leaderboard de mensagens": {"en":"Messages leaderboard","es":"Clasificación de mensajes"},
   "TEMPO EM CALL": {"en":"VOICE TIME","es":"TIEMPO EN VOZ"},

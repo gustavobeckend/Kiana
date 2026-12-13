@@ -8,12 +8,26 @@ function levelChannel(guild,id){
   if(!channel||![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(channel.type)||!guild.members.me)return null;
   return channel.permissionsFor(guild.members.me)?.has([P.ViewChannel,P.SendMessages,P.EmbedLinks])?channel:null;
 }
-function levelPayload(config,userId,before,after,avatarUrl){
+function messageLevelChannel(guild,id){
+  const c=guild?.channels.cache.get(id);
+  if(!c||!guild.members.me)return null;
+  if(c.isThread?.()){
+    return !c.archived&&!c.locked&&c.permissionsFor(guild.members.me)?.has([P.ViewChannel,P.SendMessagesInThreads,P.EmbedLinks])?c:null;
+  }
+  // Inclui chats de canais de voz quando suportados pelo Discord.
+  if(c.type===ChannelType.GuildVoice||c.type===ChannelType.GuildStageVoice)
+    return c.isTextBased?.()&&c.permissionsFor(guild.members.me)?.has([P.ViewChannel,P.SendMessages,P.EmbedLinks])?c:null;
+  return levelChannel(guild,id);
+}
+function announcementChannel(guild,config,id){
+  return messageLevelChannel(guild,id)||levelChannel(guild,config.xpChannelId);
+}
+function levelPayload(config,userId,before,after,avatarUrl,granted=[]){
   const t=translator(config),fmt=n=>n.toLocaleString(locale(config));
   const p=after.progress;
   const filled=Math.floor(p.ratio*16);
   const bar='█'.repeat(filled)+'░'.repeat(16-filled);
-  return {content:'<@'+userId+'>',embeds:[{title:t('Parabéns! Você subiu de nível!'),color:0xf16b9f,
+  return {content:'<@'+userId+'>',embeds:[{title:t(granted.length?'Parabéns! Você alcançou uma nova patente!':'Parabéns! Você subiu de nível!'),color:0xf16b9f,
     ...(avatarUrl?{thumbnail:{url:avatarUrl}}:{}),
     fields:[
       {name:t('Nível anterior'),value:fmt(before.progress.level),inline:true},
@@ -21,17 +35,46 @@ function levelPayload(config,userId,before,after,avatarUrl){
       {name:t('XP total'),value:fmt(after.xp)+' XP',inline:true},
       {name:t('Mensagens'),value:fmt(after.messages),inline:true},
       {name:t('Tempo em call'),value:voiceTime(after.voiceMs),inline:true},
+      ...(granted.length?[{name:t(granted.length===1?'Cargo recebido':'Cargos recebidos'),value:granted.map(id=>'<@&'+id+'>').join(', ')}]:[]),
       {name:t('Próximo nível')+' '+fmt(p.level+1),value:'`'+bar+'` '+Math.floor(p.ratio*100)+'%\n'+fmt(p.current)+' / '+fmt(p.required)+' XP\n'+t('XP restante')+': '+fmt(p.remaining)}
     ]}],allowedMentions:{parse:[],users:[userId]}};
 }
-async function announceLevel(client,store,event){
-  const config=store.get(event.guildId);
+async function announceLevel(client,store,event,rewards){
+  let config=store.get(event.guildId);
   if(!xpEnabled(config))return false;
-  const guild=client.guilds.cache.get(event.guildId),channel=levelChannel(guild,config.xpChannelId);
+  const guild=client.guilds.cache.get(event.guildId);
+  if(!guild)return false;
+  const member=guild.members?.cache?.get(event.userId)||guild.voiceStates?.cache?.get(event.userId)?.member;
+  const granted=rewards&&member?await rewards.check(member,{level:event.after.progress.level,wait:true}):[];
+  config=store.get(event.guildId);
+  if(!xpEnabled(config))return false;
+  const channel=announcementChannel(guild,config,event.channelId);
   if(!channel)return false;
-  const user=guild.members?.cache?.get(event.userId)||client.users?.cache?.get(event.userId);
+  const user=member||client.users?.cache?.get(event.userId);
   let avatarUrl;
   try{avatarUrl=user?.displayAvatarURL({extension:'png',forceStatic:true,size:128});}catch{}
-  await channel.send(levelPayload(config,event.userId,event.before,event.after,avatarUrl));return true;
+  const payload=levelPayload(config,event.userId,event.before,event.after,avatarUrl,granted);
+  try{await channel.send(payload);}catch(error){
+    const fallback=levelChannel(guild,config.xpChannelId);
+    if(!fallback||fallback.id===channel.id)throw error;
+    await fallback.send(payload);
+  }
+  return true;
 }
-module.exports={xpEnabled,levelChannel,levelPayload,announceLevel};
+async function announceReward(store,member,granted,channelId){
+  if(!granted.length)return false;
+  const config=store.get(member.guild.id);
+  if(!xpEnabled(config))return false;
+  const channel=announcementChannel(member.guild,config,channelId);
+  if(!channel)return false;
+  const t=translator(config),avatar=member.displayAvatarURL?.({extension:'png',forceStatic:true,size:128});
+  const payload={content:'<@'+member.id+'>',embeds:[{title:t('Parabéns! Você alcançou uma nova patente!'),color:0xf16b9f,
+    ...(avatar?{thumbnail:{url:avatar}}:{}),fields:[{name:t(granted.length===1?'Cargo recebido':'Cargos recebidos'),value:granted.map(id=>'<@&'+id+'>').join(', ')}]}],allowedMentions:{parse:[],users:[member.id]}};
+  try{await channel.send(payload);}catch(error){
+    const fallback=levelChannel(member.guild,config.xpChannelId);
+    if(!fallback||fallback.id===channel.id)throw error;
+    await fallback.send(payload);
+  }
+  return true;
+}
+module.exports={xpEnabled,levelChannel,messageLevelChannel,announcementChannel,levelPayload,announceLevel,announceReward};

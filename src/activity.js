@@ -23,7 +23,7 @@ class Activity {
     this.file=file;this.clock=clock;this.data=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{};this.sessions=new Map();this.dirty=false;
   }
   guildData(guildId){return this.data[guildId]||{};}
-  add(guildId,userId,messages=0,voiceMs=0){
+  add(guildId,userId,messages=0,voiceMs=0,channelId=null){
     if((!messages&&!voiceMs)||!this.isEnabled(guildId))return;
     const guild=this.data[guildId]??=(Object.create(null));
     const entry=guild[userId]??={messages:0,voiceMs:0};
@@ -32,12 +32,12 @@ class Activity {
     const after=activityStats(guild,userId);after.progress=progress(after.xp);
     if(after.progress.level>before.progress.level&&this.onLevelUp){
       // Só em cruzamentos reais de XP, nunca ao carregar dados antigos.
-      try{Promise.resolve(this.onLevelUp({guildId,userId,before,after})).catch(error=>console.error('Falha ao anunciar nível:',error.message));}catch(error){console.error('Falha ao anunciar nível:',error.message);}
+      try{Promise.resolve(this.onLevelUp({guildId,userId,before,after,channelId})).catch(error=>console.error('Falha ao anunciar nível:',error.message));}catch(error){console.error('Falha ao anunciar nível:',error.message);}
     }
   }
   message(message){
     if(!message.guild||!message.author||message.author.bot||message.webhookId||message.system)return;
-    this.add(message.guild.id,message.author.id,1);
+    this.add(message.guild.id,message.author.id,1,0,message.channelId||message.channel?.id||null);
   }
   settle(key,now){
     const s=this.sessions.get(key);if(!s)return;
