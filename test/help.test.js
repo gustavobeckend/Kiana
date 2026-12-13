@@ -29,7 +29,7 @@ test('ajuda lista os 12 comandos, permissões e informações atuais',()=>{
   const names=categories.flatMap(c=>c.items.map(i=>commandSyntax(i,'pt-BR').name));
   assert.deepEqual([...names].sort(),['bombas','leaderboard-bomb','perfil','leaderboard-xp','leaderboard-call','leaderboard-messages','xp','lang','reset-user','reset-server','set-log','help'].sort());
   const page=n=>helpComponents({lang:'pt-br'},'123','abc',n,'pt-BR',1000000)[0].components.map(x=>x.content||'').join('\n');
-  assert.match(page(3),/25 tipos de evento/);assert.match(page(3),/Administrador/);
+  assert.doesNotMatch(page(3),/25 tipos de evento|mediante confirmação|de todo o servidor|de um membro/);assert.match(page(3),/Configura o canal privado de logs\./);assert.match(page(3),/Administrador/);
   assert.doesNotMatch(page(1),/Os rankings de XP, call e mensagens exigem|3 XP por mensagem/);assert.doesNotMatch(page(4),/Os status de jogos|2 horas/);
   assert.match(page(2),/Gerenciar Servidor e Gerenciar Cargos/);
 });

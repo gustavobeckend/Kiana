@@ -1,7 +1,8 @@
 'use strict';
 const dict = {
+  "Zera XP, bombas ou ambos.": {"en":"Reset XP, bombs or both.","es":"Reinicia XP, bombas o ambos."},
+  "Configura o canal privado de logs.": {"en":"Set the private log channel.","es":"Configura el canal privado de registros."},
   "Ativa ou desativa o XP, configura cargos por nível e o canal de level-up. Novas patentes por mensagem são anunciadas no chat de origem.": {"en":"Enable or disable XP, configure level roles and set the level-up channel. New ranks earned through messages are announced in the original chat.","es":"Activa o desactiva XP, configura roles por nivel y el canal de subida de nivel. Los nuevos rangos obtenidos por mensajes se anuncian en el chat de origen."},
-  "Configura o canal privado de logs e seleciona quais dos 25 tipos de evento registrar.": {"en":"Set the private log channel and choose which of the 25 event types to record.","es":"Configura el canal privado de registros y selecciona cuáles de los 25 tipos de eventos registrar."},
   "Exibe o perfil com bombas, pontos, XP, nível, mensagens e tempo em call.": {"en":"Shows a profile with bombs, points, XP, level, messages and voice time.","es":"Muestra el perfil con bombas, puntos, XP, nivel, mensajes y tiempo en voz."},
   "Ativa ou desativa o XP, configura cargos por nível e o canal de avisos de nível para call e reserva.": {"en":"Enable or disable XP, configure level roles and set the level-up channel for voice and fallback.","es":"Activa o desactiva XP, configura roles por nivel y el canal de avisos de nivel para voz y respaldo."},
   "Ativa, desativa e configura bombas, durações, chances, canais e cargos imunes.": {"en":"Enable, disable and configure bombs, durations, chances, channels and immune roles.","es":"Activa, desactiva y configura bombas, duraciones, probabilidades, canales y roles inmunes."},
@@ -220,8 +221,6 @@ const dict = {
   "Exclusão em massa por moderação": {"en":"Moderator bulk deletion","es":"Eliminación masiva por moderación"},
   "Quantidade": {"en":"Count","es":"Cantidad"},
   "Administração": {"en":"Administration","es":"Administración"},
-  "Zera XP, bombas ou ambos de um membro mediante confirmação.": {"en":"Reset a member's XP, bombs or both with confirmation.","es":"Reinicia XP, bombas o ambos de un miembro con confirmación."},
-  "Zera XP, bombas ou ambos de todo o servidor mediante confirmação.": {"en":"Reset server XP, bombs or both with confirmation.","es":"Reinicia XP, bombas o ambos del servidor con confirmación."},
   "Configura ou desativa o canal privado de logs.": {"en":"Set or disable the private log channel.","es":"Configura o desactiva el canal privado de registros."},
   "XP e bombas": {"en":"XP and bombs","es":"XP y bombas"},
   "Confirmar reset": {"en":"Confirm reset","es":"Confirmar reinicio"},

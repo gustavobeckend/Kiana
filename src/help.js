@@ -20,9 +20,9 @@ const categories=[
     ['lang','Altera o idioma do bot no servidor.','lang','lang','lang','language']
   ]},
   {name:'Administração',items:[
-    ['reset-user','Zera XP, bombas ou ambos de um membro mediante confirmação.','reset-user','reset-user','reset-user','reset-user'],
-    ['reset-server','Zera XP, bombas ou ambos de todo o servidor mediante confirmação.','reset-server','reset-server','reset-server','reset-server'],
-    ['set-log','Configura o canal privado de logs e seleciona quais dos 25 tipos de evento registrar.','set-log','set-log','set-log','log']
+    ['reset-user','Zera XP, bombas ou ambos.','reset-user','reset-user','reset-user','reset-user'],
+    ['reset-server','Zera XP, bombas ou ambos.','reset-server','reset-server','reset-server','reset-server'],
+    ['set-log','Configura o canal privado de logs.','set-log','set-log','set-log','log']
   ]},
   {name:'Ajuda',items:[
     ['help','Exibe este painel de comandos.','help','help','help']
