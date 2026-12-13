@@ -10,9 +10,11 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
     "test": "node --test",
-    "check": "node --check src/index.js && node --check src/bombs.js && node --check src/store.js && node --check src/panel.js && node --check src/stats.js && node --check src/profiles.js"
+    "check": "node --check src/index.js && node --check src/bombs.js && node --check src/store.js && node --check src/panel.js && node --check src/stats.js && node --check src/profiles.js && node --check src/leaderboard-card.js"
   },
   "dependencies": {
-    "discord.js": "14.22.1"
+    "discord.js": "14.22.1",
+    "@resvg/resvg-wasm": "2.6.2",
+    "dejavu-fonts-ttf": "2.37.3"
   }
 }
