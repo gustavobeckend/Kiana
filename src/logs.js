@@ -22,14 +22,17 @@ async function sendLog(guild,store,payload,category){
   if(!enabledLog(cfg,category))return false;
   const channel=logChannel(guild,cfg.logChannelId);
   if(!channel)return false;
+  let delivered=0;
   try{
-    await channel.send(layoutLog(payload,cfg,category));return true;
+    for(const page of layoutLog(payload,cfg,category)){await channel.send(page);delivered++;}
+    return true;
   }catch(error){
+    if(delivered){console.error('Falha ao enviar continuação do log:',error.message);return false;}
     // If attachment upload fails, retain the event using the same V2 layout.
     if(payload.files){
       try{
         const embeds=payload.embeds?.map(({image,...e})=>e);
-        await channel.send(layoutLog({embeds},cfg,category));return true;
+        for(const page of layoutLog({embeds},cfg,category))await channel.send(page);return true;
       }catch{}
     }
     // Compatibility fallback for a rejected Components V2 payload.

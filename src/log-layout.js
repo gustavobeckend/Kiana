@@ -10,14 +10,15 @@ const gallery=items=>({type:12,items});
 const media=(url,description)=>({media:{url},...(description?{description:String(description).slice(0,256)}:{})});
 function layoutLog(payload,config,category,now=Date.now()){
   const [first,...others]=payload.embeds||[];
-  if(!first)return {...payload,allowedMentions:{parse:[]}};
+  if(!first)return [{...payload,allowedMentions:{parse:[]}}];
   const t=translator(config);
   const label=categories.find(c=>c.id===category)?.label;
-  const heading='-# KIANA | '+t('Registro de atividade')+(label?' / '+t(label):'')+'\n## '+(first.title||t('Registro de atividade'));
+  const heading='-# KIANA\n## '+(first.title||t('Registro de atividade'))+(label?'\n-# '+t(label):'');
   const author=first.author?.name?escapeMarkdown(first.author.name):'';
   const avatar=first.author?.icon_url||first.thumbnail?.url;
   const header=heading+(author?'\n'+author:'');
-  const components=[avatar?{type:9,components:[display(header)],accessory:{type:11,media:{url:avatar}}}:display(header),separator()];
+  const headerComponent=avatar?{type:9,components:[display(header)],accessory:{type:11,media:{url:avatar}}}:display(header);
+  const components=[];
   if(first.description&&!(category==='avatar'&&first.image?.url))components.push(display(first.description));
   // Each comparison is a self-contained block. Adjacent metadata fields are
   // grouped to keep the layout compact and the component count bounded.
@@ -48,7 +49,31 @@ function layoutLog(payload,config,category,now=Date.now()){
   }
   const ms=first.timestamp?Date.parse(first.timestamp):now;
   const footer=[first.footer?.text,'<t:'+Math.floor((Number.isFinite(ms)?ms:now)/1000)+':f>'].filter(Boolean).join('\n');
-  components.push(separator(),display('-# '+footer.replace(/\n/g,'\n-# ')));
-  return {flags:MessageFlags.IsComponentsV2,components:[{type:17,accent_color:accent[category]||purple,components}],...(payload.files?.length?{files:payload.files}:{}),allowedMentions:{parse:[]}};
+  const footerComponent=display('-# '+footer.replace(/\n/g,'\n-# '));
+  // Discord permits 4000 text characters and 40 total components per message.
+  // Keep a margin for metadata and split long logs into independently readable cards.
+  const budget=3700-header.length-footerComponent.content.length;
+  const pages=[[]];let size=0;
+  function append(c){
+    const length=c.content?.length||0;
+    if(size+length>budget||pages.at(-1).length>=30){pages.push([]);size=0;}
+    pages.at(-1).push(c);size+=length;
+  }
+  for(const c of components){
+    if(c.type!==10||c.content.length<=budget){append(c);continue;}
+    let remaining=c.content;
+    while(remaining.length>budget){
+      let at=remaining.lastIndexOf('\n',budget);
+      if(at<budget/2)at=budget;
+      if(/[\uD800-\uDBFF]/.test(remaining.charAt(at-1)))at--;
+      append(display(remaining.slice(0,at)));remaining=remaining.slice(at).replace(/^\n/,'');
+    }
+    if(remaining)append(display(remaining));
+  }
+  return pages.map(body=>{
+    const hasAttachment=body.some(c=>c.type===12&&c.items.some(i=>i.media.url.startsWith('attachment://')));
+    return {flags:MessageFlags.IsComponentsV2,components:[{type:17,accent_color:accent[category]||purple,components:[headerComponent,separator(),...body,separator(),footerComponent]}],
+      ...(hasAttachment&&payload.files?.length?{files:payload.files}:{}),allowedMentions:{parse:[]}};
+  });
 }
 module.exports={layoutLog};
