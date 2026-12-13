@@ -40,14 +40,14 @@ O sistema começa desativado para evitar punições inesperadas. Limites: 25 bom
 
 ## Perfil e ranking
 
-- `/profile`: mostra seu perfil, com avatar, nome, bombas recebidas, pontos, posição no ranking, cargos imunes e imunidade automática.
+- `/profile`: card PNG vertical com avatar circular, nome, usuário, bombas recebidas, pontos, posição no ranking, cargos imunes e imunidade automática.
 - `/profile usuario:@membro`: consulta outro membro do servidor.
 - `/leaderboard`: card PNG horizontal, com o primeiro colocado em destaque à esquerda e a classificação à direita. Ordena por pontos, com desempate por número de bombas e depois ID.
 - `/leaderboard pagina:2`: consulta as páginas seguintes (10 posições por página; o líder global fica em destaque em todas as páginas).
 
 A pontuação é calculada pela fórmula `max(1, round(10 * sqrt(0.1 / chancePercentual)))`. Uma bomba de 0,1% vale 10 pontos; uma de 0,0001% vale 316. O valor é registrado no momento da aplicação bem-sucedida do timeout. Alterações nas chances não modificam pontuações anteriores. Os dados são independentes por servidor, preservados em data/guilds.json e compatíveis com configurações antigas. O histórico começa na instalação desta atualização; não há importação de punições passadas. O ranking conserva participantes que saíram do servidor.
 
-O card é produzido localmente usando SVG, `@resvg/resvg-wasm` e fontes DejaVu instaladas pelo npm. Não depende de canvas nativo nem de serviço externo de renderização. Os avatares são consultados no CDN do Discord, com fallback para iniciais. Se a renderização falhar, o bot envia o ranking em embed. Após atualizar, execute `npm install` para instalar as novas dependências.
+Os cards são produzidos localmente usando SVG, `@resvg/resvg-wasm` e fontes DejaVu instaladas pelo npm. Não depende de canvas nativo nem de serviço externo de renderização. Os avatares são consultados no CDN do Discord, com fallback para iniciais. Se a renderização falhar, o bot envia o perfil ou ranking em embed. Após atualizar, execute `npm install` para instalar as novas dependências.
 
 ## Testes
 
