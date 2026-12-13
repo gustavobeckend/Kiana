@@ -3,6 +3,7 @@ const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getStats, ranking, immunity } = require('./stats');
 const { activityStats, activityRanking, voiceTime } = require('./activity');
 const { progress } = require('./levels');
+const {xpEnabled}=require('./xp-system');
 const { renderLeaderboard } = require('./leaderboard-card');
 const { renderProfile } = require('./profile-card');
 const { translator, locale, localizations } = require('./i18n');
@@ -73,6 +74,7 @@ async function handleProfiles(i, store, activityTracker) {
   const allowedMentions = { parse: [] };
   if (i.commandName === 'leaderboard-bomb' || i.commandName === 'leaderboard-xp') {
     const xp=i.commandName==='leaderboard-xp';
+    if(xp&&!xpEnabled(config)){await i.reply({content:t('O sistema de XP está desativado neste servidor.'),flags:MessageFlags.Ephemeral,allowedMentions});return true;}
     activityTracker?.tick();
     const activity=activityTracker?.guildData(i.guildId)||{};
     const page = i.options.getInteger('pagina') || 1;

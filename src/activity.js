@@ -1,6 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const {progress}=require('./levels');
 const MESSAGE_XP=3, VOICE_XP=5, MINUTE=60000;
 function activityStats(data,id) {
   const entry=data?.[id]||{};
@@ -17,15 +18,22 @@ function voiceTime(ms) {
   return h ? h+'h '+String(min%60).padStart(2,'0')+'min' : min+'min';
 }
 class Activity {
-  constructor(file=path.join(__dirname,'..','data','activity.json'),clock=Date.now) {
+  constructor(file=path.join(__dirname,'..','data','activity.json'),clock=Date.now,options={}) {
+    this.isEnabled=options.isEnabled||(()=>true);this.onLevelUp=options.onLevelUp;
     this.file=file;this.clock=clock;this.data=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{};this.sessions=new Map();this.dirty=false;
   }
   guildData(guildId){return this.data[guildId]||{};}
   add(guildId,userId,messages=0,voiceMs=0){
-    if(!messages&&!voiceMs)return;
+    if((!messages&&!voiceMs)||!this.isEnabled(guildId))return;
     const guild=this.data[guildId]??=(Object.create(null));
     const entry=guild[userId]??={messages:0,voiceMs:0};
+    const before=activityStats(guild,userId);before.progress=progress(before.xp);
     entry.messages+=messages;entry.voiceMs+=voiceMs;this.dirty=true;
+    const after=activityStats(guild,userId);after.progress=progress(after.xp);
+    if(after.progress.level>before.progress.level&&this.onLevelUp){
+      // Só em cruzamentos reais, nunca ao carregar dados antigos ou consultar ranking.
+      try{Promise.resolve(this.onLevelUp({guildId,userId,before,after})).catch(error=>console.error('Falha ao anunciar nível:',error.message));}catch(error){console.error('Falha ao anunciar nível:',error.message);}
+    }
   }
   message(message){
     if(!message.guild||!message.author||message.author.bot||message.webhookId||message.system)return;
@@ -38,7 +46,7 @@ class Activity {
   voice(state,now=this.clock()){
     const guild=state.guild,userId=state.id,key=guild.id+':'+userId;
     this.settle(key,now);this.sessions.delete(key);
-    if(guild.available!==false&&state.channelId&&state.channelId!==guild.afkChannelId&&state.member?.user&&!state.member.user.bot){
+    if(this.isEnabled(guild.id)&&guild.available!==false&&state.channelId&&state.channelId!==guild.afkChannelId&&state.member?.user&&!state.member.user.bot){
       this.sessions.set(key,{guildId:guild.id,userId,shardId:guild.shardId,since:now});
     }
   }
@@ -51,7 +59,7 @@ class Activity {
   }
   syncGuild(guild,now=this.clock()){
     this.pauseGuild(guild.id,now);
-    if(guild.available!==false)for(const state of guild.voiceStates.cache.values())this.voice(state,now);
+    if(this.isEnabled(guild.id)&&guild.available!==false)for(const state of guild.voiceStates.cache.values())this.voice(state,now);
   }
   reset(guildId,userId,now=this.clock()){
     // Sessões em andamento recomeçam a contar exatamente no momento do reset.

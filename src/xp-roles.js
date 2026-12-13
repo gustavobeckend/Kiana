@@ -1,10 +1,11 @@
 'use strict';
-const { SlashCommandBuilder, PermissionFlagsBits:P, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder }=require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits:P, ChannelType, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder }=require('discord.js');
 const { translator,localizations,locale }=require('./i18n');
 const { activityStats }=require('./activity');
 const { progress,levelThreshold }=require('./levels');
+const { xpEnabled,levelChannel }=require('./xp-system');
 const PREFIX='xp:';
-const command=new SlashCommandBuilder().setName('xp').setDescription('Configurar cargos por XP').setDescriptionLocalizations(localizations('Configure XP roles','Configurar roles por XP','Configurar cargos por XP')).setDefaultMemberPermissions(P.ManageRoles).setDMPermission(false);
+const command=new SlashCommandBuilder().setName('xp').setDescription('Configurar sistema de XP e cargos').setDescriptionLocalizations(localizations('Configure XP system and roles','Configurar sistema de XP y roles','Configurar sistema de XP e cargos')).setDefaultMemberPermissions(P.ManageGuild|P.ManageRoles).setDMPermission(false);
 const row=(...components)=>({type:1,components});
 const button=(action,label,style=2)=>({type:2,custom_id:PREFIX+action,label,style});
 const allowedMentions={parse:[]};
@@ -20,6 +21,23 @@ function canConfigure(i,role){
   return i.user.id===i.guild.ownerId||!!i.member?.roles?.highest&&i.member.roles.highest.comparePositionTo(role)>0;
 }
 function entries(config){return Object.entries(config.xpRoles||{}).map(([level,roles])=>[Number(level),roles]).filter(([level,roles])=>Number.isInteger(level)&&level>0&&Array.isArray(roles)&&roles.length).sort((a,b)=>a[0]-b[0]);}
+function systemPanel(config,guild,notice=''){
+  const t=translator(config),active=xpEnabled(config),valid=levelChannel(guild,config.xpChannelId);
+  const description=[
+    '**'+t('Status')+':** '+t(active?'Ativado':'Desativado'),
+    '**'+t('Canal de level-up')+':** '+(config.xpChannelId?'<#'+config.xpChannelId+'>':t('Nenhum canal selecionado.')),
+    '',t('3 XP por mensagem e 5 XP por minuto em call.'),
+    '',t(active?'O sistema está contabilizando a atividade.':'Deseja ativar o sistema de XP? Selecione o canal de level-up antes de ativar.')
+  ];
+  if(config.xpChannelId&&!valid)description.push('',t('O canal de level-up está indisponível ou sem permissões.'));
+  if(notice)description.push('',notice);
+  const toggle=button(active?'disable':'enable',t(active?'Desativar':'Ativar'),active?4:3);
+  if(!active&&!valid)toggle.disabled=true;
+  return {embeds:[{title:t('Sistema de XP'),color:0xf16b9f,description:description.join('\n')}],components:[
+    row({type:8,custom_id:PREFIX+'channel',placeholder:t('Selecionar canal de level-up'),channel_types:[ChannelType.GuildText,ChannelType.GuildAnnouncement],min_values:1,max_values:1,default_values:valid?[{id:config.xpChannelId,type:'channel'}]:[]}),
+    row(toggle,button('reward-panel',t('Cargos por XP')))
+  ],allowedMentions};
+}
 function panel(config,level=0,notice=''){
   const t=translator(config),fmt=n=>n.toLocaleString(locale(config));
   const rules=entries(config);
@@ -29,23 +47,48 @@ function panel(config,level=0,notice=''){
   const components=[];
   if(level)components.push(row({type:6,custom_id:PREFIX+'roles:'+level,placeholder:t('Selecione os cargos'),min_values:0,max_values:5,default_values:(config.xpRoles?.[level]||[]).map(id=>({id,type:'role'}))}));
   if(rules.length)components.push(row({type:3,custom_id:PREFIX+'select',placeholder:t('Selecione um nível'),min_values:1,max_values:1,options:rules.map(([n])=>({label:t('Nível')+' '+n,value:String(n),default:n===level}))}));
-  components.push(row(button('new',t('Definir nível'),3),...(level?[button('back',t('Voltar'))]:[])));
+  components.push(row(button('new',t('Definir nível'),3),button(level?'back':'system',t('Voltar'))));
   return {embeds:[{title:t('Cargos por XP'),color:0x5865F2,description:description.join('\n')}],components,allowedMentions};
 }
-async function handleXp(i,store){
+async function handleXp(i,store,activity,pausedShards=new Set()){
   const slash=i.isChatInputCommand()&&i.commandName==='xp';
   const component=(i.isMessageComponent()||i.isModalSubmit())&&i.customId.startsWith(PREFIX);
   if(!slash&&!component)return false;
   const config=i.guildId?store.get(i.guildId):{},t=translator(config);
-  if(!i.inGuild()||!i.memberPermissions?.has(P.ManageRoles)){
-    await i.reply(privateReply(t('Você precisa da permissão Gerenciar Cargos.')));return true;
+  if(!i.inGuild()||!i.memberPermissions?.has(P.ManageGuild|P.ManageRoles)){
+    await i.reply(privateReply(t('Você precisa das permissões Gerenciar Servidor e Gerenciar Cargos.')));return true;
   }
   const [action,raw]=slash?['open']:i.customId.slice(PREFIX.length).split(':');
   const level=Number(raw);
   if(action==='open'){
     // Botões de rankings antigos não podem abrir a configuração.
     if(!slash){await i.deferUpdate().catch(()=>{});return true;}
-    await i.reply({...panel(config),flags:MessageFlags.Ephemeral});return true;
+    await i.reply({...systemPanel(config,i.guild),flags:MessageFlags.Ephemeral});return true;
+  }
+  if(action==='system'&&i.isButton()){await i.update(systemPanel(config,i.guild));return true;}
+  if(action==='reward-panel'&&i.isButton()){await i.update(panel(config));return true;}
+  if(action==='channel'&&i.isChannelSelectMenu()){
+    const id=i.values[0];
+    if(!levelChannel(i.guild,id)){await i.reply(privateReply(t('Selecione um canal em que a Kiana possa enviar mensagens e embeds.')));return true;}
+    const next=store.set(i.guildId,{...config,xpChannelId:id});
+    await i.update(systemPanel(next,i.guild,t('Canal de level-up atualizado.')));return true;
+  }
+  if(action==='enable'&&i.isButton()){
+    if(!levelChannel(i.guild,config.xpChannelId)){await i.update(systemPanel(config,i.guild,t('Selecione primeiro um canal de level-up.')));return true;}
+    if(!xpEnabled(config)){
+      const next=store.set(i.guildId,{...config,xpEnabled:true});
+      if(!pausedShards.has(i.guild.shardId))activity.syncGuild(i.guild);
+      await i.update(systemPanel(next,i.guild,t('Sistema de XP ativado.')));
+    }else await i.update(systemPanel(config,i.guild));
+    return true;
+  }
+  if(action==='disable'&&i.isButton()){
+    if(xpEnabled(config)){
+      activity.pauseGuild(i.guildId);activity.flush();
+      const next=store.set(i.guildId,{...config,xpEnabled:false});
+      await i.update(systemPanel(next,i.guild,t('Sistema de XP desativado. O progresso foi preservado.')));
+    }else await i.update(systemPanel(config,i.guild));
+    return true;
   }
   if(action==='new'&&i.isButton()){
     const modal=new ModalBuilder().setCustomId(PREFIX+'level').setTitle(t('Definir nível'));
@@ -79,7 +122,7 @@ class Rewards{
   async check(member){
     if(!member||member.user?.bot||member.guild.available===false)return;
     const guild=member.guild,config=this.store.get(guild.id);
-    if(!config.xpRoles||!Object.keys(config.xpRoles).length)return;
+    if(!xpEnabled(config)||!config.xpRoles||!Object.keys(config.xpRoles).length)return;
     const level=progress(activityStats(this.activity.guildData(guild.id),member.id).xp).level;
     const key=guild.id+':'+member.id;
     if(this.pending.has(key)||(this.retry.get(key)||0)>Date.now())return;
@@ -89,11 +132,11 @@ class Rewards{
     try{
       for(const id of ids){
         // Revalidar configuração e permissões imediatamente antes da concessão.
-        if(earnedRoles(this.store.get(guild.id),progress(activityStats(this.activity.guildData(guild.id),member.id).xp).level).includes(id)&&safeRole(guild.roles.cache.get(id),guild)&&!member.roles.cache.has(id))await member.roles.add(id,'Kiana: XP level '+level);
+        if(xpEnabled(this.store.get(guild.id))&&earnedRoles(this.store.get(guild.id),progress(activityStats(this.activity.guildData(guild.id),member.id).xp).level).includes(id)&&safeRole(guild.roles.cache.get(id),guild)&&!member.roles.cache.has(id))await member.roles.add(id,'Kiana: XP level '+level);
       }
       this.retry.delete(key);
     }catch(error){this.retry.set(key,Date.now()+60000);console.error('Falha ao conceder cargo por XP:',error.message);}
     finally{this.pending.delete(key);}
   }
 }
-module.exports={command,handleXp,panel,earnedRoles,safeRole,Rewards};
+module.exports={command,handleXp,panel,systemPanel,earnedRoles,safeRole,Rewards};

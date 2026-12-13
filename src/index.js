@@ -2,6 +2,7 @@
 const { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { Store } = require('./store');
 const { Activity } = require('./activity');
+const {xpEnabled,announceLevel}=require('./xp-system');
 const { command:xpCommand,handleXp,Rewards } = require('./xp-roles');
 const { syncCommands,syncGuildCommands } = require('./commands');
 const { command:helpCommand,handleHelp }=require('./help');
@@ -32,7 +33,7 @@ if (!token) throw new Error('Defina DISCORD_TOKEN no arquivo .env.');
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildMembers, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildModeration], partials:[Partials.Message,Partials.User,Partials.GuildMember] });
 const store = new Store();
 registerLogs(client,store);
-const activity = new Activity();
+const activity = new Activity(undefined,Date.now,{isEnabled:id=>xpEnabled(store.get(id)),onLevelUp:event=>announceLevel(client,store,event)});
 const rewards=new Rewards(store,activity);
 const checkReward=member=>rewards.check(member).catch(error=>console.error('Falha no XP:',error.message));
 const commandList = () => [command, languageCommand, xpCommand, helpCommand, ...profileCommands, ...adminCommands];
@@ -90,7 +91,7 @@ client.on(Events.MessageCreate, async message => {
   } catch (error) { console.error('Falha no sistema de bombas:', error.message); }
 });
 client.on(Events.InteractionCreate, async interaction => {
-  try { if (!await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store); }
+  try { if (!await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store); }
   catch (error) {
     console.error('Falha no painel:', error.message);
     if (interaction.isRepliable() && interaction.deferred && !interaction.replied) {

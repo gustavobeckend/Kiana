@@ -14,7 +14,7 @@ const categories=[
     ['leaderboard-xp','Exibe o ranking de XP e a progressão dos níveis.','leaderboard-xp','leaderboard-xp','leaderboard-xp','page']
   ]},
   {name:'Configuração',items:[
-    ['xp','Define os cargos automáticos por nível de XP.','xp','xp','xp'],
+    ['xp','Ativa ou desativa o XP, define o canal de level-up e configura cargos.','xp','xp','xp'],
     ['lang','Altera o idioma do bot no servidor.','lang','lang','lang','language']
   ]},
   {name:'Administração',items:[
