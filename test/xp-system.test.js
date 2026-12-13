@@ -33,3 +33,13 @@ test('XP opt-in, canal obrigatório, anúncio único e pausa sem perda de progre
     activity.reset('g','u');activity.add('g','u',100);assert.equal(sent.length,2);assert.equal(sent[1].embeds[0].fields[1].value,'2');
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('anúncio mantém foto do membro como thumbnail',()=>{
+  const {levelPayload}=require('../src/xp-system');
+  const {progress}=require('../src/levels');
+  const before={xp:99,progress:progress(99)},after={xp:102,progress:progress(102),messages:34,voiceMs:0};
+  const avatar='https://cdn.discordapp.com/avatars/123/avatar.png';
+  const payload=levelPayload({},'123',before,after,avatar);
+  assert.equal(payload.embeds[0].thumbnail.url,avatar);
+  assert.equal(levelPayload({},'123',before,after).embeds[0].thumbnail,undefined);
+});

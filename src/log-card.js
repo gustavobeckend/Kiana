@@ -12,12 +12,15 @@ function logSvg(data){
   const rows=wrap(data.content||data.empty||'').slice(0,42);
   const names=(data.attachments||[]).slice(0,10).map(s=>Array.from(s).slice(0,80).join(''));
   const preview=typeof data.preview==='string'&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(data.preview)?data.preview:null;
+  const avatar=typeof data.avatar==='string'&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(data.avatar)?data.avatar:null;
   const h=190+rows.length*25+names.length*23+(preview?300:0),w=900;
   const txt=(x,y,s,size=17,color='#dbdee1',weight=400)=>'<text x="'+x+'" y="'+y+'" fill="'+color+'" font-size="'+size+'" font-weight="'+weight+'">'+esc(s)+'</text>';
   let out='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+w+'" height="'+h+'" font-family="DejaVu Sans">';
   out+='<rect width="900" height="'+h+'" rx="14" fill="#202225"/><rect x="16" y="16" width="868" height="'+(h-32)+'" rx="10" fill="#313338"/>';
   out+=txt(34,46,data.heading||'KIANA',15,'#f2a5ce',700)+txt(34,76,data.channel||'',15,'#b5bac1')+'<circle cx="57" cy="116" r="22" fill="#79516e"/>';
-  out+=txt(49,123,Array.from(data.name||'?')[0]||'?',19,'#fff',700)+txt(91,112,Array.from(data.name||'?').slice(0,52).join(''),19,'#fff',700)+txt(91,136,data.date||'',13,'#b5bac1');
+  if(avatar)out+='<defs><clipPath id="authorAvatar"><circle cx="57" cy="116" r="22"/></clipPath></defs><image x="35" y="94" width="44" height="44" clip-path="url(#authorAvatar)" xlink:href="'+avatar+'"/>';
+  else out+=txt(49,123,Array.from(data.name||'?')[0]||'?',19,'#fff',700);
+  out+=txt(91,112,Array.from(data.name||'?').slice(0,52).join(''),19,'#fff',700)+txt(91,136,data.date||'',13,'#b5bac1');
   let y=166;for(const line of rows){out+=txt(91,y,line,17);y+=25;}
   for(const name of names){out+=txt(91,y,'[ '+name+' ]',14,'#b3b7ff');y+=23;}
   if(preview){out+='<image x="91" y="'+y+'" width="620" height="275" preserveAspectRatio="xMinYMin meet" xlink:href="'+preview+'"/>';y+=300;}
@@ -36,5 +39,12 @@ async function imagePreview(attachment){
     return 'data:'+type+';base64,'+Buffer.concat(chunks).toString('base64');
   }catch{return null;}
 }
+async function avatarPreview(member,user){
+  try{
+    const url=(member||user)?.displayAvatarURL({extension:'png',forceStatic:true,size:128});
+    if(!url)return null;
+    return await imagePreview({url,contentType:'image/png',size:0});
+  }catch{return null;}
+}
 async function renderLog(data){return pngFromSvg(logSvg(data));}
-module.exports={logSvg,renderLog,imagePreview,wrap};
+module.exports={logSvg,renderLog,imagePreview,avatarPreview,wrap};

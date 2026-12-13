@@ -82,3 +82,11 @@ test('card de mensagem recria texto escapado e anexos',()=>{
   assert.match(svg,/world/);
   assert.match(svg,/a\.png/);
 });
+
+test('card de log incorpora avatar circular e usa inicial quando indisponível',()=>{
+  const avatar='data:image/png;base64,iVBORw0KGgo=';
+  const svg=logSvg({name:'Isnou',content:'teste',avatar});
+  assert.match(svg,/clip-path="url\(#authorAvatar\)"/);
+  assert.ok(svg.includes(avatar));
+  assert.doesNotMatch(logSvg({name:'Isnou',avatar:'https://example.com/avatar.png'}),/authorAvatar/);
+});

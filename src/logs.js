@@ -1,7 +1,7 @@
 'use strict';
 const {Events,PermissionFlagsBits:P,ChannelType,AuditLogEvent:A,escapeMarkdown}=require('discord.js');
 const {translator,locale}=require('./i18n');
-const {renderLog,imagePreview}=require('./log-card');
+const {renderLog,imagePreview,avatarPreview}=require('./log-card');
 const {enabledLog}=require('./log-options');
 const RED=0xed4245,GREEN=0x57f287,BLUE=0x5865f2;
 const limit=(v,n)=>Array.from(String(v??'')).slice(0,n).join('');
@@ -103,8 +103,11 @@ async function deleted(message,store,category='message_delete'){
   const embed={...userEmbed(message.author,message.author?.id,RED),title:t('Mensagem de texto deletada'),description:'**'+t('Canal de texto')+':** <#'+message.channelId+'>\n\n**'+t('Mensagem')+':**\n'+limit(content,2000)+(names.length?'\n\n**'+t('Arquivos anexados')+':**\n'+limit(names.map(s=>safe(s)).join('\n'),1000):''),fields:[{name:'ID',value:message.id}]};
   let file;
   try{
-    const preview=await imagePreview(attachments.find(a=>['image/png','image/jpeg'].includes(a.contentType)));
-    const png=await renderLog({heading:t('Mensagem de texto deletada'),channel:'#'+(message.channel?.name||message.channelId),name:message.author?.globalName||message.author?.username||t('Desconhecido'),content,attachments:names,preview,date:new Date(message.createdTimestamp||Date.now()).toLocaleString(locale(cfg)),id:message.id});
+    const [preview,avatar]=await Promise.all([
+      imagePreview(attachments.find(a=>['image/png','image/jpeg'].includes(a.contentType))),
+      avatarPreview(message.member,message.author)
+    ]);
+    const png=await renderLog({heading:t('Mensagem de texto deletada'),channel:'#'+(message.channel?.name||message.channelId),name:message.member?.displayName||message.author?.globalName||message.author?.username||t('Desconhecido'),content,attachments:names,preview,avatar,date:new Date(message.createdTimestamp||Date.now()).toLocaleString(locale(cfg)),id:message.id});
     if(png.length<=8*1024*1024){file={attachment:png,name:'mensagem.png'};embed.image={url:'attachment://mensagem.png'};}
   }catch(error){console.error('Falha ao recriar mensagem apagada:',error.message);}
   await sendLog(guild,store,{embeds:[embed],...(file?{files:[file]}:{})},category);
