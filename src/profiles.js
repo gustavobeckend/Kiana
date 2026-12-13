@@ -70,7 +70,7 @@ function xpEmbed(config, activity, page=1) {
 function simpleEmbed(config,activity,page,mode){
   const t=translator(config),fmt=n=>n.toLocaleString(locale(config)),data=pageData(config,page,mode,activity);
   const metric=p=>mode==='call'?voiceTime(p.voiceMs):fmt(p.messages)+' '+t('mensagens');
-  const line=p=>'**#'+p.place+'** <@'+p.id+'> — '+metric(p);
+  const line=p=>'**#'+p.place+'** <@'+p.id+'>\n'+metric(p);
   return {title:t(mode==='call'?'Leaderboard de call':'Leaderboard de mensagens'),color:0x9f4678,
     description:data.champion?'**'+t('PRIMEIRO COLOCADO')+'**\n'+line(data.champion)+(data.rows.length?'\n\n'+data.rows.map(line).join('\n'):''):t('Nenhuma atividade registrada.'),
     footer:{text:t('Página')+' '+data.current+'/'+data.pages}};
