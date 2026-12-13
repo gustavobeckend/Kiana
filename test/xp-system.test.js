@@ -23,6 +23,7 @@ test('XP opt-in, canal obrigatório, anúncio único e pausa sem perda de progre
     await act('enable');assert.equal(xpEnabled(cfg),false);
     await act('channel',{isButton:()=>false,isChannelSelectMenu:()=>true,values:['log']});
     await act('enable');assert.equal(xpEnabled(cfg),true);assert.equal(activity.sessions.size,1);
+    assert.doesNotMatch(view.embeds[0].description,/O sistema está contabilizando a atividade|Level-up por mensagem/);
     activity.add('g','u',33);assert.equal(sent.length,0);
     activity.add('g','u',1);assert.equal(sent.length,1);assert.equal(sent[0].embeds[0].fields[1].value,'1');
     activity.add('g','u',1);assert.equal(sent.length,1);
@@ -61,6 +62,6 @@ test('level-up usa chat de origem e só anuncia patente após concessão real',a
     assert.equal(sent[0].p.embeds[0].fields.find(f=>f.name==='Cargo recebido').value,'<@&r1>');
     assert.deepEqual(await rewards.check(member),[]);
     activity.add('g','u',0,40*60000);await Promise.all(tasks);assert.deepEqual(added,['r1','r2']);assert.equal(sent[1].id,'backup');
-    activity.add('g','u',100,0,'chat');await Promise.all(tasks);assert.equal(sent[2].id,'chat');assert.match(sent[2].p.embeds[0].title,/subiu de nível/);
+    activity.add('g','u',100,0,'chat');await Promise.all(tasks);assert.equal(sent[2].id,'backup');assert.match(sent[2].p.embeds[0].title,/subiu de nível/);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

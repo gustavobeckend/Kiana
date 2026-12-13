@@ -53,7 +53,7 @@ async function announceLevel(client,store,event,rewards){
   const granted=rewards&&member?await rewards.check(member,{level:event.after.progress.level,wait:true}):[];
   config=store.get(event.guildId);
   if(!xpEnabled(config))return false;
-  const channel=announcementChannel(guild,config,event.channelId);
+  const channel=granted.length?announcementChannel(guild,config,event.channelId):levelChannel(guild,config.xpChannelId);
   if(!channel)return false;
   const user=member||client.users?.cache?.get(event.userId);
   let avatarUrl;

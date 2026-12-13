@@ -1,5 +1,6 @@
 'use strict';
 const dict = {
+  "Ativa ou desativa o XP, configura cargos por nível e o canal de level-up. Novas patentes por mensagem são anunciadas no chat de origem.": {"en":"Enable or disable XP, configure level roles and set the level-up channel. New ranks earned through messages are announced in the original chat.","es":"Activa o desactiva XP, configura roles por nivel y el canal de subida de nivel. Los nuevos rangos obtenidos por mensajes se anuncian en el chat de origen."},
   "Configura o canal privado de logs e seleciona quais dos 25 tipos de evento registrar.": {"en":"Set the private log channel and choose which of the 25 event types to record.","es":"Configura el canal privado de registros y selecciona cuáles de los 25 tipos de eventos registrar."},
   "Exibe o perfil com bombas, pontos, XP, nível, mensagens e tempo em call.": {"en":"Shows a profile with bombs, points, XP, level, messages and voice time.","es":"Muestra el perfil con bombas, puntos, XP, nivel, mensajes y tiempo en voz."},
   "Ativa ou desativa o XP, configura cargos por nível e o canal de avisos de nível para call e reserva.": {"en":"Enable or disable XP, configure level roles and set the level-up channel for voice and fallback.","es":"Activa o desactiva XP, configura roles por nivel y el canal de avisos de nivel para voz y respaldo."},

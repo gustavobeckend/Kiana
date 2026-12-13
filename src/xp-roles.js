@@ -25,9 +25,8 @@ function systemPanel(config,guild,notice=''){
   const t=translator(config),active=xpEnabled(config),valid=levelChannel(guild,config.xpChannelId);
   const description=[
     '**'+t('Status')+':** '+t(active?'Ativado':'Desativado'),
-    '**'+t('Canal de level-up (call e reserva)')+':** '+(config.xpChannelId?'<#'+config.xpChannelId+'>':t('Nenhum canal selecionado.')),
-    '',t('3 XP por mensagem e 5 XP por minuto em call.'),t('Level-up por mensagem aparece no próprio chat. Por call ou sem permissão no chat, usa o canal configurado.'),
-    '',t(active?'O sistema está contabilizando a atividade.':'Deseja ativar o sistema de XP? Selecione o canal de level-up antes de ativar.')
+    '**'+t('Canal de level-up')+':** '+(config.xpChannelId?'<#'+config.xpChannelId+'>':t('Nenhum canal selecionado.')),
+    '',t('3 XP por mensagem e 5 XP por minuto em call.')
   ];
   if(config.xpChannelId&&!valid)description.push('',t('O canal de level-up está indisponível ou sem permissões.'));
   if(notice)description.push('',notice);

@@ -16,7 +16,7 @@ const categories=[
     ['leaderboard-messages','Exibe o ranking por quantidade de mensagens enviadas.','leaderboard-messages','leaderboard-messages','leaderboard-messages','page']
   ]},
   {name:'Configuração',items:[
-    ['xp','Ativa ou desativa o XP, configura cargos por nível e o canal de avisos de nível para call e reserva.','xp','xp','xp'],
+    ['xp','Ativa ou desativa o XP, configura cargos por nível e o canal de level-up. Novas patentes por mensagem são anunciadas no chat de origem.','xp','xp','xp'],
     ['lang','Altera o idioma do bot no servidor.','lang','lang','lang','language']
   ]},
   {name:'Administração',items:[
