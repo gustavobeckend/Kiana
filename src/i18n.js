@@ -1,5 +1,8 @@
 'use strict';
 const dict = {
+  "Registro de atividade": {"en":"Activity log","es":"Registro de actividad"},
+  "Esquerda: antes. Direita: depois.": {"en":"Left: before. Right: after.","es":"Izquierda: antes. Derecha: después."},
+  "Imagem do registro": {"en":"Log image","es":"Imagen del registro"},
   "Nome": {"en":"Name","es":"Nombre"},
   "Descrição do canal": {"en":"Channel topic","es":"Descripción del canal"},
   "Categoria": {"en":"Category","es":"Categoría"},
