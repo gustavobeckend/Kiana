@@ -75,7 +75,7 @@ function auditCategory(entry){
 }
 async function auditLog(entry,guild,store){
   const baseTitle=auditTitle(entry,guild.client.user?.id);if(!baseTitle)return;
-  const title=categoryTitle(entry,baseTitle);
+  const title=categoryTitle(entry,baseTitle,guild);
   const cfg=store.get(guild.id),t=translator(cfg);
   const category=auditCategory(entry);
   if(!enabledLog(cfg,category)||!logChannel(guild,cfg.logChannelId))return;

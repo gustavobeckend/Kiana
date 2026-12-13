@@ -170,8 +170,8 @@ function auditChangeFields(entry,guild,config){
   }
   return fields;
 }
-function categoryTitle(entry,title){
-  const type=entry.target?.type??entry.changes?.find(c=>c.key==='type')?.new??entry.changes?.find(c=>c.key==='type')?.old;
+function categoryTitle(entry,title,guild){
+  const type=entry.target?.type??guild?.channels?.cache?.get(entry.targetId)?.type??entry.changes?.find(c=>c.key==='type')?.new??entry.changes?.find(c=>c.key==='type')?.old;
   if(type!==ChannelType.GuildCategory)return title;
   if(entry.action===A.ChannelCreate)return 'Categoria criada';
   if(entry.action===A.ChannelUpdate)return 'Categoria alterada';
