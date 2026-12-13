@@ -68,3 +68,5 @@ O nível começa em 0. O XP total necessário para atingir o nível L é 50 × L
 ## Ajuda
 
 `/help` abre um painel privado em Components V2, com categorias, seletor e botões de navegação. Somente quem abriu pode interagir. Os controles são desativados após cinco minutos sem interação; cada navegação válida reinicia o prazo. O timeout é exclusivo do help. Os nomes de comandos e opções seguem o idioma do cliente Discord; as descrições seguem o idioma do servidor.
+
+A sincronização de comandos verifica os registros reais no Discord, tanto globais quanto por servidor, e registra no console os comandos removidos e ativos. Se uma lista continuar divergente, a falha é exibida no console. Não execute versões antigas com o mesmo token, pois podem recriar comandos removidos. Após sincronização bem-sucedida, recarregue o cliente Discord se a lista visual estiver desatualizada.

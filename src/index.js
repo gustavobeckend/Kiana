@@ -3,7 +3,7 @@ const { Client, Events, GatewayIntentBits, PermissionFlagsBits, SlashCommandBuil
 const { Store } = require('./store');
 const { Activity } = require('./activity');
 const { command:xpCommand,handleXp,Rewards } = require('./xp-roles');
-const { syncCommands } = require('./commands');
+const { syncCommands,syncGuildCommands } = require('./commands');
 const { command:helpCommand,handleHelp }=require('./help');
 const { eligible, drawBomb, duration } = require('./bombs');
 const { handlePanel } = require('./panel');
@@ -45,8 +45,8 @@ client.on(Events.ShardResume,resumeShard);
 client.on(Events.ShardReady,resumeShard);
 client.on(Events.GuildUnavailable,guild=>activity.pauseGuild(guild.id));
 client.on(Events.GuildDelete,guild=>activity.pauseGuild(guild.id));
-client.on(Events.GuildAvailable,guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);});
-client.on(Events.GuildCreate,async guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady){try{await guild.commands.set(guild.id===process.env.DISCORD_GUILD_ID?commandList().map(c=>c.toJSON()):[]);}catch(error){console.error('Falha ao sincronizar comandos do servidor:',error.message);}}});
+client.on(Events.GuildAvailable,guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady)void syncGuildCommands(guild,commandList(),process.env.DISCORD_GUILD_ID).catch(error=>console.error('Falha ao sincronizar comandos do servidor:',error.message));});
+client.on(Events.GuildCreate,async guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady){try{await syncGuildCommands(guild,commandList(),process.env.DISCORD_GUILD_ID);}catch(error){console.error('Falha ao sincronizar comandos do servidor:',error.message);}}});
 client.on(Events.VoiceStateUpdate,(_old,state)=>{if(activityReady&&!pausedShards.has(state.guild.shardId)){activity.voice(state);void checkReward(state.member);}});
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{clearInterval(activityTimer);flushActivity();client.destroy();process.exit(0);});
 const pending = new Set();
@@ -56,7 +56,7 @@ client.once(Events.ClientReady, async ready => {
   for(const guild of ready.guilds.cache.values())if(!pausedShards.has(guild.shardId))activity.syncGuild(guild);
   try {
     await syncCommands(ready, commandList(), process.env.DISCORD_GUILD_ID);
-    console.log('Perlica online: ' + ready.user.tag);
+    console.log('Kiana online: ' + ready.user.tag + ' | aplicação: ' + ready.application.id);
   } catch (error) { console.error('Falha ao registrar comandos:', error); }
 });
 client.on(Events.MessageCreate, async message => {

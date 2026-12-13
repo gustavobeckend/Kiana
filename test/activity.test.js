@@ -33,12 +33,30 @@ test('ranking de XP e card separados do ranking de bombas',()=>{
   assert.equal(pageData(cfg).champion,null);
 });
 test('sincronizacao substitui comandos antigos globais e locais',async()=>{
-  const calls=[],manager=id=>({set:async entries=>calls.push([id,entries.map(e=>e.name)])});
+  const calls=[],manager=id=>{
+    let current=new Map([['old',{id:'old',type:1,name:'queue'}]]);
+    return {fetch:async()=>current,set:async entries=>{calls.push([id,entries.map(e=>e.name)]);current=new Map(entries.map(e=>[e.name,{...e,id:e.name}]));},delete:async id=>current.delete(id)};
+  };
   const guilds=new Map(['a','b'].map(id=>[id,{id,commands:manager(id)}]));
-  const client={guilds:{cache:guilds},application:{commands:manager('global')}};
+  const client={guilds:{cache:guilds},application:{id:'app',commands:manager('global')}};
   const entries=['profile','leaderboard-bomb','leaderboard-xp'].map(name=>({toJSON:()=>({name})}));
-  await syncCommands(client,entries);
+  const logs=[];
+  await syncCommands(client,entries,undefined,s=>logs.push(s));
   assert.deepEqual(calls,[['global',['profile','leaderboard-bomb','leaderboard-xp']],['a',[]],['b',[]]]);
-  calls.length=0;await syncCommands(client,entries,'a');
+  assert.ok(logs.every(s=>s.includes('/queue')));
+  calls.length=0;await syncCommands(client,entries,'a',()=>{});
   assert.deepEqual(calls,[['a',['profile','leaderboard-bomb','leaderboard-xp']],['global',[]],['b',[]]]);
+});
+test('comandos locais sao limpos mesmo se sincronizacao global falhar',async()=>{
+  let cleared=false;
+  const client={application:{id:'app',commands:{fetch:async()=>{throw Error('global indisponivel');}}},guilds:{cache:new Map([['g',{id:'g',commands:{fetch:async()=>new Map(),set:async()=>{cleared=true;}}}]])}};
+  await assert.rejects(()=>syncCommands(client,[],undefined,()=>{}),/global indisponivel/);
+  assert.equal(cleared,true);
+});
+test('exclui por ID comando obsoleto que sobreviva ao overwrite',async()=>{
+  const {syncScope}=require('../src/commands');
+  const current=new Map([['old',{id:'old',name:'queue',type:1}],['keep',{id:'keep',name:'help',type:1}]]);
+  const deleted=[];
+  await syncScope({fetch:async()=>current,set:async()=>{},delete:async id=>{deleted.push(id);current.delete(id);}},[{name:'help',type:1}],'test',()=>{});
+  assert.deepEqual(deleted,['old']);
 });
