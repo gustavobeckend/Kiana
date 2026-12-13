@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
     "test": "node --test",
-    "check": "node --check src/index.js && node --check src/bombs.js && node --check src/store.js && node --check src/panel.js && node --check src/stats.js && node --check src/profiles.js && node --check src/leaderboard-card.js && node --check src/profile-card.js && node --check src/i18n.js && node --check src/explosions.js && node --check src/activity.js && node --check src/commands.js"
+    "check": "node --check src/index.js && node --check src/bombs.js && node --check src/store.js && node --check src/panel.js && node --check src/stats.js && node --check src/profiles.js && node --check src/leaderboard-card.js && node --check src/profile-card.js && node --check src/i18n.js && node --check src/explosions.js && node --check src/activity.js && node --check src/commands.js && node --check src/levels.js && node --check src/xp-roles.js"
   },
   "dependencies": {
     "discord.js": "14.22.1",

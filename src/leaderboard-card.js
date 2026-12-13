@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const { ranking } = require('./stats');
 const { activityRanking, voiceTime } = require('./activity');
+const { progress } = require('./levels');
 const { translator, locale, langOf } = require('./i18n');
 const esc = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const short = (s,n) => { const a=Array.from(String(s).replace(/[\r\n\t]/g,' ')); return a.length>n?a.slice(0,n-1).join('')+'…':a.join(''); };
@@ -16,7 +17,8 @@ function pageData(config, page=1, mode='bomb',activity={}) {
 function svgCard(data) {
   const t=translator(data),fmt=n=>Number(n).toLocaleString(locale(data));
   const xp=data.mode==='xp';
-  const W=1200,H=Math.max(536,230+data.rows.length*54);
+  const step=xp?76:54;
+  const W=1200,H=Math.max(xp?690:536,230+data.rows.length*step);
   const bottom=H-64, champ=data.champion;
   const rect=(x,y,w,h,rx,fill,extra='')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rx+'" fill="'+fill+'" '+extra+'/>';
   const txt=(x,y,s,size=18,color='#f8ecf5',weight=400,anchor='start',extra='')=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" fill="'+color+'" font-weight="'+weight+'" text-anchor="'+anchor+'" '+extra+'>'+esc(s)+'</text>';
@@ -38,19 +40,35 @@ function svgCard(data) {
     out+='<path d="M146 155 L139 127 L168 142 L185 116 L202 142 L231 127 L224 155 Z" fill="url(#pink)"/><rect x="146" y="160" width="78" height="6" rx="3" fill="#ff91bd"/>';
     out+='<circle cx="185" cy="226" r="57" fill="#f77bad"/>'+avatar(champ,185,226,52,'champ');
     out+=txt(185,304,short(champ.name||t("Desconhecido"),22),22,'#fff0f9',700,'middle','clip-path="url(#champName)"');
-    out+=txt(185,327,t("PRIMEIRO COLOCADO"),12,'#ff96c2',700,'middle');
-    out+=rect(48,349,274,53,11,'#342535')+txt(62,381,t(xp?"Mensagens":"Bombas recebidas"),16,'#d6bcd4')+txt(308,381,fmt(xp?champ.messages:champ.bombs),20,'#fff1fa',700,'end');
-    out+=rect(48,411,274,50,11,'url(#pink)')+txt(62,441,xp?'XP':t("PONTOS"),13,'#241323',700)+txt(308,444,fmt(xp?champ.xp:champ.points),25,'#241323',700,'end');
-    if(xp)out+=txt(185,395,voiceTime(champ.voiceMs),12,'#d6bcd4',400,'middle');
+    if(xp){
+      const p=progress(champ.xp);
+      out+=txt(185,329,t('Nível')+' '+fmt(p.level),16,'#ff96c2',700,'middle');
+      out+=rect(48,349,274,48,11,'#342535')+txt(62,379,t('Mensagens'),15,'#d6bcd4')+txt(308,379,fmt(champ.messages),19,'#fff1fa',700,'end');
+      out+=rect(48,405,274,48,11,'#342535')+txt(62,435,t('Tempo em call'),14,'#d6bcd4')+txt(308,435,voiceTime(champ.voiceMs),17,'#fff1fa',700,'end');
+      out+=rect(48,461,274,50,11,'url(#pink)')+txt(62,491,'XP',13,'#241323',700)+txt(308,494,fmt(champ.xp),24,'#241323',700,'end');
+      out+=txt(48,536,t('Próximo nível')+' '+fmt(p.level+1),13,'#f4d7e7',700);
+      out+=rect(48,550,274,12,6,'#49364a')+rect(48,550,274*p.ratio,12,6,'url(#pink)');
+      out+=txt(48,584,fmt(p.current)+' / '+fmt(p.required)+' XP',13,'#e2c8df')+txt(322,584,Math.floor(p.ratio*100)+'%',13,'#f5acd2',700,'end');
+    }else{
+      out+=txt(185,327,t("PRIMEIRO COLOCADO"),12,'#ff96c2',700,'middle');
+      out+=rect(48,349,274,53,11,'#342535')+txt(62,381,t("Bombas recebidas"),16,'#d6bcd4')+txt(308,381,fmt(champ.bombs),20,'#fff1fa',700,'end');
+      out+=rect(48,411,274,50,11,'url(#pink)')+txt(62,441,t("PONTOS"),13,'#241323',700)+txt(308,444,fmt(champ.points),25,'#241323',700,'end');
+    }
     out+=rect(360,100,812,bottom-100,20,'#201c29');
     out+=rect(372,112,788,39,12,'#9f4678')+txt(408,137,'POS.',14,'#fff3f8',700,'middle')+txt(478,137,t("NOME"),14,'#fff3f8',700)+(xp?txt(850,137,t("MENSAGENS"),12,'#fff3f8',700,'end')+txt(1020,137,t("CALL"),12,'#fff3f8',700,'end')+txt(1138,137,'XP',14,'#fff3f8',700,'end'):txt(907,137,t("BOMBAS"),14,'#fff3f8',700,'end')+txt(1138,137,t("PONTOS"),14,'#fff3f8',700,'end'));
     data.rows.forEach((p,i)=>{
-      const y=158+i*54, color=rankColor(p.place);
-      out+=rect(372,y,788,48,10,i%2?'#262130':'#2e2635');
-      out+=rect(382,y+8,52,32,12,color)+txt(408,y+30,fmt(p.place),15,'#211a27',700,'middle');
-      out+=avatar(p,455,y+24,18,'row'+i);
-      out+=txt(482,y+30,short(p.name||t("Desconhecido"),xp?23:29),17,'#f5e9f4',700,'start','clip-path="url(#rowName)"');
-      out+=xp?txt(850,y+31,fmt(p.messages),16,'#e4d2e5',400,'end')+txt(1020,y+31,voiceTime(p.voiceMs),15,'#e4d2e5',400,'end')+txt(1138,y+31,fmt(p.xp),18,color,700,'end'):txt(907,y+31,fmt(p.bombs),18,'#e4d2e5',400,'end')+txt(1138,y+31,fmt(p.points),20,color,700,'end');
+      const y=158+i*step, color=rankColor(p.place),center=xp?35:24;
+      out+=rect(372,y,788,step-6,10,i%2?'#262130':'#2e2635');
+      out+=rect(382,y+center-16,52,32,12,color)+txt(408,y+center+6,fmt(p.place),15,'#211a27',700,'middle');
+      out+=avatar(p,455,y+center,18,'row'+i);
+      out+=txt(482,y+(xp?23:30),short(p.name||t("Desconhecido"),xp?23:29),17,'#f5e9f4',700,'start','clip-path="url(#rowName)"');
+      if(xp){
+        const lv=progress(p.xp);
+        out+=txt(482,y+43,t('Nível')+' '+fmt(lv.level),12,'#f2acd1',700);
+        out+=rect(482,y+53,195,7,3.5,'#49364a')+rect(482,y+53,195*lv.ratio,7,3.5,'url(#pink)');
+        out+=txt(686,y+60,Math.floor(lv.ratio*100)+'%',11,'#e4c5de');
+        out+=txt(850,y+40,fmt(p.messages),16,'#e4d2e5',400,'end')+txt(1020,y+40,voiceTime(p.voiceMs),15,'#e4d2e5',400,'end')+txt(1138,y+40,fmt(p.xp),18,color,700,'end');
+      }else out+=txt(907,y+31,fmt(p.bombs),18,'#e4d2e5',400,'end')+txt(1138,y+31,fmt(p.points),20,color,700,'end');
     });
     if(!data.rows.length)out+=txt(766,230,t("Ainda não há outros classificados."),20,'#c5b2c9',400,'middle');
   }

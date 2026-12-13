@@ -2,6 +2,7 @@
 const { Client, Events, GatewayIntentBits, PermissionFlagsBits, SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { Store } = require('./store');
 const { Activity } = require('./activity');
+const { command:xpCommand,handleXp,Rewards } = require('./xp-roles');
 const { syncCommands } = require('./commands');
 const { eligible, drawBomb, duration } = require('./bombs');
 const { handlePanel } = require('./panel');
@@ -28,11 +29,13 @@ if (!token) throw new Error('Defina DISCORD_TOKEN no arquivo .env.');
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates] });
 const store = new Store();
 const activity = new Activity();
-const commandList = () => [command, languageCommand, ...profileCommands];
+const rewards=new Rewards(store,activity);
+const checkReward=member=>rewards.check(member).catch(error=>console.error('Falha no XP:',error.message));
+const commandList = () => [command, languageCommand, xpCommand, ...profileCommands];
 let activityReady=false;
 const pausedShards=new Set();
 const flushActivity=()=>{try{activity.tick();activity.flush();}catch(error){console.error('Falha ao salvar atividade:',error.message);}};
-const activityTimer=setInterval(flushActivity,30000);activityTimer.unref();
+const activityTimer=setInterval(()=>{flushActivity();for(const s of activity.sessions.values()){const guild=client.guilds.cache.get(s.guildId);if(guild)void checkReward(guild.voiceStates.cache.get(s.userId)?.member||guild.members.cache.get(s.userId));}},30000);activityTimer.unref();
 function pauseShard(id){pausedShards.add(id);activity.pauseShard(id);}
 function resumeShard(id){pausedShards.delete(id);if(activityReady)for(const guild of client.guilds.cache.values())if(guild.shardId===id)activity.syncGuild(guild);}
 client.on(Events.ShardDisconnect,(_event,id)=>pauseShard(id));
@@ -43,7 +46,7 @@ client.on(Events.GuildUnavailable,guild=>activity.pauseGuild(guild.id));
 client.on(Events.GuildDelete,guild=>activity.pauseGuild(guild.id));
 client.on(Events.GuildAvailable,guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);});
 client.on(Events.GuildCreate,async guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady){try{await guild.commands.set(guild.id===process.env.DISCORD_GUILD_ID?commandList().map(c=>c.toJSON()):[]);}catch(error){console.error('Falha ao sincronizar comandos do servidor:',error.message);}}});
-client.on(Events.VoiceStateUpdate,(_old,state)=>{if(activityReady&&!pausedShards.has(state.guild.shardId))activity.voice(state);});
+client.on(Events.VoiceStateUpdate,(_old,state)=>{if(activityReady&&!pausedShards.has(state.guild.shardId)){activity.voice(state);void checkReward(state.member);}});
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{clearInterval(activityTimer);flushActivity();client.destroy();process.exit(0);});
 const pending = new Set();
 const command = new SlashCommandBuilder().setName('bombas').setNameLocalizations(localizations('bombs','bombas','bombas')).setDescription('Configurar o sistema de bombas').setDescriptionLocalizations(localizations('Configure the bomb system','Configurar el sistema de bombas','Configurar o sistema de bombas')).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setDMPermission(false);
@@ -58,6 +61,7 @@ client.once(Events.ClientReady, async ready => {
 client.on(Events.MessageCreate, async message => {
   if (!message.guild || message.author.bot || message.webhookId || message.system) return;
   activity.message(message);
+  void checkReward(message.member);
   const key = message.guild.id + ':' + message.author.id;
   if (pending.has(key)) return;
   try {
@@ -82,7 +86,7 @@ client.on(Events.MessageCreate, async message => {
   } catch (error) { console.error('Falha no sistema de bombas:', error.message); }
 });
 client.on(Events.InteractionCreate, async interaction => {
-  try { if (!await handleLanguage(interaction,store) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store); }
+  try { if (!await handleLanguage(interaction,store) && !await handleXp(interaction,store) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store); }
   catch (error) {
     console.error('Falha no painel:', error.message);
     if (interaction.isRepliable() && interaction.deferred && !interaction.replied) {

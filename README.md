@@ -60,3 +60,7 @@ Use `/lang idioma:pt-br`, `/lang idioma:en` ou `/lang idioma:es` (Gerenciar Serv
 ## XP de atividade
 
 `/leaderboard-xp` mostra XP, mensagens e tempo em voz; `/profile` também mostra esses dados. 1 XP por mensagem de membro humano (sem cooldown) e 2 XP por minuto completo em voz, acumulando frações entre sessões. Bots, webhooks e mensagens de sistema não contam; o canal AFK do servidor não conta. Voz conta mesmo estando sozinho ou mutado. XP é independente do sistema de bombas e começa do zero nesta atualização, sem importação retroativa. O armazenamento local data/activity.json é salvo a cada 30 segundos e ao desligar com SIGINT/SIGTERM. Tempo offline não é creditado; quedas abruptas podem perder até o intervalo de gravação. A inicialização sincroniza os slash commands da própria aplicação, removendo registros antigos globais e nos servidores conectados (DISCORD_GUILD_ID mantém o modo de teste restrito ao servidor indicado).
+
+## Níveis e cargos por XP
+
+O nível começa em 0. O XP total necessário para atingir o nível L é 50 × L × (L + 1). Os cartões mostram nível e progresso. Use /xp ou o botão Cargos por XP no ranking de XP para configurar até 25 níveis, com até 5 cargos por nível. Requer Gerenciar Cargos; os cargos precisam estar abaixo da Kiana e do administrador que configura (exceto dono), sem permissões elevadas. Recompensas são cumulativas, aplicadas em mensagens ou verificações de voz, inclusive quando o XP já é suficiente. Remover uma regra não retira cargos já concedidos. O bot precisa de Gerenciar Cargos e posição adequada na hierarquia.

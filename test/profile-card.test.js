@@ -39,5 +39,5 @@ test('perfil renderiza PNG vertical',async()=>{
   const png=await pngFromSvg(profileSvg(data));
   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.equal(png.readUInt32BE(16),560);
-  assert.equal(png.readUInt32BE(20),838);
+  assert.equal(png.readUInt32BE(20),940);
 });

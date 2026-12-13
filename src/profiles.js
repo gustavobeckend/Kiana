@@ -2,6 +2,7 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getStats, ranking, immunity } = require('./stats');
 const { activityStats, activityRanking, voiceTime } = require('./activity');
+const { progress } = require('./levels');
 const { renderLeaderboard } = require('./leaderboard-card');
 const { renderProfile } = require('./profile-card');
 const { translator, locale, localizations } = require('./i18n');
@@ -31,6 +32,8 @@ function profileEmbed(member, config, activity = {}) {
       { name: t("Cargo imune"), value: roleText },
       { name: t("Imunidade automática"), value: immune.automatic ? t("Sim") : t("Não") },
       { name:'XP',value:format(xp.xp),inline:true },
+      { name:t('Nível'),value:format(progress(xp.xp).level),inline:true },
+      { name:t('Próximo nível'),value:format(progress(xp.xp).current)+' / '+format(progress(xp.xp).required)+' XP',inline:true },
       { name:t('Mensagens'),value:format(xp.messages),inline:true },
       { name:t('Tempo em call'),value:voiceTime(xp.voiceMs),inline:true }
     ]
@@ -56,7 +59,7 @@ function xpEmbed(config, activity, page=1) {
   const ranked=activityRanking(activity),pages=Math.max(1,Math.ceil(ranked.length/10));
   const current=Math.min(Math.max(1,page),pages),start=(current-1)*10;
   return {title:t('Leaderboard de XP'),color:0x5865F2,
-    description:ranked.length?ranked.slice(start,start+10).map((s,i)=>'**'+(start+i+1)+'.** <@'+s.id+'>\n'+fmt(s.xp)+' XP | '+fmt(s.messages)+' '+t('mensagens')+' | '+voiceTime(s.voiceMs)).join('\n\n'):t('Nenhuma atividade registrada.'),
+    description:ranked.length?ranked.slice(start,start+10).map((s,i)=>'**'+(start+i+1)+'.** <@'+s.id+'>\n'+t('Nível')+' '+progress(s.xp).level+'\n'+fmt(s.xp)+' XP\n'+fmt(s.messages)+' '+t('mensagens')+'\n'+voiceTime(s.voiceMs)+'\n'+fmt(progress(s.xp).current)+' / '+fmt(progress(s.xp).required)+' XP').join('\n\n'):t('Nenhuma atividade registrada.'),
     footer:{text:t('Página')+' '+current+'/'+pages}};
 }
 async function handleProfiles(i, store, activityTracker) {
@@ -74,12 +77,13 @@ async function handleProfiles(i, store, activityTracker) {
     const activity=activityTracker?.guildData(i.guildId)||{};
     const page = i.options.getInteger('pagina') || 1;
     await i.deferReply();
+    const components=xp?[{type:1,components:[{type:2,custom_id:'xp:open',label:t('Cargos por XP'),style:2}]}]:[];
     try {
       const png = await renderLeaderboard(i.guild, config, page, xp?'xp':'bomb',activity);
-      await i.editReply({ files: [{ attachment: png, name: xp?'leaderboard-xp.png':'leaderboard-bomb.png', description: t(xp?'Leaderboard de XP':'Ranking de bombas do servidor') }], allowedMentions });
+      await i.editReply({ files: [{ attachment: png, name: xp?'leaderboard-xp.png':'leaderboard-bomb.png', description: t(xp?'Leaderboard de XP':'Ranking de bombas do servidor') }], components, allowedMentions });
     } catch (error) {
       console.error('Falha ao renderizar leaderboard:', error.message);
-      await i.editReply({ embeds: [xp?xpEmbed(config,activity,page):leaderboardEmbed(config, page)], allowedMentions });
+      await i.editReply({ embeds: [xp?xpEmbed(config,activity,page):leaderboardEmbed(config, page)], components, allowedMentions });
     }
     return true;
   }

@@ -1,6 +1,7 @@
 'use strict';
 const { getStats, ranking, immunity } = require('./stats');
 const { activityStats, voiceTime } = require('./activity');
+const { progress } = require('./levels');
 const { pngFromSvg } = require('./leaderboard-card');
 const { translator, locale, langOf } = require('./i18n');
 const esc = s => String(s).replace(/[\u0000-\u001f\u007f\ufffe\uffff]/g,' ').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -19,13 +20,13 @@ function profileData(member, config, activity={}) {
 }
 function profileSvg(data) {
   const t=translator(data),fmt=n=>Number(n).toLocaleString(locale(data));
-  const W=560,H=838;
+  const W=560,H=940;
   const rect=(x,y,w,h,r,fill,extra='')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+fill+'" '+extra+'/>';
   const txt=(x,y,s,size=18,color='#f8ecf5',weight=400,anchor='middle',extra='')=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" fill="'+color+'" font-weight="'+weight+'" text-anchor="'+anchor+'" '+extra+'>'+esc(s)+'</text>';
   const immune=data.hasRole||data.automatic;
   let out='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="DejaVu Sans">';
-  out+='<defs><linearGradient id="banner" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6f335f"/><stop offset=".54" stop-color="#b24b7c"/><stop offset="1" stop-color="#ea86ae"/></linearGradient><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#261e2d"/><stop offset="1" stop-color="#15141f"/></linearGradient><clipPath id="card"><rect x="12" y="12" width="536" height="814" rx="32"/></clipPath><clipPath id="avatar"><circle cx="280" cy="190" r="78"/></clipPath><clipPath id="name"><rect x="38" y="291" width="484" height="47"/></clipPath><clipPath id="username"><rect x="38" y="344" width="484" height="24"/></clipPath><clipPath id="roles"><rect x="70" y="581" width="420" height="36"/></clipPath></defs>';
-  out+='<g clip-path="url(#card)">'+rect(12,12,536,814,32,'url(#body)');
+  out+='<defs><linearGradient id="banner" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6f335f"/><stop offset=".54" stop-color="#b24b7c"/><stop offset="1" stop-color="#ea86ae"/></linearGradient><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#261e2d"/><stop offset="1" stop-color="#15141f"/></linearGradient><clipPath id="card"><rect x="12" y="12" width="536" height="916" rx="32"/></clipPath><clipPath id="avatar"><circle cx="280" cy="190" r="78"/></clipPath><clipPath id="name"><rect x="38" y="291" width="484" height="47"/></clipPath><clipPath id="username"><rect x="38" y="344" width="484" height="24"/></clipPath><clipPath id="roles"><rect x="70" y="581" width="420" height="36"/></clipPath></defs>';
+  out+='<g clip-path="url(#card)">'+rect(12,12,536,916,32,'url(#body)');
   out+=rect(12,12,536,245,0,'url(#banner)');
   out+='<circle cx="520" cy="5" r="170" fill="#ffffff" opacity=".045"/><circle cx="24" cy="122" r="104" fill="#fbd3ed" opacity=".06"/><path d="M12 224 Q154 263 282 229 T548 225 V269 H12Z" fill="#f2a8cb" opacity=".28"/><path d="M12 241 Q140 277 282 243 T548 241 V280 H12Z" fill="#261e2d"/>';
   out+=txt(280,61,'KIANA',15,'#ffe0ef',700)+txt(280,83,t("PERFIL DO SERVIDOR"),12,'#ffdaed',400);
@@ -36,7 +37,9 @@ function profileSvg(data) {
     out+=txt(280,211,Array.from(data.name||'?')[0]||'?',64,'#f5b4d7',700);
   }
   out+=txt(280,325,short(data.name,32),30,'#fff4fa',700,'middle','clip-path="url(#name)"');
-  out+=txt(280,362,'@'+short(data.username||'',40),15,'#bfa9c5',400,'middle','clip-path="url(#username)"');
+  const lv=progress(data.activity?.xp||0);
+  out+=txt(280,353,t('Nível')+' '+fmt(lv.level),15,'#ffacd3',700);
+  out+=txt(280,375,'@'+short(data.username||'',40),12,'#bfa9c5',400);
   const cards=[{x:36,label:t("BOMBAS"),value:fmt(data.bombs)},{x:202,label:t("PONTOS"),value:fmt(data.points)},{x:368,label:t("POSIÇÃO"),value:data.place?'#'+fmt(data.place):t("Sem rank")}];
   for(const c of cards){
     out+=rect(c.x,391,156,100,17,'#342737');
@@ -57,6 +60,9 @@ function profileSvg(data) {
   const activity=data.activity||{xp:0,messages:0,voiceMs:0};
   const activityCards=[{label:'XP',value:fmt(activity.xp)},{label:t('MENSAGENS'),value:fmt(activity.messages)},{label:t('CALL'),value:voiceTime(activity.voiceMs)}];
   activityCards.forEach((c,i)=>{const x=36+i*166;out+=rect(x,710,156,96,17,'#342737')+txt(x+78,739,c.label,12,'#c9adcb',700)+txt(x+78,781,c.value,c.value.length>10?13:c.value.length>7?17:24,'#f8a8d0',700);});
+  out+=txt(36,836,t('Próximo nível')+' '+fmt(lv.level+1),15,'#f4d7e7',700,'start');
+  out+=rect(36,851,488,14,7,'#49364a')+rect(36,851,488*lv.ratio,14,7,'#f16b9f');
+  out+=txt(36,890,fmt(lv.current)+' / '+fmt(lv.required)+' XP',15,'#e2c8df',400,'start')+txt(524,890,Math.floor(lv.ratio*100)+'%',15,'#f5acd2',700,'end');
   return out+'</g></svg>';
 }
 async function renderProfile(member,config,activity={}) {
