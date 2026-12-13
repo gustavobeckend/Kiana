@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { defaults, validateBomb, drawBomb, eligible, totalUnits, chanceText, TOTAL } = require('../src/bombs');
+const { defaults, parseDuration, validateBomb, drawBomb, eligible, totalUnits, chanceText, TOTAL } = require('../src/bombs');
 const { Store } = require('../src/store');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -52,4 +52,17 @@ test('configuracao persiste isolada por servidor', () => {
     assert.equal(second.get('a').enabled,true);
     assert.equal(second.get('b').enabled,false);
   } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('duracoes intuitivas e compostas', () => {
+  const cases = [['1h',60],['1hr',60],['1min',1],['1m',1],['7',7],['1H',60],['1 hr',60],['1h30m',90],['2h 30min',150],['1 dia',1440],['2 dias',2880],['1d 2h 3min',1563],['28d',40320],['672h',40320],['1 hora',60],['5 minutos',5]];
+  for (const [input, expected] of cases) {
+    assert.equal(parseDuration(input), expected, input);
+    assert.equal(validateBomb(input,'0,01',[]).minutes, expected, input);
+  }
+});
+test('duracoes invalidas nao geram punicoes', () => {
+  for (const input of ['', '0', '0m', '-1h', '29d', '28d1m', '40321', '1h lixo', '1h2', '1h1h', '1m1h', '1.5h', '1s', '999999999999999999999h']) {
+    assert.throws(() => parseDuration(input), undefined, input);
+  }
 });
