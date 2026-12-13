@@ -1,0 +1,89 @@
+'use strict';
+const { SlashCommandBuilder, MessageFlags }=require('discord.js');
+const { randomUUID }=require('node:crypto');
+const { translator,localizations }=require('./i18n');
+const HELP_IDLE_MS=300000;
+const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o painel de comandos da Kiana').setDescriptionLocalizations(localizations('Show Kiana command panel','Muestra el panel de comandos de Kiana','Exibe o painel de comandos da Kiana')).setDMPermission(false);
+const categories=[
+  {name:'Bombas',items:[
+    ['bombs','Configurar bombas, chances, canais e cargos imunes.','bombas','bombas','bombs'],
+    ['leaderboard-bomb','Exibe a classificação de pontos de bombas.','leaderboard-bomb','leaderboard-bomb','leaderboard-bomb','page']
+  ]},
+  {name:'Atividade e XP',items:[
+    ['profile','Exibe o perfil com bombas, XP, nível e tempo em call.','perfil','perfil','profile','user'],
+    ['leaderboard-xp','Exibe o ranking de XP e a progressão dos níveis.','leaderboard-xp','leaderboard-xp','leaderboard-xp','page']
+  ]},
+  {name:'Configuração',items:[
+    ['xp','Define os cargos automáticos por nível de XP.','xp','xp','xp'],
+    ['lang','Altera o idioma do bot no servidor.','lang','lang','lang','language']
+  ]},
+  {name:'Ajuda',items:[
+    ['help','Exibe este painel de comandos.','help','help','help']
+  ]}
+];
+function commandSyntax(item,clientLocale){
+  const lang=clientLocale==='pt-BR'?'pt':clientLocale==='es-ES'?'es':'en';
+  const name=item[lang==='pt'?2:lang==='es'?3:4];
+  const option=item[5];
+  const optionName=option==='page'?(lang==='en'?'page':'pagina'):option==='user'?(lang==='en'?'user':'usuario'):option==='language'?(lang==='en'?'language':'idioma'):'';
+  const syntax='/'+name+(optionName?' '+(option==='language'?optionName+':<pt-br|en|es>':'['+optionName+']'):'');
+  const example='/'+name+(optionName?' '+optionName+':'+(option==='page'?'2':option==='user'?'@user':'pt-br'):'');
+  return {name,syntax,example};
+}
+const sessions=new Map();
+const display=content=>({type:10,content});
+const separator=()=>({type:14,divider:true,spacing:1});
+const row=(...components)=>({type:1,components});
+function helpComponents(config,owner,id,page=0,clientLocale='pt-BR',expires=Date.now()+HELP_IDLE_MS,disabled=false){
+  const t=translator(config),category=categories[page];
+  const custom=action=>'kh:'+owner+':'+id+':'+action+':'+expires;
+  const components=[display('# '+t(category.name)),separator()];
+  for(const item of category.items){
+    const {name,syntax,example}=commandSyntax(item,clientLocale);
+    const lines=['## /'+name,t(item[1]),'**'+t('Sintaxe')+':** `'+syntax+'`'];
+    if(item[5])lines.push('**'+t('Exemplo')+':** `'+example+'`');
+    components.push(display(lines.join('\n')));
+  }
+  components.push(separator(),display('-# Kiana '+t('Categoria')+' '+(page+1)+' '+t('de')+' '+categories.length));
+  components.push(row({type:3,custom_id:custom('select'),placeholder:t('Selecionar categoria'),disabled,min_values:1,max_values:1,options:categories.map((c,n)=>({label:t(c.name),value:String(n),default:n===page}))}));
+  components.push(row({type:2,custom_id:custom(String(Math.max(0,page-1))),emoji:{name:'◀️'},style:2,disabled:disabled||page===0},{type:2,custom_id:custom(String(Math.min(categories.length-1,page+1))),emoji:{name:'▶️'},style:2,disabled:disabled||page===categories.length-1}));
+  return [{type:17,accent_color:0xf16b9f,components}];
+}
+function arm(session,i){
+  clearTimeout(session.timer);
+  const expires=session.expires;
+  session.timer=setTimeout(()=>{
+    if(sessions.get(session.id)!==session||session.expires!==expires)return;
+    sessions.delete(session.id);
+    void i.editReply({components:helpComponents(session.config,session.owner,session.id,session.page,session.locale,expires,true)}).catch(()=>{});
+  },Math.max(0,expires-Date.now()));
+  session.timer.unref();
+}
+async function handleHelp(i,store){
+  const slash=i.isChatInputCommand()&&i.commandName==='help';
+  const component=(i.isButton()||i.isStringSelectMenu())&&i.customId.startsWith('kh:');
+  if(!slash&&!component)return false;
+  if(slash){
+    const config=i.guildId?store.get(i.guildId):{};
+    const session={id:randomUUID().replace(/-/g,''),owner:i.user.id,guildId:i.guildId,locale:i.locale,config,page:0,expires:Date.now()+HELP_IDLE_MS};
+    await i.reply({components:helpComponents(config,session.owner,session.id,0,session.locale,session.expires),flags:MessageFlags.Ephemeral|MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+    sessions.set(session.id,session);arm(session,i);return true;
+  }
+  const [,owner,id,action,expiry]=i.customId.split(':');
+  const session=sessions.get(id);
+  // Interações expiradas ou de outro usuário são ignoradas sem enviar avisos.
+  if(!session||owner!==i.user.id||owner!==session.owner||session.guildId!==i.guildId||Number(expiry)!==session.expires||session.expires<=Date.now()||session.busy){
+    await i.deferUpdate().catch(()=>{});return true;
+  }
+  const page=Number(i.isStringSelectMenu()?i.values[0]:action);
+  if(!Number.isInteger(page)||page<0||page>=categories.length){await i.deferUpdate().catch(()=>{});return true;}
+  session.busy=true;clearTimeout(session.timer);
+  try{
+    const config=i.guildId?store.get(i.guildId):{},expires=Math.max(Date.now()+HELP_IDLE_MS,session.expires+1);
+    await i.update({components:helpComponents(config,owner,id,page,i.locale,expires),allowedMentions:{parse:[]}});
+    Object.assign(session,{config,page,locale:i.locale,expires});arm(session,i);
+  }catch(error){arm(session,i);throw error;}
+  finally{session.busy=false;}
+  return true;
+}
+module.exports={command,handleHelp,helpComponents,commandSyntax,HELP_IDLE_MS,categories};

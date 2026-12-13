@@ -1,0 +1,26 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {helpComponents,commandSyntax,categories,HELP_IDLE_MS,handleHelp}=require('../src/help');
+test('ajuda usa Components V2, categorias e nomes localizados',()=>{
+  const [c]=helpComponents({lang:'pt-br'},'123','abc',0,'pt-BR',1000000);
+  assert.equal(c.type,17);
+  assert.equal(c.components[0].content,'# Bombas');
+  assert.ok(c.components.some(x=>x.content?.includes('/bombas')));
+  const menu=c.components.at(-2).components[0];
+  assert.equal(menu.options.length,4);
+  assert.equal(menu.options[0].default,true);
+  assert.equal(c.components.at(-1).components[0].disabled,true);
+  const [disabled]=helpComponents({lang:'en'},'123','abc',1,'en-US',1000000,true);
+  assert.equal(disabled.components[0].content,'# Activity and XP');
+  assert.ok(disabled.components.some(x=>x.content?.includes('/profile')));
+  assert.ok(disabled.components.filter(x=>x.type===1).flatMap(x=>x.components).every(x=>x.disabled));
+  assert.equal(commandSyntax(categories[1].items[0],'pt-BR').syntax,'/perfil [usuario]');
+  assert.equal(HELP_IDLE_MS,300000);
+});
+test('help rejeita interação sem sessão sem enviar aviso',async()=>{
+  let ack=0;
+  const i={isChatInputCommand:()=>false,isButton:()=>true,isStringSelectMenu:()=>false,customId:'kh:123:old:1:0',user:{id:'123'},deferUpdate:async()=>{ack++;}};
+  assert.equal(await handleHelp(i,{}),true);
+  assert.equal(ack,1);
+});

@@ -64,3 +64,7 @@ Use `/lang idioma:pt-br`, `/lang idioma:en` ou `/lang idioma:es` (Gerenciar Serv
 ## Níveis e cargos por XP
 
 O nível começa em 0. O XP total necessário para atingir o nível L é 50 × L × (L + 1). Os cartões mostram nível e progresso. Use /xp ou o botão Cargos por XP no ranking de XP para configurar até 25 níveis, com até 5 cargos por nível. Requer Gerenciar Cargos; os cargos precisam estar abaixo da Kiana e do administrador que configura (exceto dono), sem permissões elevadas. Recompensas são cumulativas, aplicadas em mensagens ou verificações de voz, inclusive quando o XP já é suficiente. Remover uma regra não retira cargos já concedidos. O bot precisa de Gerenciar Cargos e posição adequada na hierarquia.
+
+## Ajuda
+
+`/help` abre um painel privado em Components V2, com categorias, seletor e botões de navegação. Somente quem abriu pode interagir. Os controles são desativados após cinco minutos sem interação; cada navegação válida reinicia o prazo. O timeout é exclusivo do help. Os nomes de comandos e opções seguem o idioma do cliente Discord; as descrições seguem o idioma do servidor.
