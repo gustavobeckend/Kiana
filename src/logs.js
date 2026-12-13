@@ -3,6 +3,7 @@ const {Events,PermissionFlagsBits:P,ChannelType,AuditLogEvent:A,escapeMarkdown}=
 const {translator,locale}=require('./i18n');
 const {renderLog,imagePreview,avatarPreview}=require('./log-card');
 const {enabledLog}=require('./log-options');
+const {auditChangeFields,categoryTitle}=require('./audit-changes');
 const RED=0xed4245,GREEN=0x57f287,BLUE=0x5865f2;
 const limit=(v,n)=>Array.from(String(v??'')).slice(0,n).join('');
 const safe=v=>escapeMarkdown(limit(v,1000));
@@ -73,7 +74,8 @@ function auditCategory(entry){
   return auditGroups.get(entry.action);
 }
 async function auditLog(entry,guild,store){
-  const title=auditTitle(entry,guild.client.user?.id);if(!title)return;
+  const baseTitle=auditTitle(entry,guild.client.user?.id);if(!baseTitle)return;
+  const title=categoryTitle(entry,baseTitle);
   const cfg=store.get(guild.id),t=translator(cfg);
   const category=auditCategory(entry);
   if(!enabledLog(cfg,category)||!logChannel(guild,cfg.logChannelId))return;
@@ -81,16 +83,30 @@ async function auditLog(entry,guild,store){
   if(channelId===cfg.logChannelId)return;
   const fields=[];
   const memberAction=[A.MemberUpdate,A.MemberBanAdd,A.MemberBanRemove,A.MemberKick,A.MemberRoleUpdate,A.MessageDelete].includes(entry.action);
-  if(entry.targetId)fields.push({name:t('Alvo'),value:memberAction?'<@'+entry.targetId+'>':String(entry.targetId),inline:true});
+  if(entry.targetId){
+    const targetName=entry.target?.name||entry.changes?.find(c=>c.key==='name')?.new||entry.changes?.find(c=>c.key==='name')?.old;
+    const channelAction=[A.ChannelCreate,A.ChannelUpdate,A.ChannelDelete,A.ThreadCreate,A.ThreadUpdate,A.ThreadDelete].includes(entry.action);
+    const roleAction=[A.RoleCreate,A.RoleUpdate,A.RoleDelete].includes(entry.action);
+    const ref=memberAction?'<@'+entry.targetId+'>':channelAction?'<#'+entry.targetId+'>':roleAction?'<@&'+entry.targetId+'>':String(entry.targetId);
+    fields.push({name:t('Alvo'),value:limit((targetName&&!memberAction?safe(targetName)+'\n':'')+ref,1024),inline:true});
+  }
   if(channelId)fields.push({name:t('Canal de texto'),value:'<#'+channelId+'>',inline:true});
   if(entry.extra?.count)fields.push({name:t('Quantidade'),value:String(entry.extra.count),inline:true});
   if(entry.executorId)fields.push({name:t('Responsável'),value:'<@'+entry.executorId+'>',inline:true});
   if(entry.reason)fields.push({name:t('Motivo'),value:safe(entry.reason)});
-  const changed=(entry.changes||[]).map(c=>c.key).filter(Boolean).join(', ');
-  if(changed)fields.push({name:t('Alterações'),value:limit(changed,1024)});
-  const timeout=(entry.changes||[]).find(c=>c.key==='communication_disabled_until');
-  if(timeout?.new){const ms=Date.parse(timeout.new);if(Number.isFinite(ms))fields.push({name:t('Até'),value:'<t:'+Math.floor(ms/1000)+':F>'});}
-  await sendLog(guild,store,{embeds:[{...userEmbed(null,entry.targetId,RED),title:t(title),fields}]},category);
+  const changes=auditChangeFields(entry,guild,cfg);
+  // Discord limits an embed payload to 6000 characters. Split large changes
+  // into separate messages rather than silently dropping changed fields.
+  const chunks=[[]];let size=fields.reduce((n,f)=>n+f.name.length+f.value.length,0);
+  for(const change of changes){
+    const length=change.name.length+change.value.length;
+    if(size+length>5000||fields.length+chunks.at(-1).length>=25){chunks.push([]);size=fields.reduce((n,f)=>n+f.name.length+f.value.length,0);}
+    chunks.at(-1).push(change);size+=length;
+  }
+  for(const [index,chunk] of chunks.entries()){
+    const page=chunks.length>1?' ('+(index+1)+'/'+chunks.length+')':'';
+    await sendLog(guild,store,{embeds:[{...userEmbed(null,entry.targetId,RED),title:t(title)+page,fields:[...fields,...chunk]}]},category);
+  }
 }
 async function deleted(message,store,category='message_delete'){
   const guild=message.guild;if(!guild)return;
