@@ -86,3 +86,5 @@ Ao confirmar a ativação das bombas, cada canal selecionado recebe um aviso tex
 Logs de auditoria exibem Antes e Depois para cada propriedade fornecida pelo Discord, incluindo nomes de categorias/canais/cargos, alterações de permissões, cargos adicionados/removidos, configurações e tópicos. Lados ausentes ou vazios são omitidos (campos sem ambos os valores também); valores longos são truncados por lado e grandes conjuntos de alterações são divididos em mensagens. Não há recuperação retroativa de valores indisponíveis.
 
 Logs usam Components V2 com contêiner da Kiana, cabeçalho por evento, metadados compactos, comparações antes/depois, avatar e galeria para imagens. A configuração e filtros de /set-log não mudam. Em caso de rejeição de componentes, há fallback para embed convencional; se o upload falhar, mantém o registro textual.
+
+A presença global da Kiana alterna automaticamente a cada cinco minutos entre jogos competitivos e séries/animes, sem repetir títulos até esgotar a respectiva lista. A atividade Streaming é apenas visual e usa um endereço público da Twitch, não transmite conteúdo real.

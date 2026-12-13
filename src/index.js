@@ -1,6 +1,7 @@
 'use strict';
 const { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { Store } = require('./store');
+const {startPresence}=require('./presence');
 const { Activity } = require('./activity');
 const {xpEnabled,announceLevel,announceReward}=require('./xp-system');
 const { command:xpCommand,handleXp,Rewards } = require('./xp-roles');
@@ -38,6 +39,7 @@ const rewards=new Rewards(store,activity);
 const checkReward=(member,channelId)=>rewards.check(member).then(ids=>ids.length?announceReward(store,member,ids,channelId):false).catch(error=>console.error('Falha no XP:',error.message));
 const commandList = () => [command, languageCommand, xpCommand, helpCommand, ...profileCommands, ...adminCommands];
 let activityReady=false;
+let stopPresence=()=>{};
 const pausedShards=new Set();
 const flushActivity=()=>{try{activity.tick();activity.flush();}catch(error){console.error('Falha ao salvar atividade:',error.message);}};
 const activityTimer=setInterval(()=>{flushActivity();for(const s of activity.sessions.values()){const guild=client.guilds.cache.get(s.guildId);if(guild)void checkReward(guild.voiceStates.cache.get(s.userId)?.member||guild.members.cache.get(s.userId));}},30000);activityTimer.unref();
@@ -52,11 +54,12 @@ client.on(Events.GuildDelete,guild=>activity.pauseGuild(guild.id));
 client.on(Events.GuildAvailable,guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady)void syncGuildCommands(guild,commandList(),process.env.DISCORD_GUILD_ID).catch(error=>console.error('Falha ao sincronizar comandos do servidor:',error.message));});
 client.on(Events.GuildCreate,async guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady){try{await syncGuildCommands(guild,commandList(),process.env.DISCORD_GUILD_ID);}catch(error){console.error('Falha ao sincronizar comandos do servidor:',error.message);}}});
 client.on(Events.VoiceStateUpdate,(_old,state)=>{if(activityReady&&!pausedShards.has(state.guild.shardId)){activity.voice(state);void checkReward(state.member);}});
-for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{clearInterval(activityTimer);flushActivity();client.destroy();process.exit(0);});
+for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{clearInterval(activityTimer);stopPresence();flushActivity();client.destroy();process.exit(0);});
 const pending = new Set();
 const command = new SlashCommandBuilder().setName('bombas').setNameLocalizations(localizations('bombs','bombas','bombas')).setDescription('Configurar o sistema de bombas').setDescriptionLocalizations(localizations('Configure the bomb system','Configurar el sistema de bombas','Configurar o sistema de bombas')).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setDMPermission(false);
 client.once(Events.ClientReady, async ready => {
   activityReady=true;
+  stopPresence=startPresence(ready);
   for(const guild of ready.guilds.cache.values())if(!pausedShards.has(guild.shardId))activity.syncGuild(guild);
   try {
     await syncCommands(ready, commandList(), process.env.DISCORD_GUILD_ID);
