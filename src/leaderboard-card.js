@@ -37,7 +37,7 @@ function simpleCard(data){
   }else{
     out+=rect(28,100,1144,126,22,'#261d2b','stroke="#71415e" stroke-width="1.5"');
     out+=rect(48,146,68,32,16,'url(#pink)')+txt(82,168,'#1',19,'#241323',700,'middle');
-    out+='<circle cx="177" cy="163" r="46" fill="#f77bad"/>'+avatar(champ,177,163,42,'champ');
+    out+='<circle cx="177" cy="173" r="39" fill="#f77bad"/>'+avatar(champ,177,173,36,'champ');
     out+='<path d="M154 125 L150 108 L165 116 L177 101 L189 116 L204 108 L200 125 Z" fill="url(#pink)"/><rect x="154" y="128" width="46" height="4" rx="2" fill="#ff91bd"/>';
     out+=txt(246,139,t('PRIMEIRO COLOCADO'),13,'#ff96c2',700)+txt(246,177,short(champ.name||t('Desconhecido'),38),25,'#fff0f9',700,'start','clip-path="url(#simpleChampName)"');
     out+=rect(850,124,294,78,14,'url(#pink)')+txt(997,149,label,13,'#241323',700,'middle')+txt(997,180,metric(champ),30,'#241323',700,'middle');
