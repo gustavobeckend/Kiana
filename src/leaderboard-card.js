@@ -8,13 +8,54 @@ const esc = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufff
 const short = (s,n) => { const a=Array.from(String(s).replace(/[\r\n\t]/g,' ')); return a.length>n?a.slice(0,n-1).join('')+'…':a.join(''); };
 const palette = ['#ff70ac','#c6a4ff','#e0a47c','#8ecbff','#91e2d2','#b8d89b'];
 function pageData(config, page=1, mode='bomb',activity={}) {
-  const ranked=mode==='xp'?activityRanking(activity):ranking(config), pages=Math.max(1,Math.ceil(ranked.length/10));
+  const ranked=mode==='bomb'?ranking(config):activityRanking(activity,mode), pages=Math.max(1,Math.ceil(ranked.length/10));
   const current=Math.min(Math.max(1,Math.floor(page)||1),pages);
   const start=(current-1)*10;
   return { lang:langOf(config),mode,current,pages,total:ranked.length, champion:ranked[0] ? {...ranked[0],place:1}:null,
     rows:ranked.slice(start+(current===1?1:0),start+10).map((s,i)=>({...s,place:start+(current===1?2:1)+i})) };
 }
+function simpleCard(data){
+  const t=translator(data),fmt=n=>Number(n).toLocaleString(locale(data)),call=data.mode==='call';
+  const title=t(call?'Leaderboard de call':'Leaderboard de mensagens');
+  const metric=p=>call?voiceTime(p.voiceMs):fmt(p.messages);
+  const label=t(call?'TEMPO EM CALL':'MENSAGENS');
+  const W=1200,step=56,H=Math.max(400,352+data.rows.length*step);
+  const rect=(x,y,w,h,r,fill,extra='')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+fill+'" '+extra+'/>';
+  const txt=(x,y,s,size=18,color='#f8ecf5',weight=400,anchor='start',extra='')=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" fill="'+color+'" font-weight="'+weight+'" text-anchor="'+anchor+'" '+extra+'>'+esc(s)+'</text>';
+  const avatar=(p,x,y,r,key)=>{
+    const url=typeof p.avatar==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(p.avatar)?p.avatar:null;
+    return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#403044"/>'+(url?'<clipPath id="av'+key+'"><circle cx="'+x+'" cy="'+y+'" r="'+r+'"/></clipPath><image x="'+(x-r)+'" y="'+(y-r)+'" width="'+2*r+'" height="'+2*r+'" clip-path="url(#av'+key+')" xlink:href="'+url+'"/>':txt(x,y+r*.29,Array.from(p.name||'?')[0]||'?',r*.9,'#e9bdd9',700,'middle'));
+  };
+  let out='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="DejaVu Sans">';
+  out+='<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#20151f"/><stop offset="1" stop-color="#100f1a"/></linearGradient><linearGradient id="pink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f16b9f"/><stop offset="1" stop-color="#a96af1"/></linearGradient><clipPath id="simpleChampName"><rect x="246" y="143" width="578" height="42"/></clipPath><clipPath id="simpleRowName"><rect x="175" y="270" width="650" height="'+(H-300)+'"/></clipPath></defs>';
+  out+=rect(0,0,W,H,24,'url(#bg)')+rect(28,22,8,46,4,'#f16b9f');
+  out+=txt(50,43,'KIANA',13,'#f2a4cc',700)+txt(50,71,title,29,'#fff4fa',700);
+  out+=txt(1168,46,t('RANKING DO SERVIDOR'),13,'#c2a9c3',700,'end')+txt(1168,68,fmt(data.total)+' '+t('participantes'),16,'#e6cee2',400,'end');
+  const champ=data.champion;
+  if(!champ){
+    out+=rect(28,100,1144,H-168,20,'#231d2b')+txt(600,100+(H-168)/2+10,t('Nenhuma atividade registrada.'),26,'#f4e4f1',700,'middle');
+  }else{
+    out+=rect(28,100,1144,126,22,'#261d2b','stroke="#71415e" stroke-width="1.5"');
+    out+=rect(48,146,68,32,16,'url(#pink)')+txt(82,168,'#1',19,'#241323',700,'middle');
+    out+='<circle cx="177" cy="163" r="46" fill="#f77bad"/>'+avatar(champ,177,163,42,'champ');
+    out+='<path d="M154 125 L150 108 L165 116 L177 101 L189 116 L204 108 L200 125 Z" fill="url(#pink)"/><rect x="154" y="128" width="46" height="4" rx="2" fill="#ff91bd"/>';
+    out+=txt(246,139,t('PRIMEIRO COLOCADO'),13,'#ff96c2',700)+txt(246,177,short(champ.name||t('Desconhecido'),38),25,'#fff0f9',700,'start','clip-path="url(#simpleChampName)"');
+    out+=rect(850,124,294,78,14,'url(#pink)')+txt(997,149,label,13,'#241323',700,'middle')+txt(997,180,metric(champ),30,'#241323',700,'middle');
+    out+=rect(28,242,1144,H-288,20,'#201c29')+rect(40,254,1120,39,12,'#9f4678');
+    out+=txt(80,279,'POS.',14,'#fff3f8',700,'middle')+txt(175,279,t('NOME'),14,'#fff3f8',700)+txt(1136,279,label,14,'#fff3f8',700,'end');
+    data.rows.forEach((p,i)=>{
+      const y=301+i*step,color=palette[Math.min(p.place-1,palette.length-1)]||'#b8d89b';
+      out+=rect(40,y,1120,step-6,10,i%2?'#262130':'#2e2635');
+      out+=rect(54,y+9,52,32,12,color)+txt(80,y+31,fmt(p.place),15,'#211a27',700,'middle')+avatar(p,141,y+25,19,'row'+i);
+      out+=txt(175,y+32,short(p.name||t('Desconhecido'),43),19,'#f5e9f4',700,'start','clip-path="url(#simpleRowName)"');
+      out+=txt(1136,y+33,metric(p),22,color,700,'end');
+    });
+    if(!data.rows.length)out+=txt(600,340,t('Ainda não há outros classificados.'),20,'#c5b2c9',400,'middle');
+  }
+  return out+txt(1172,H-23,t('Página')+' '+data.current+'/'+data.pages,15,'#f2b5d8',700,'end')+'</svg>';
+}
 function svgCard(data) {
+  if(data.mode==='call'||data.mode==='messages')return simpleCard(data);
   const t=translator(data),fmt=n=>Number(n).toLocaleString(locale(data));
   const xp=data.mode==='xp';
   const step=54;

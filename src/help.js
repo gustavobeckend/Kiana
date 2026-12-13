@@ -11,7 +11,9 @@ const categories=[
   ]},
   {name:'Atividade e XP',items:[
     ['profile','Exibe o perfil com bombas, XP, nível e tempo em call.','perfil','perfil','profile','user'],
-    ['leaderboard-xp','Exibe o ranking de XP e a progressão dos níveis.','leaderboard-xp','leaderboard-xp','leaderboard-xp','page']
+    ['leaderboard-xp','Exibe o ranking de XP e a progressão dos níveis.','leaderboard-xp','leaderboard-xp','leaderboard-xp','page'],
+    ['leaderboard-call','Exibe o ranking por tempo em call.','leaderboard-call','leaderboard-call','leaderboard-call','page'],
+    ['leaderboard-messages','Exibe o ranking por quantidade de mensagens enviadas.','leaderboard-messages','leaderboard-messages','leaderboard-messages','page']
   ]},
   {name:'Configuração',items:[
     ['xp','Ativa ou desativa o XP, define o canal de level-up e configura cargos.','xp','xp','xp'],

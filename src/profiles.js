@@ -4,7 +4,7 @@ const { getStats, ranking, immunity } = require('./stats');
 const { activityStats, activityRanking, voiceTime } = require('./activity');
 const { progress } = require('./levels');
 const {xpEnabled}=require('./xp-system');
-const { renderLeaderboard } = require('./leaderboard-card');
+const { renderLeaderboard,pageData } = require('./leaderboard-card');
 const { renderProfile } = require('./profile-card');
 const { translator, locale, localizations } = require('./i18n');
 const commands = [
@@ -13,6 +13,10 @@ const commands = [
   new SlashCommandBuilder().setName('leaderboard-bomb').setDescription('Ranking de pontos das bombas neste servidor').setDescriptionLocalizations(localizations('Bomb points leaderboard in this server','Clasificación de puntos de bombas del servidor','Ranking de pontos das bombas neste servidor')).setDMPermission(false)
     .addIntegerOption(o => o.setName('pagina').setNameLocalizations(localizations('page','pagina','pagina')).setDescription('Página do ranking').setDescriptionLocalizations(localizations('Leaderboard page','Página de la clasificación','Página do ranking')).setMinValue(1).setRequired(false)),
   new SlashCommandBuilder().setName('leaderboard-xp').setDescription('Ranking de XP de atividade neste servidor').setDescriptionLocalizations(localizations('Activity XP leaderboard in this server','Clasificación de XP de actividad del servidor','Ranking de XP de atividade neste servidor')).setDMPermission(false)
+    .addIntegerOption(o => o.setName('pagina').setNameLocalizations(localizations('page','pagina','pagina')).setDescription('Página do ranking').setDescriptionLocalizations(localizations('Leaderboard page','Página de la clasificación','Página do ranking')).setMinValue(1).setRequired(false)),
+  new SlashCommandBuilder().setName('leaderboard-call').setDescription('Ranking de tempo em call neste servidor').setDescriptionLocalizations(localizations('Voice time leaderboard in this server','Clasificación de tiempo en voz del servidor','Ranking de tempo em call neste servidor')).setDMPermission(false)
+    .addIntegerOption(o => o.setName('pagina').setNameLocalizations(localizations('page','pagina','pagina')).setDescription('Página do ranking').setDescriptionLocalizations(localizations('Leaderboard page','Página de la clasificación','Página do ranking')).setMinValue(1).setRequired(false)),
+  new SlashCommandBuilder().setName('leaderboard-messages').setDescription('Ranking de mensagens enviadas neste servidor').setDescriptionLocalizations(localizations('Messages sent leaderboard in this server','Clasificación de mensajes enviados del servidor','Ranking de mensagens enviadas neste servidor')).setDMPermission(false)
     .addIntegerOption(o => o.setName('pagina').setNameLocalizations(localizations('page','pagina','pagina')).setDescription('Página do ranking').setDescriptionLocalizations(localizations('Leaderboard page','Página de la clasificación','Página do ranking')).setMinValue(1).setRequired(false))
 ];
 function profileEmbed(member, config, activity = {}) {
@@ -63,8 +67,16 @@ function xpEmbed(config, activity, page=1) {
     description:ranked.length?ranked.slice(start,start+10).map((s,i)=>'**'+(start+i+1)+'.** <@'+s.id+'>\n'+t('Nível')+' '+progress(s.xp).level+'\n'+fmt(s.xp)+' XP\n'+fmt(s.messages)+' '+t('mensagens')+'\n'+voiceTime(s.voiceMs)+'\n'+fmt(progress(s.xp).current)+' / '+fmt(progress(s.xp).required)+' XP').join('\n\n'):t('Nenhuma atividade registrada.'),
     footer:{text:t('Página')+' '+current+'/'+pages}};
 }
+function simpleEmbed(config,activity,page,mode){
+  const t=translator(config),fmt=n=>n.toLocaleString(locale(config)),data=pageData(config,page,mode,activity);
+  const metric=p=>mode==='call'?voiceTime(p.voiceMs):fmt(p.messages)+' '+t('mensagens');
+  const line=p=>'**#'+p.place+'** <@'+p.id+'> — '+metric(p);
+  return {title:t(mode==='call'?'Leaderboard de call':'Leaderboard de mensagens'),color:0x9f4678,
+    description:data.champion?'**'+t('PRIMEIRO COLOCADO')+'**\n'+line(data.champion)+(data.rows.length?'\n\n'+data.rows.map(line).join('\n'):''):t('Nenhuma atividade registrada.'),
+    footer:{text:t('Página')+' '+data.current+'/'+data.pages}};
+}
 async function handleProfiles(i, store, activityTracker) {
-  if (!i.isChatInputCommand() || !['profile','leaderboard-bomb','leaderboard-xp'].includes(i.commandName)) return false;
+  if (!i.isChatInputCommand() || !['profile','leaderboard-bomb','leaderboard-xp','leaderboard-call','leaderboard-messages'].includes(i.commandName)) return false;
   const config=i.guildId?store.get(i.guildId):{};
   const t=translator(config);
   if (!i.inGuild() || !i.guild) {
@@ -72,19 +84,19 @@ async function handleProfiles(i, store, activityTracker) {
     return true;
   }
   const allowedMentions = { parse: [] };
-  if (i.commandName === 'leaderboard-bomb' || i.commandName === 'leaderboard-xp') {
-    const xp=i.commandName==='leaderboard-xp';
-    if(xp&&!xpEnabled(config)){await i.reply({content:t('O sistema de XP está desativado neste servidor.'),flags:MessageFlags.Ephemeral,allowedMentions});return true;}
+  if (i.commandName.startsWith('leaderboard-')) {
+    const mode=i.commandName.slice('leaderboard-'.length),xp=mode==='xp';
+    if(mode!=='bomb'&&!xpEnabled(config)){await i.reply({content:t('O sistema de XP está desativado neste servidor.'),flags:MessageFlags.Ephemeral,allowedMentions});return true;}
     activityTracker?.tick();
     const activity=activityTracker?.guildData(i.guildId)||{};
     const page = i.options.getInteger('pagina') || 1;
     await i.deferReply();
     try {
-      const png = await renderLeaderboard(i.guild, config, page, xp?'xp':'bomb',activity);
-      await i.editReply({ files: [{ attachment: png, name: xp?'leaderboard-xp.png':'leaderboard-bomb.png', description: t(xp?'Leaderboard de XP':'Ranking de bombas do servidor') }], allowedMentions });
+      const png = await renderLeaderboard(i.guild, config, page, mode,activity);
+      await i.editReply({ files: [{ attachment: png, name: 'leaderboard-'+mode+'.png', description: t(({xp:'Leaderboard de XP',bomb:'Ranking de bombas do servidor',call:'Leaderboard de call',messages:'Leaderboard de mensagens'})[mode]) }], allowedMentions });
     } catch (error) {
       console.error('Falha ao renderizar leaderboard:', error.message);
-      await i.editReply({ embeds: [xp?xpEmbed(config,activity,page):leaderboardEmbed(config, page)], allowedMentions });
+      await i.editReply({ embeds: [xp?xpEmbed(config,activity,page):mode==='bomb'?leaderboardEmbed(config,page):simpleEmbed(config,activity,page,mode)], allowedMentions });
     }
     return true;
   }
@@ -111,4 +123,4 @@ async function handleProfiles(i, store, activityTracker) {
   }
   return true;
 }
-module.exports = { commands, profileEmbed, leaderboardEmbed, xpEmbed, handleProfiles };
+module.exports = { commands, profileEmbed, leaderboardEmbed, xpEmbed, simpleEmbed, handleProfiles };

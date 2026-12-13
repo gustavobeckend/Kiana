@@ -1,5 +1,10 @@
 'use strict';
 const dict = {
+  "Leaderboard de call": {"en":"Voice leaderboard","es":"Clasificación de voz"},
+  "Leaderboard de mensagens": {"en":"Messages leaderboard","es":"Clasificación de mensajes"},
+  "TEMPO EM CALL": {"en":"VOICE TIME","es":"TIEMPO EN VOZ"},
+  "Exibe o ranking por tempo em call.": {"en":"Show the leaderboard by voice time.","es":"Muestra la clasificación por tiempo en voz."},
+  "Exibe o ranking por quantidade de mensagens enviadas.": {"en":"Show the leaderboard by messages sent.","es":"Muestra la clasificación por mensajes enviados."},
   "Parabéns! Você subiu de nível!": {"en":"Congratulations! You leveled up!","es":"¡Felicidades! ¡Subiste de nivel!"},
   "Sistema de XP": {"en":"XP system","es":"Sistema de XP"},
   "Canal de level-up": {"en":"Level-up channel","es":"Canal de subida de nivel"},

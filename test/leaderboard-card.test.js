@@ -29,3 +29,14 @@ test('renderiza PNG real com dimensoes corretas',async()=>{
   assert.equal(png.readUInt32BE(16),1200);
   assert.equal(png.readUInt32BE(20),770);
 });
+
+test('rankings de call e mensagens ordenam somente pela própria métrica e destacam campeão no topo',()=>{
+  const data={a:{messages:100,voiceMs:60000},b:{messages:2,voiceMs:3600000},c:{messages:50,voiceMs:0},d:{messages:0,voiceMs:120000}};
+  const call=pageData({},1,'call',data),messages=pageData({},1,'messages',data);
+  assert.equal(call.champion.id,'b');assert.deepEqual(call.rows.map(p=>p.id),['d','a']);
+  assert.equal(messages.champion.id,'a');assert.deepEqual(messages.rows.map(p=>p.id),['c','b']);
+  for(const [card,title] of [[call,'Leaderboard de call'],[messages,'Leaderboard de mensagens']]){
+    const svg=svgCard(card);assert.ok(svg.includes(title));assert.match(svg,/PRIMEIRO COLOCADO/);assert.doesNotMatch(svg,/xpFill|Próximo nível/);assert.match(svg,/width="1200"/);
+  }
+  assert.equal(pageData({},1,'call',{a:{messages:100,voiceMs:0}}).champion,null);
+});

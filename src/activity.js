@@ -8,10 +8,10 @@ function activityStats(data,id) {
   const messages=entry.messages||0, voiceMs=entry.voiceMs||0;
   return {messages,voiceMs,xp:messages*MESSAGE_XP+Math.floor(voiceMs/MINUTE)*VOICE_XP};
 }
-function activityRanking(data) {
+function activityRanking(data,mode='xp') {
   return Object.keys(data||{}).map(id=>({id,...activityStats(data,id)}))
-    .filter(e=>e.messages>0||e.voiceMs>0)
-    .sort((a,b)=>b.xp-a.xp||b.voiceMs-a.voiceMs||b.messages-a.messages||a.id.localeCompare(b.id));
+    .filter(e=>mode==='call'?e.voiceMs>0:mode==='messages'?e.messages>0:e.messages>0||e.voiceMs>0)
+    .sort((a,b)=>(mode==='call'?b.voiceMs-a.voiceMs:mode==='messages'?b.messages-a.messages:b.xp-a.xp||b.voiceMs-a.voiceMs||b.messages-a.messages)||a.id.localeCompare(b.id));
 }
 function voiceTime(ms) {
   const min=Math.floor(ms/MINUTE), h=Math.floor(min/60);
