@@ -25,7 +25,7 @@ function resetStats(store,activity,guildId,userId,kind){
 const reply=(i,content)=>i.reply({content,flags:MessageFlags.Ephemeral,allowedMentions});
 const label=(t,kind)=>kind==='all'?t('XP e bombas'):kind==='xp'?'XP':t('Bombas');
 function confirmation(t,id,kind,userId){
-  return {embeds:[{title:t('Confirmar reset'),color:0xed4245,description:t('Esta ação zera as estatísticas selecionadas e não pode ser desfeita pelo bot.')+'\n\n**'+t('Alvo')+':** '+(userId?'<@'+userId+'>':t('Servidor inteiro'))+'\n**'+t('Dados')+':** '+label(t,kind)}],components:[{type:1,components:[{type:2,custom_id:prefix+id+':yes',label:t('Confirmar reset'),style:4},{type:2,custom_id:prefix+id+':no',label:t('Cancelar'),style:2}]}],allowedMentions};
+  return {embeds:[{title:t('Confirmar reset'),color:0xed4245,description:t('Esta ação zera as estatísticas selecionadas e não pode ser desfeita pelo bot.')+'\n'+t('Configurações e cargos já concedidos serão mantidos.')+'\n\n**'+t('Alvo')+':** '+(userId?'<@'+userId+'>':t('Servidor inteiro'))+'\n**'+t('Dados')+':** '+label(t,kind)}],components:[{type:1,components:[{type:2,custom_id:prefix+id+':yes',label:t('Confirmar reset'),style:4},{type:2,custom_id:prefix+id+':no',label:t('Cancelar'),style:2}]}],allowedMentions};
 }
 async function handleAdmin(i,store,activity){
   const slash=i.isChatInputCommand()&&commands.some(c=>c.name===i.commandName);

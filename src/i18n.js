@@ -1,5 +1,9 @@
 'use strict';
 const dict = {
+  "Configurações e cargos já concedidos serão mantidos.": {"en":"Settings and previously awarded roles will be kept.","es":"Se conservarán la configuración y los roles ya otorgados."},
+  "Exclusão de mensagem por moderação": {"en":"Moderator message deletion","es":"Eliminación de mensaje por moderación"},
+  "Exclusão em massa por moderação": {"en":"Moderator bulk deletion","es":"Eliminación masiva por moderación"},
+  "Quantidade": {"en":"Count","es":"Cantidad"},
   "Administração": {"en":"Administration","es":"Administración"},
   "Zera XP, bombas ou ambos de um membro mediante confirmação.": {"en":"Reset a member's XP, bombs or both with confirmation.","es":"Reinicia XP, bombas o ambos de un miembro con confirmación."},
   "Zera XP, bombas ou ambos de todo o servidor mediante confirmação.": {"en":"Reset server XP, bombs or both with confirmation.","es":"Reinicia XP, bombas o ambos del servidor con confirmación."},

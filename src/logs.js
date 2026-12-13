@@ -29,6 +29,7 @@ function isBombAudit(entry,botId){
 }
 const auditNames=new Map([
   [A.MemberBanAdd,'Membro banido'],[A.MemberBanRemove,'Banimento removido'],[A.MemberKick,'Membro expulso'],[A.MemberRoleUpdate,'Cargos de membro alterados'],
+  [A.MessageDelete,'Exclusão de mensagem por moderação'],[A.MessageBulkDelete,'Exclusão em massa por moderação'],
   [A.MemberPrune,'Limpeza de membros'],[A.MemberMove,'Membro movido de call'],[A.MemberDisconnect,'Membro desconectado da call'],
   [A.ChannelCreate,'Canal criado'],[A.ChannelUpdate,'Canal alterado'],[A.ChannelDelete,'Canal excluído'],
   [A.ChannelOverwriteCreate,'Permissões de canal alteradas'],[A.ChannelOverwriteUpdate,'Permissões de canal alteradas'],[A.ChannelOverwriteDelete,'Permissões de canal alteradas'],
@@ -49,9 +50,15 @@ function auditTitle(entry,botId){
 }
 async function auditLog(entry,guild,store){
   const title=auditTitle(entry,guild.client.user?.id);if(!title)return;
-  const t=translator(store.get(guild.id));
+  const cfg=store.get(guild.id),t=translator(cfg);
+  if(!logChannel(guild,cfg.logChannelId))return;
+  const channelId=entry.extra?.channel?.id||entry.extra?.channelId;
+  if(channelId===cfg.logChannelId)return;
   const fields=[];
-  if(entry.targetId)fields.push({name:t('Alvo'),value:String(entry.targetId),inline:true});
+  const memberAction=[A.MemberUpdate,A.MemberBanAdd,A.MemberBanRemove,A.MemberKick,A.MemberRoleUpdate,A.MessageDelete].includes(entry.action);
+  if(entry.targetId)fields.push({name:t('Alvo'),value:memberAction?'<@'+entry.targetId+'>':String(entry.targetId),inline:true});
+  if(channelId)fields.push({name:t('Canal de texto'),value:'<#'+channelId+'>',inline:true});
+  if(entry.extra?.count)fields.push({name:t('Quantidade'),value:String(entry.extra.count),inline:true});
   if(entry.executorId)fields.push({name:t('Responsável'),value:'<@'+entry.executorId+'>',inline:true});
   if(entry.reason)fields.push({name:t('Motivo'),value:safe(entry.reason)});
   const changed=(entry.changes||[]).map(c=>c.key).filter(Boolean).join(', ');
