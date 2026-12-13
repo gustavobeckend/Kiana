@@ -16,12 +16,39 @@ function chanceText(units) {
   return (units / SCALE).toFixed(6).replace(/\.?0+$/, '') || '0';
 }
 function totalUnits(bombs) { return bombs.reduce((sum, bomb) => sum + bomb.units, 0); }
+function parseDuration(input) {
+  const value = String(input).trim().toLowerCase();
+  const invalid = () => new Error('Informe uma duração válida, como 5min, 1h, 1h30m ou 1d.');
+  const range = () => new Error('A duração deve ser de 1 minuto a 28 dias.');
+  let minutes = 0;
+  if (/^\d+$/.test(value)) {
+    minutes = Number(value);
+  } else {
+    const units = { d: 1440, dia: 1440, dias: 1440, h: 60, hr: 60, hrs: 60, hora: 60, horas: 60, m: 1, min: 1, mins: 1, minuto: 1, minutos: 1 };
+    const part = /\s*(\d+)\s*(dias?|d|horas?|hrs?|h|minutos?|mins?|m)/y;
+    let offset = 0;
+    let previous = Infinity;
+    while (offset < value.length) {
+      part.lastIndex = offset;
+      const match = part.exec(value);
+      if (!match) throw invalid();
+      const multiplier = units[match[2]];
+      if (multiplier >= previous) throw invalid();
+      previous = multiplier;
+      minutes += Number(match[1]) * multiplier;
+      if (!Number.isSafeInteger(minutes) || minutes > 40320) throw range();
+      offset = part.lastIndex;
+    }
+  }
+  if (!value) throw invalid();
+  if (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > 40320) throw range();
+  return minutes;
+}
 function validateBomb(minutesText, chanceInput, existing, id) {
-  const m = String(minutesText).trim();
   const c = String(chanceInput).trim().replace(',', '.');
-  if (!/^\d+$/.test(m) || !/^\d+(?:\.\d{1,6})?$/.test(c)) throw new Error('Informe minutos inteiros e uma porcentagem com até 6 casas decimais.');
-  const minutes = Number(m), units = Math.round(Number(c) * SCALE);
-  if (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > 40320) throw new Error('A duração deve ser de 1 a 40320 minutos (28 dias).');
+  const minutes = parseDuration(minutesText);
+  if (!/^\d+(?:\.\d{1,6})?$/.test(c)) throw new Error('Informe uma porcentagem com até 6 casas decimais.');
+  const units = Math.round(Number(c) * SCALE);
   if (!Number.isSafeInteger(units) || units < 1 || units > TOTAL) throw new Error('A chance deve ser de 0,000001% a 100%.');
   if (id && !existing.some(b => b.id === id)) throw new Error('Essa bomba não existe mais.');
   if (!id && existing.length >= MAX_BOMBS) throw new Error('Limite de 25 bombas por servidor.');
@@ -44,4 +71,4 @@ function eligible(message, config) {
   if (config.immuneRoles.some(id => member.roles.cache.has(id))) return false;
   return true;
 }
-module.exports = { defaults, duration, chanceText, totalUnits, validateBomb, drawBomb, eligible, TOTAL, MAX_BOMBS };
+module.exports = { defaults, duration, chanceText, totalUnits, parseDuration, validateBomb, drawBomb, eligible, TOTAL, MAX_BOMBS };
