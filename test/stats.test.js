@@ -22,7 +22,7 @@ test('estatisticas acumulam e persistem sem alterar configuracoes antigas', () =
     const file = path.join(dir,'guilds.json');
     const store = new Store(file);
     const cfg = store.get('a');
-    store.set('a',{...cfg,enabled:true,immuneRoles:['staff']});
+    store.set('a',{...cfg,enabled:true,channelIds:['chat'],immuneRoles:['staff']});
     assert.deepEqual(getStats(store.get('a'),'u'),{bombs:0,points:0});
     recordBomb(store,'a','u',cfg.bombs[0]);
     recordBomb(store,'a','u',cfg.bombs[1]);

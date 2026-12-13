@@ -1,5 +1,13 @@
 'use strict';
 const dict = {
+  "Leaderboard de XP": {"en":"XP leaderboard","es":"Clasificación de XP"},
+  "Nenhuma atividade registrada.": {"en":"No activity recorded yet.","es":"Aún no hay actividad registrada."},
+  "Mensagens": {"en":"Messages","es":"Mensajes"},
+  "mensagens": {"en":"messages","es":"mensajes"},
+  "MENSAGENS": {"en":"MESSAGES","es":"MENSAJES"},
+  "Tempo em call": {"en":"Voice time","es":"Tiempo en voz"},
+  "CALL": {"en":"VOICE TIME","es":"TIEMPO EN VOZ"},
+  "PERFIL DO SERVIDOR": {"en":"SERVER PROFILE","es":"PERFIL DEL SERVIDOR"},
   "Canais selecionados": {"en":"Selected channels","es":"Canales seleccionados"},
   "Nenhum canal selecionado.": {"en":"No channels selected.","es":"Ningún canal seleccionado."},
   "Canais": {"en":"Channels","es":"Canales"},

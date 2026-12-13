@@ -1,6 +1,8 @@
 'use strict';
 const { Client, Events, GatewayIntentBits, PermissionFlagsBits, SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { Store } = require('./store');
+const { Activity } = require('./activity');
+const { syncCommands } = require('./commands');
 const { eligible, drawBomb, duration } = require('./bombs');
 const { handlePanel } = require('./panel');
 const { recordBomb } = require('./stats');
@@ -23,22 +25,39 @@ async function handleLanguage(i,store) {
 const { commands: profileCommands, handleProfiles } = require('./profiles');
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error('Defina DISCORD_TOKEN no arquivo .env.');
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates] });
 const store = new Store();
+const activity = new Activity();
+const commandList = () => [command, languageCommand, ...profileCommands];
+let activityReady=false;
+const pausedShards=new Set();
+const flushActivity=()=>{try{activity.tick();activity.flush();}catch(error){console.error('Falha ao salvar atividade:',error.message);}};
+const activityTimer=setInterval(flushActivity,30000);activityTimer.unref();
+function pauseShard(id){pausedShards.add(id);activity.pauseShard(id);}
+function resumeShard(id){pausedShards.delete(id);if(activityReady)for(const guild of client.guilds.cache.values())if(guild.shardId===id)activity.syncGuild(guild);}
+client.on(Events.ShardDisconnect,(_event,id)=>pauseShard(id));
+client.on(Events.ShardReconnecting,pauseShard);
+client.on(Events.ShardResume,resumeShard);
+client.on(Events.ShardReady,resumeShard);
+client.on(Events.GuildUnavailable,guild=>activity.pauseGuild(guild.id));
+client.on(Events.GuildDelete,guild=>activity.pauseGuild(guild.id));
+client.on(Events.GuildAvailable,guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);});
+client.on(Events.GuildCreate,async guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady){try{await guild.commands.set(guild.id===process.env.DISCORD_GUILD_ID?commandList().map(c=>c.toJSON()):[]);}catch(error){console.error('Falha ao sincronizar comandos do servidor:',error.message);}}});
+client.on(Events.VoiceStateUpdate,(_old,state)=>{if(activityReady&&!pausedShards.has(state.guild.shardId))activity.voice(state);});
+for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{clearInterval(activityTimer);flushActivity();client.destroy();process.exit(0);});
 const pending = new Set();
 const command = new SlashCommandBuilder().setName('bombas').setNameLocalizations(localizations('bombs','bombas','bombas')).setDescription('Configurar o sistema de bombas').setDescriptionLocalizations(localizations('Configure the bomb system','Configurar el sistema de bombas','Configurar o sistema de bombas')).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setDMPermission(false);
 client.once(Events.ClientReady, async ready => {
+  activityReady=true;
+  for(const guild of ready.guilds.cache.values())if(!pausedShards.has(guild.shardId))activity.syncGuild(guild);
   try {
-    const guildId = process.env.DISCORD_GUILD_ID;
-    for (const entry of [command, languageCommand, ...profileCommands]) {
-      if (guildId) await ready.application.commands.create(entry.toJSON(), guildId);
-      else await ready.application.commands.create(entry.toJSON());
-    }
+    await syncCommands(ready, commandList(), process.env.DISCORD_GUILD_ID);
     console.log('Perlica online: ' + ready.user.tag);
   } catch (error) { console.error('Falha ao registrar comandos:', error); }
 });
 client.on(Events.MessageCreate, async message => {
   if (!message.guild || message.author.bot || message.webhookId || message.system) return;
+  activity.message(message);
   const key = message.guild.id + ':' + message.author.id;
   if (pending.has(key)) return;
   try {
@@ -63,7 +82,7 @@ client.on(Events.MessageCreate, async message => {
   } catch (error) { console.error('Falha no sistema de bombas:', error.message); }
 });
 client.on(Events.InteractionCreate, async interaction => {
-  try { if (!await handleLanguage(interaction,store) && !await handleProfiles(interaction, store)) await handlePanel(interaction, store); }
+  try { if (!await handleLanguage(interaction,store) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store); }
   catch (error) {
     console.error('Falha no painel:', error.message);
     if (interaction.isRepliable() && interaction.deferred && !interaction.replied) {

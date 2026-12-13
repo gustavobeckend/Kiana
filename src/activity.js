@@ -1,0 +1,63 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const MESSAGE_XP=1, VOICE_XP=2, MINUTE=60000;
+function activityStats(data,id) {
+  const entry=data?.[id]||{};
+  const messages=entry.messages||0, voiceMs=entry.voiceMs||0;
+  return {messages,voiceMs,xp:messages*MESSAGE_XP+Math.floor(voiceMs/MINUTE)*VOICE_XP};
+}
+function activityRanking(data) {
+  return Object.keys(data||{}).map(id=>({id,...activityStats(data,id)}))
+    .filter(e=>e.messages>0||e.voiceMs>0)
+    .sort((a,b)=>b.xp-a.xp||b.voiceMs-a.voiceMs||b.messages-a.messages||a.id.localeCompare(b.id));
+}
+function voiceTime(ms) {
+  const min=Math.floor(ms/MINUTE), h=Math.floor(min/60);
+  return h ? h+'h '+String(min%60).padStart(2,'0')+'min' : min+'min';
+}
+class Activity {
+  constructor(file=path.join(__dirname,'..','data','activity.json'),clock=Date.now) {
+    this.file=file;this.clock=clock;this.data=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{};this.sessions=new Map();this.dirty=false;
+  }
+  guildData(guildId){return this.data[guildId]||{};}
+  add(guildId,userId,messages=0,voiceMs=0){
+    if(!messages&&!voiceMs)return;
+    const guild=this.data[guildId]??=(Object.create(null));
+    const entry=guild[userId]??={messages:0,voiceMs:0};
+    entry.messages+=messages;entry.voiceMs+=voiceMs;this.dirty=true;
+  }
+  message(message){
+    if(!message.guild||!message.author||message.author.bot||message.webhookId||message.system)return;
+    this.add(message.guild.id,message.author.id,1);
+  }
+  settle(key,now){
+    const s=this.sessions.get(key);if(!s)return;
+    this.add(s.guildId,s.userId,0,Math.max(0,now-s.since));s.since=now;
+  }
+  voice(state,now=this.clock()){
+    const guild=state.guild,userId=state.id,key=guild.id+':'+userId;
+    this.settle(key,now);this.sessions.delete(key);
+    if(guild.available!==false&&state.channelId&&state.channelId!==guild.afkChannelId&&state.member?.user&&!state.member.user.bot){
+      this.sessions.set(key,{guildId:guild.id,userId,shardId:guild.shardId,since:now});
+    }
+  }
+  tick(now=this.clock()){for(const key of this.sessions.keys())this.settle(key,now);}
+  pauseShard(shardId,now=this.clock()){
+    for(const [key,s] of this.sessions)if(s.shardId===shardId){this.settle(key,now);this.sessions.delete(key);}
+  }
+  pauseGuild(guildId,now=this.clock()){
+    for(const [key,s] of this.sessions)if(s.guildId===guildId){this.settle(key,now);this.sessions.delete(key);}
+  }
+  syncGuild(guild,now=this.clock()){
+    this.pauseGuild(guild.id,now);
+    if(guild.available!==false)for(const state of guild.voiceStates.cache.values())this.voice(state,now);
+  }
+  flush(){
+    if(!this.dirty)return;
+    fs.mkdirSync(path.dirname(this.file),{recursive:true});
+    const temp=this.file+'.tmp';
+    fs.writeFileSync(temp,JSON.stringify(this.data),{mode:0o600});fs.renameSync(temp,this.file);this.dirty=false;
+  }
+}
+module.exports={Activity,activityStats,activityRanking,voiceTime,MESSAGE_XP,VOICE_XP};

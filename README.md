@@ -42,8 +42,8 @@ O sistema começa desativado para evitar punições inesperadas. As bombas só s
 
 - `/profile`: card PNG vertical com avatar circular, nome, usuário, bombas recebidas, pontos, posição no ranking, cargos imunes e imunidade automática.
 - `/profile usuario:@membro`: consulta outro membro do servidor.
-- `/leaderboard`: card PNG horizontal, com o primeiro colocado em destaque à esquerda e a classificação à direita. Ordena por pontos, com desempate por número de bombas e depois ID.
-- `/leaderboard pagina:2`: consulta as páginas seguintes (10 posições por página; o líder global fica em destaque em todas as páginas).
+- `/leaderboard-bomb`: card PNG horizontal, com o primeiro colocado em destaque à esquerda e a classificação à direita. Ordena por pontos, com desempate por número de bombas e depois ID.
+- `/leaderboard-bomb pagina:2`: consulta as páginas seguintes (10 posições por página; o líder global fica em destaque em todas as páginas).
 
 A pontuação é calculada pela fórmula `max(1, round(10 * sqrt(0.1 / chancePercentual)))`. Uma bomba de 0,1% vale 10 pontos; uma de 0,0001% vale 316. O valor é registrado no momento da aplicação bem-sucedida do timeout. Alterações nas chances não modificam pontuações anteriores. Os dados são independentes por servidor, preservados em data/guilds.json e compatíveis com configurações antigas. O histórico começa na instalação desta atualização; não há importação de punições passadas. O ranking conserva participantes que saíram do servidor.
 
@@ -56,3 +56,7 @@ Os cards são produzidos localmente usando SVG, `@resvg/resvg-wasm` e fontes Dej
 ## Idioma e explosões
 
 Use `/lang idioma:pt-br`, `/lang idioma:en` ou `/lang idioma:es` (Gerenciar Servidor). O idioma é salvo por servidor; nomes e opções localizados dos comandos dependem do idioma do cliente Discord. Os anúncios são traduzidos e escolhem uma imagem aleatória de `assets/explosions/` (GIF, PNG, WebP ou JPEG). Extraia o pacote de mídias na raiz do projeto; sem mídia disponível, o anúncio será textual. Conceda Anexar Arquivos ao bot para enviar imagens.
+
+## XP de atividade
+
+`/leaderboard-xp` mostra XP, mensagens e tempo em voz; `/profile` também mostra esses dados. 1 XP por mensagem de membro humano (sem cooldown) e 2 XP por minuto completo em voz, acumulando frações entre sessões. Bots, webhooks e mensagens de sistema não contam; o canal AFK do servidor não conta. Voz conta mesmo estando sozinho ou mutado. XP é independente do sistema de bombas e começa do zero nesta atualização, sem importação retroativa. O armazenamento local data/activity.json é salvo a cada 30 segundos e ao desligar com SIGINT/SIGTERM. Tempo offline não é creditado; quedas abruptas podem perder até o intervalo de gravação. A inicialização sincroniza os slash commands da própria aplicação, removendo registros antigos globais e nos servidores conectados (DISCORD_GUILD_ID mantém o modo de teste restrito ao servidor indicado).
