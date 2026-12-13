@@ -1,6 +1,6 @@
 # BotOfcPerlica / Kiana
 
-Bot Discord em Node.js com sorteio de bombas por mensagem e painel administrativo Components V2.
+Bot Discord em Node.js com sorteio de bombas por mensagem e painel administrativo com Embed tradicional.
 
 ## Instalação
 
@@ -34,7 +34,7 @@ Bots, webhooks, mensagens de sistema, dono, administradores, membros não moder�
 
 ## Painel
 
-O comando /bombas abre um painel privado Components V2. É possível ativar/desativar, criar, editar duração e chance, excluir com confirmação e escolher cargos imunes. A seleção de cargos substitui a lista anterior; limpe a seleção para remover todas as imunidades adicionais. Cada servidor tem sua configuração em data/guilds.json, persistida localmente. Mantenha esse diretório em um volume persistente no ambiente de hospedagem. Execute apenas uma instância por arquivo de configuração.
+O comando /bombas abre um painel privado com Embed tradicional e bombas organizadas em campos inline. É possível ativar/desativar, criar, editar duração e chance, excluir com confirmação e escolher cargos imunes. A seleção de cargos substitui a lista anterior; limpe a seleção para remover todas as imunidades adicionais. Cada servidor tem sua configuração em data/guilds.json, persistida localmente. Mantenha esse diretório em um volume persistente no ambiente de hospedagem. Execute apenas uma instância por arquivo de configuração.
 
 O sistema começa desativado para evitar punições inesperadas. Limites: 25 bombas por servidor, 25 cargos imunes, duração de 1 minuto a 28 dias, chance mínima 0,000001%, soma máxima 100%. As chances iniciais são propostas e podem ser alteradas. Alterações entram em vigor imediatamente.
 
