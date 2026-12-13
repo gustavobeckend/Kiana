@@ -1,0 +1,35 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {ChannelType,PermissionFlagsBits}=require('discord.js');
+const {Activity,activityStats}=require('../src/activity');
+const {xpEnabled,announceLevel}=require('../src/xp-system');
+const {handleXp}=require('../src/xp-roles');
+test('XP opt-in, canal obrigatório, anúncio único e pausa sem perda de progresso',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kiana-xp-system-'));
+  try{
+    let cfg={},now=0,view;const sent=[];
+    const guild={id:'g',shardId:0,members:{me:{}},channels:{cache:new Map()},voiceStates:{cache:new Map()}};
+    guild.channels.cache.set('log',{id:'log',type:ChannelType.GuildText,permissionsFor:()=>({has:()=>true}),send:async p=>{sent.push(p);}});
+    guild.voiceStates.cache.set('u',{guild,id:'u',channelId:'voice',member:{user:{bot:false}}});
+    const store={get:()=>cfg,set:(_,c)=>(cfg=c)},client={guilds:{cache:new Map([['g',guild]])}};
+    const activity=new Activity(path.join(dir,'activity.json'),()=>now,{isEnabled:()=>xpEnabled(cfg),onLevelUp:e=>announceLevel(client,store,e)});
+    const i={guild,guildId:'g',user:{id:'admin'},memberPermissions:{has:p=>p===(PermissionFlagsBits.ManageGuild|PermissionFlagsBits.ManageRoles)},inGuild:()=>true,isChatInputCommand:()=>true,isMessageComponent:()=>false,isModalSubmit:()=>false,commandName:'xp',reply:async p=>{view=p;},update:async p=>{view=p;}};
+    const act=(action,extra={})=>handleXp({...i,isChatInputCommand:()=>false,isMessageComponent:()=>true,customId:'xp:'+action,isButton:()=>true,isChannelSelectMenu:()=>false,...extra},store,activity);
+    const xp=()=>activityStats(activity.guildData('g'),'u').xp;
+    await handleXp(i,store,activity);assert.equal(view.components[1].components[0].disabled,true);
+    activity.add('g','u',100);assert.equal(xp(),0);
+    await act('enable');assert.equal(xpEnabled(cfg),false);
+    await act('channel',{isButton:()=>false,isChannelSelectMenu:()=>true,values:['log']});
+    await act('enable');assert.equal(xpEnabled(cfg),true);assert.equal(activity.sessions.size,1);
+    activity.add('g','u',33);assert.equal(sent.length,0);
+    activity.add('g','u',1);assert.equal(sent.length,1);assert.equal(sent[0].embeds[0].fields[1].value,'1');
+    activity.add('g','u',1);assert.equal(sent.length,1);
+    now=60000;activity.tick();assert.equal(xp(),110);
+    await act('disable');assert.equal(activity.sessions.size,0);
+    now=3600000;activity.tick();activity.add('g','u',10);assert.equal(xp(),110);
+    await act('enable');now+=60000;activity.tick();assert.equal(xp(),115);assert.equal(sent.length,1);
+    activity.reset('g','u');activity.add('g','u',100);assert.equal(sent.length,2);assert.equal(sent[1].embeds[0].fields[1].value,'2');
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

@@ -31,7 +31,7 @@ class Activity {
     entry.messages+=messages;entry.voiceMs+=voiceMs;this.dirty=true;
     const after=activityStats(guild,userId);after.progress=progress(after.xp);
     if(after.progress.level>before.progress.level&&this.onLevelUp){
-      // Só em cruzamentos reais, nunca ao carregar dados antigos ou consultar ranking.
+      // Só em cruzamentos reais de XP, nunca ao carregar dados antigos.
       try{Promise.resolve(this.onLevelUp({guildId,userId,before,after})).catch(error=>console.error('Falha ao anunciar nível:',error.message));}catch(error){console.error('Falha ao anunciar nível:',error.message);}
     }
   }
