@@ -41,7 +41,7 @@ function commandSyntax(item,clientLocale){
   return {name,syntax,example};
 }
 const requirements={bombs:'Gerenciar Servidor',lang:'Gerenciar Servidor',xp:'Gerenciar Servidor e Gerenciar Cargos','reset-user':'Administrador','reset-server':'Administrador','set-log':'Administrador'};
-const pageNotes={'Atividade e XP':"Os rankings de XP, call e mensagens exigem que o sistema de XP esteja ativo. 3 XP por mensagem e 5 XP por minuto em call.",Ajuda:"Os status de jogos, transmissões e frases alternam automaticamente a cada 2 horas."};
+const pageNotes={Ajuda:"Os status de jogos, transmissões e frases alternam automaticamente a cada 2 horas."};
 const sessions=new Map();
 const display=content=>({type:10,content});
 const separator=()=>({type:14,divider:true,spacing:1});
