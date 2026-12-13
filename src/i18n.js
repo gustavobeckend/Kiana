@@ -1,0 +1,338 @@
+'use strict';
+const dict = {
+  "Sistema de bombas": {
+    "en": "Bomb system",
+    "es": "Sistema de bombas"
+  },
+  "Ativado": {
+    "en": "Enabled",
+    "es": "Activado"
+  },
+  "Desativado": {
+    "en": "Disabled",
+    "es": "Desactivado"
+  },
+  "Bombas": {
+    "en": "Bombs",
+    "es": "Bombas"
+  },
+  "Chance total por mensagem": {
+    "en": "Total chance per message",
+    "es": "Probabilidad total por mensaje"
+  },
+  "Cargos imunes a bombas": {
+    "en": "Bomb-immune roles",
+    "es": "Roles inmunes a bombas"
+  },
+  "Nenhum cargo adicional.": {
+    "en": "No additional roles.",
+    "es": "Ningún rol adicional."
+  },
+  "Nenhuma bomba cadastrada.": {
+    "en": "No bombs configured.",
+    "es": "No hay bombas configuradas."
+  },
+  "Selecionada: Bomba": {
+    "en": "Selected: Bomb",
+    "es": "Seleccionada: Bomba"
+  },
+  "Bomba": {
+    "en": "Bomb",
+    "es": "Bomba"
+  },
+  "Tempo": {
+    "en": "Time",
+    "es": "Tiempo"
+  },
+  "Chance": {
+    "en": "Chance",
+    "es": "Probabilidad"
+  },
+  "Confirma a exclusão desta bomba?": {
+    "en": "Delete this bomb?",
+    "es": "¿Eliminar esta bomba?"
+  },
+  "Selecione uma bomba": {
+    "en": "Select a bomb",
+    "es": "Selecciona una bomba"
+  },
+  "Confirmar exclusão": {
+    "en": "Confirm deletion",
+    "es": "Confirmar eliminación"
+  },
+  "Cancelar": {
+    "en": "Cancel",
+    "es": "Cancelar"
+  },
+  "Criar bomba": {
+    "en": "Create bomb",
+    "es": "Crear bomba"
+  },
+  "Editar": {
+    "en": "Edit",
+    "es": "Editar"
+  },
+  "Excluir": {
+    "en": "Delete",
+    "es": "Eliminar"
+  },
+  "Desativar": {
+    "en": "Disable",
+    "es": "Desactivar"
+  },
+  "Ativar": {
+    "en": "Enable",
+    "es": "Activar"
+  },
+  "Definir cargos imunes": {
+    "en": "Set immune roles",
+    "es": "Definir roles inmunes"
+  },
+  "Editar bomba": {
+    "en": "Edit bomb",
+    "es": "Editar bomba"
+  },
+  "Duração (1min a 28 dias)": {
+    "en": "Duration (1min to 28 days)",
+    "es": "Duración (1min a 28 días)"
+  },
+  "Ex.: 5min, 1h, 1h30m ou 1d": {
+    "en": "E.g. 5min, 1h, 1h30m or 1d",
+    "es": "Ej.: 5min, 1h, 1h30m o 1d"
+  },
+  "Chance em % (até 6 casas decimais)": {
+    "en": "Chance in % (up to 6 decimals)",
+    "es": "Probabilidad % (hasta 6 decimales)"
+  },
+  "Você precisa da permissão Gerenciar Servidor.": {
+    "en": "You need the Manage Server permission.",
+    "es": "Necesitas el permiso Gestionar servidor."
+  },
+  "Cargos imunes atualizados.": {
+    "en": "Immune roles updated.",
+    "es": "Roles inmunes actualizados."
+  },
+  "Limite de bombas atingido.": {
+    "en": "Bomb limit reached.",
+    "es": "Límite de bombas alcanzado."
+  },
+  "Sistema ativado.": {
+    "en": "System enabled.",
+    "es": "Sistema activado."
+  },
+  "Sistema desativado.": {
+    "en": "System disabled.",
+    "es": "Sistema desactivado."
+  },
+  "Essa bomba não existe mais.": {
+    "en": "This bomb no longer exists.",
+    "es": "Esta bomba ya no existe."
+  },
+  "Bomba excluída.": {
+    "en": "Bomb deleted.",
+    "es": "Bomba eliminada."
+  },
+  "Bomba salva com sucesso.": {
+    "en": "Bomb saved.",
+    "es": "Bomba guardada."
+  },
+  "Informe uma duração válida, como 5min, 1h, 1h30m ou 1d.": {
+    "en": "Enter a valid duration, e.g. 5min, 1h, 1h30m or 1d.",
+    "es": "Introduce una duración válida, como 5min, 1h, 1h30m o 1d."
+  },
+  "A duração deve ser de 1 minuto a 28 dias.": {
+    "en": "Duration must be between 1 minute and 28 days.",
+    "es": "La duración debe estar entre 1 minuto y 28 días."
+  },
+  "Informe uma porcentagem com até 6 casas decimais.": {
+    "en": "Enter a percentage with up to 6 decimal places.",
+    "es": "Introduce un porcentaje con hasta 6 decimales."
+  },
+  "A chance deve ser de 0,000001% a 100%.": {
+    "en": "Chance must be between 0.000001% and 100%.",
+    "es": "La probabilidad debe estar entre 0,000001% y 100%."
+  },
+  "Limite de 25 bombas por servidor.": {
+    "en": "Limit of 25 bombs per server.",
+    "es": "Límite de 25 bombas por servidor."
+  },
+  "A soma das chances não pode ultrapassar 100%.": {
+    "en": "Total chance cannot exceed 100%.",
+    "es": "La probabilidad total no puede superar el 100%."
+  },
+  "Bombas recebidas": {
+    "en": "Bombs received",
+    "es": "Bombas recibidas"
+  },
+  "Pontos": {
+    "en": "Points",
+    "es": "Puntos"
+  },
+  "Posição": {
+    "en": "Position",
+    "es": "Posición"
+  },
+  "Sem classificação": {
+    "en": "Unranked",
+    "es": "Sin clasificación"
+  },
+  "Cargo imune": {
+    "en": "Immune role",
+    "es": "Rol inmune"
+  },
+  "Não possui": {
+    "en": "None",
+    "es": "No tiene"
+  },
+  "Imunidade automática": {
+    "en": "Automatic immunity",
+    "es": "Inmunidad automática"
+  },
+  "Sim": {
+    "en": "Yes",
+    "es": "Sí"
+  },
+  "Não": {
+    "en": "No",
+    "es": "No"
+  },
+  "Leaderboard de bombas": {
+    "en": "Bomb leaderboard",
+    "es": "Clasificación de bombas"
+  },
+  "pontos": {
+    "en": "points",
+    "es": "puntos"
+  },
+  "bomba": {
+    "en": "bomb",
+    "es": "bomba"
+  },
+  "bombas": {
+    "en": "bombs",
+    "es": "bombas"
+  },
+  "Ninguém recebeu uma bomba ainda.": {
+    "en": "Nobody has received a bomb yet.",
+    "es": "Nadie ha recibido una bomba todavía."
+  },
+  "Página": {
+    "en": "Page",
+    "es": "Página"
+  },
+  "participantes": {
+    "en": "participants",
+    "es": "participantes"
+  },
+  "Use este comando em um servidor.": {
+    "en": "Use this command in a server.",
+    "es": "Usa este comando en un servidor."
+  },
+  "Esse usuário não é membro deste servidor.": {
+    "en": "This user is not a member of this server.",
+    "es": "Este usuario no es miembro del servidor."
+  },
+  "Ranking de bombas do servidor": {
+    "en": "Server bomb ranking",
+    "es": "Clasificación de bombas del servidor"
+  },
+  "Perfil de bombas de": {
+    "en": "Bomb profile of",
+    "es": "Perfil de bombas de"
+  },
+  "PERFIL DE BOMBAS": {
+    "en": "BOMB PROFILE",
+    "es": "PERFIL DE BOMBAS"
+  },
+  "BOMBAS": {
+    "en": "BOMBS",
+    "es": "BOMBAS"
+  },
+  "PONTOS": {
+    "en": "POINTS",
+    "es": "PUNTOS"
+  },
+  "POSIÇÃO": {
+    "en": "POSITION",
+    "es": "POSICIÓN"
+  },
+  "Sem rank": {
+    "en": "Unranked",
+    "es": "Sin rango"
+  },
+  "CARGO IMUNE": {
+    "en": "IMMUNE ROLE",
+    "es": "ROL INMUNE"
+  },
+  "Possui": {
+    "en": "Has role",
+    "es": "Tiene rol"
+  },
+  "Nenhum cargo imune no perfil": {
+    "en": "No immune role",
+    "es": "Sin rol inmune"
+  },
+  "Protegido contra bombas": {
+    "en": "Protected from bombs",
+    "es": "Protegido contra bombas"
+  },
+  "Sem imunidade a bombas": {
+    "en": "Not immune to bombs",
+    "es": "Sin inmunidad a bombas"
+  },
+  "RANKING DO SERVIDOR": {
+    "en": "SERVER RANKING",
+    "es": "CLASIFICACIÓN DEL SERVIDOR"
+  },
+  "Desconhecido": {
+    "en": "Unknown",
+    "es": "Desconocido"
+  },
+  "PRIMEIRO COLOCADO": {
+    "en": "FIRST PLACE",
+    "es": "PRIMER PUESTO"
+  },
+  "NOME": {
+    "en": "NAME",
+    "es": "NOMBRE"
+  },
+  "Ainda não há outros classificados.": {
+    "en": "No other ranked players yet.",
+    "es": "Aún no hay otros clasificados."
+  },
+  "Usuário": {
+    "en": "User",
+    "es": "Usuario"
+  },
+  "Não foi possível concluir a operação.": {
+    "en": "Could not complete the operation.",
+    "es": "No se pudo completar la operación."
+  },
+  "Idioma alterado para Português (Brasil).": {
+    "en": "Language changed to English.",
+    "es": "Idioma cambiado a Español."
+  },
+  "Idioma atual": {
+    "en": "Current language",
+    "es": "Idioma actual"
+  }
+};
+const languages = ['pt-br','en','es'];
+function langOf(config) { return languages.includes(config?.lang) ? config.lang : 'pt-br'; }
+function translator(config) { const lang=typeof config==='string'?langOf({lang:config}):langOf(config); return key=>dict[key]?.[lang]||key; }
+function locale(config) { return ({'pt-br':'pt-BR',en:'en-US',es:'es-ES'})[langOf(typeof config==='string'?{lang:config}:config)]; }
+function timeText(minutes, config, long=false) {
+  const lang=langOf(config);
+  if (!long) return minutes%1440===0 ? (minutes/1440)+(lang==='en'?'d':minutes===1440?' dia':lang==='es'?' días':' dias') : minutes%60===0 ? (minutes/60)+'h' : minutes+'min';
+  const units=lang==='en'?[[1440,'day','days'],[60,'hour','hours'],[1,'minute','minutes']]:lang==='es'?[[1440,'día','días'],[60,'hora','horas'],[1,'minuto','minutos']]:[[1440,'dia','dias'],[60,'hora','horas'],[1,'minuto','minutos']];
+  const parts=[]; for(const [scale,singular,plural] of units){const n=Math.floor(minutes/scale);minutes%=scale;if(n)parts.push(n+' '+(n===1?singular:plural));}
+  return parts.join(lang==='en'?' and ':lang==='es'?' y ':' e ');
+}
+function announcement(userId,minutes,config) {
+  const user='<@'+userId+'>', time=timeText(minutes,config,true);
+  if(langOf(config)==='en') return user+' stepped on a landmine and has been timed out for '+time+'!';
+  if(langOf(config)==='es') return user+' pisó una mina terrestre y ha sido silenciado durante '+time+'!';
+  return user+' pisou em uma mina terrestre e foi silenciado por '+time+'!';
+}
+function localizations(en,es,pt){return {'en-US':en,'en-GB':en,'es-ES':es,'pt-BR':pt};}
+module.exports={languages,langOf,translator,locale,timeText,announcement,localizations};
