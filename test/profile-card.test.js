@@ -34,7 +34,7 @@ test('perfil sem historico e imunidade automatica',()=>{
 });
 test('perfil renderiza PNG vertical',async()=>{
   const data=profileData(member(),{immuneRoles:['staff']},{'1':{messages:10,voiceMs:120000}});
-  assert.equal(data.activity.xp,14);
+  assert.equal(data.activity.xp,40);
   assert.match(profileSvg(data),/MENSAGENS/);
   const png=await pngFromSvg(profileSvg(data));
   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');

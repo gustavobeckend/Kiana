@@ -18,13 +18,13 @@ test('cargos cumulativos, deduplicados e painel',()=>{
   assert.equal(panel(cfg).embeds[0].title,'Cargos por XP');
 });
 test('ranking de XP exibe níveis e barras sem alterar ranking de bombas',()=>{
-  const svg=svgCard(pageData({},1,'xp',{a:{messages:150,voiceMs:0},b:{messages:80,voiceMs:0}}));
+  const svg=svgCard(pageData({},1,'xp',{a:{messages:50,voiceMs:0},b:{messages:26,voiceMs:0}}));
   assert.match(svg,/Nível 1/);assert.match(svg,/Nível 0/);assert.match(svg,/Próximo nível 2/);
   assert.match(svg,/25%/);assert.match(svgCard(pageData({})),/Leaderboard de bombas/);
 });
 
 test('XP usa o mesmo tamanho compacto e o gradiente preenchido no próprio campo',()=>{
-  const data={a:{messages:150,voiceMs:0},b:{messages:80,voiceMs:0}};
+  const data={a:{messages:50,voiceMs:0},b:{messages:26,voiceMs:0}};
   const svg=svgCard(pageData({},1,'xp',data));
   assert.match(svg,/width="1200" height="536"/);
   assert.match(svg,/id="xpFillchamp"/);

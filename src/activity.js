@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const MESSAGE_XP=1, VOICE_XP=2, MINUTE=60000;
+const MESSAGE_XP=3, VOICE_XP=5, MINUTE=60000;
 function activityStats(data,id) {
   const entry=data?.[id]||{};
   const messages=entry.messages||0, voiceMs=entry.voiceMs||0;

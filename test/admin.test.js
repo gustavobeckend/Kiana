@@ -26,12 +26,12 @@ test('reset por tipo e alvo preserva outros dados e reinicia a sessão de voz',(
     assert.equal(store.get('g').stats.u.bombs,2);
     assert.equal(activityStats(activity.guildData('g'),'u').xp,0);
     f.advance(60000);activity.tick();
-    assert.equal(activityStats(activity.guildData('g'),'u').xp,2);
-    assert.equal(activityStats(activity.guildData('g'),'v').xp,5);
+    assert.equal(activityStats(activity.guildData('g'),'u').xp,5);
+    assert.equal(activityStats(activity.guildData('g'),'v').xp,15);
     resetStats(store,activity,'g','u','bomb');
     assert.equal(store.get('g').stats.u,undefined);
     assert.equal(store.get('g').stats.v.bombs,1);
-    assert.equal(activityStats(activity.guildData('g'),'u').xp,2);
+    assert.equal(activityStats(activity.guildData('g'),'u').xp,5);
     resetStats(store,activity,'g',null,'all');
     assert.deepEqual(store.get('g').stats,{});
     assert.deepEqual(activity.guildData('g'),{});

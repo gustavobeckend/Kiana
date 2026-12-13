@@ -16,11 +16,11 @@ test('atividade de texto e voz persiste por servidor e nao conta bots ou AFK',()
     const state={guild,id:'u',channelId:'voice',member:{user:{bot:false}}};
     a.voice(state);now=45000;a.voice({...state,channelId:'voice2'});now=90000;a.voice({...state,channelId:'afk'});
     now=120000;a.tick();
-    assert.deepEqual(activityStats(a.guildData('g'),'u'),{messages:2,voiceMs:90000,xp:4});
+    assert.deepEqual(activityStats(a.guildData('g'),'u'),{messages:2,voiceMs:90000,xp:11});
     a.voice(state);now=150000;a.pauseShard(0);now=180000;a.tick();
-    assert.equal(activityStats(a.guildData('g'),'u').xp,6);
+    assert.equal(activityStats(a.guildData('g'),'u').xp,16);
     a.flush();const loaded=new Activity(file,()=>now);
-    assert.deepEqual(activityStats(loaded.guildData('g'),'u'),{messages:2,voiceMs:120000,xp:6});
+    assert.deepEqual(activityStats(loaded.guildData('g'),'u'),{messages:2,voiceMs:120000,xp:16});
     assert.equal(activityStats(loaded.guildData('other'),'u').xp,0);
     assert.equal(voiceTime(3660000),'1h 01min');
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
@@ -29,7 +29,7 @@ test('ranking de XP e card separados do ranking de bombas',()=>{
   const data={a:{messages:4,voiceMs:0},b:{messages:1,voiceMs:120000}};
   assert.equal(activityRanking(data)[0].id,'b');
   const cfg=defaults(),page=pageData(cfg,1,'xp',data);
-  assert.equal(page.champion.xp,5);assert.match(svgCard(page),/Leaderboard de XP/);
+  assert.equal(page.champion.xp,13);assert.match(svgCard(page),/Leaderboard de XP/);
   assert.equal(pageData(cfg).champion,null);
 });
 test('sincronizacao substitui comandos antigos globais e locais',async()=>{
