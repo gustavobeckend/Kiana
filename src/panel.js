@@ -41,9 +41,9 @@ function panel(config, selectedId = '', notice = '', confirm = false) {
 }
 function form(bomb) {
   const modal = new ModalBuilder().setCustomId(P + 'save:' + (bomb?.id || 'new')).setTitle(bomb ? 'Editar bomba' : 'Criar bomba');
-  const minutes = new TextInputBuilder().setCustomId('minutes').setLabel('Duração em minutos (1 a 40320)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(5).setPlaceholder('5');
+  const minutes = new TextInputBuilder().setCustomId('minutes').setLabel('Duração (1min a 28 dias)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(40).setPlaceholder('Ex.: 5min, 1h, 1h30m ou 1d');
   const chance = new TextInputBuilder().setCustomId('chance').setLabel('Chance em % (até 6 casas decimais)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(10).setPlaceholder('0,01');
-  if (bomb) { minutes.setValue(String(bomb.minutes)); chance.setValue(chanceText(bomb.units)); }
+  if (bomb) { minutes.setValue(duration(bomb.minutes).replace(' dia(s)', 'd')); chance.setValue(chanceText(bomb.units).replace('.', ',')); }
   return modal.addComponents(new ActionRowBuilder().addComponents(minutes), new ActionRowBuilder().addComponents(chance));
 }
 function authorized(i) { return i.inGuild() && i.memberPermissions?.has(PermissionFlagsBits.ManageGuild); }
