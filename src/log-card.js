@@ -26,18 +26,37 @@ function logSvg(data){
   if(preview){out+='<image x="91" y="'+y+'" width="620" height="275" preserveAspectRatio="xMinYMin meet" xlink:href="'+preview+'"/>';y+=300;}
   return out+txt(34,h-27,'KIANA  /  '+(data.id||''),12,'#a8aab0')+'</svg>';
 }
+const imageTypes=['image/png','image/jpeg','image/gif','image/webp'];
+const MAX_IMAGE_BYTES=8*1024*1024;
+function imageType(attachment){
+  const type=attachment?.contentType?.split(';')[0]?.toLowerCase();
+  if(imageTypes.includes(type))return type;
+  const ext=String(attachment?.name||'').toLowerCase().split('.').pop();
+  return ({png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp'})[ext]||null;
+}
+async function downloadImage(attachment,maxBytes=MAX_IMAGE_BYTES){
+  if(!attachment||!imageType(attachment)||attachment.size>maxBytes)return null;
+  for(const source of [...new Set([attachment.url,attachment.proxyURL].filter(Boolean))]){
+    try{
+      const url=new URL(source);
+      if(url.protocol!=='https:'||url.port||url.username||url.password||!['cdn.discordapp.com','media.discordapp.net'].includes(url.hostname))continue;
+      const response=await fetch(url,{signal:AbortSignal.timeout(3500),redirect:'error'});
+      const type=response.headers.get('content-type')?.split(';')[0]?.toLowerCase();
+      if(!response.ok||!imageTypes.includes(type)||!response.body){await response.body?.cancel().catch(()=>{});continue;}
+      if(Number(response.headers.get('content-length'))>maxBytes){await response.body.cancel();continue;}
+      const reader=response.body.getReader(),chunks=[];let size=0,tooLarge=false;
+      for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>maxBytes){await reader.cancel();tooLarge=true;break;}chunks.push(Buffer.from(value));}
+      if(!tooLarge&&size>0)return {type,buffer:Buffer.concat(chunks)};
+    }catch{}
+  }
+  return null;
+}
+function previewData(image){
+  if(!image||!['image/png','image/jpeg'].includes(image.type)||image.buffer.length>2*1024*1024)return null;
+  return 'data:'+image.type+';base64,'+image.buffer.toString('base64');
+}
 async function imagePreview(attachment){
-  if(!attachment||!['image/png','image/jpeg'].includes(attachment.contentType)||attachment.size>2*1024*1024)return null;
-  try{
-    const url=new URL(attachment.url);
-    if(url.protocol!=='https:'||!['cdn.discordapp.com','media.discordapp.net'].includes(url.hostname))return null;
-    const response=await fetch(url,{signal:AbortSignal.timeout(3500),redirect:'error'});
-    const type=response.headers.get('content-type')?.split(';')[0];
-    if(!response.ok||!['image/png','image/jpeg'].includes(type)||!response.body)return null;
-    const reader=response.body.getReader(),chunks=[];let size=0;
-    for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>2*1024*1024){await reader.cancel();return null;}chunks.push(Buffer.from(value));}
-    return 'data:'+type+';base64,'+Buffer.concat(chunks).toString('base64');
-  }catch{return null;}
+  return previewData(await downloadImage(attachment,2*1024*1024));
 }
 async function avatarPreview(member,user){
   try{
@@ -47,4 +66,4 @@ async function avatarPreview(member,user){
   }catch{return null;}
 }
 async function renderLog(data){return pngFromSvg(logSvg(data));}
-module.exports={logSvg,renderLog,imagePreview,avatarPreview,wrap};
+module.exports={logSvg,renderLog,imagePreview,avatarPreview,wrap,downloadImage,previewData,imageType,MAX_IMAGE_BYTES};

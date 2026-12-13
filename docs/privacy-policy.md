@@ -43,7 +43,7 @@ Os dados não são utilizados para publicidade direcionada, comercialização de
 
 As configurações dos servidores e estatísticas dos usuários são armazenadas em arquivos de dados no ambiente de hospedagem da Kiana.
 
-O conteúdo de mensagens disponível no cache poderá ser processado temporariamente para gerar registros administrativos, incluindo imagens que reproduzem mensagens excluídas.
+O conteúdo de mensagens disponível no cache poderá ser processado temporariamente para gerar registros administrativos, incluindo imagens que reproduzem mensagens excluídas. Nos servidores com registro de exclusões habilitado, imagens anexadas ou hospedadas no CDN do Discord podem ser recuperadas preventivamente em um cache limitado em memória por até 15 minutos, sem gravação desses arquivos no disco do bot. Ao ocorrer uma exclusão, a cópia disponível pode ser enviada ao canal privado de registros.
 
 Os registros enviados aos canais do Discord permanecem sujeitos às configurações e políticas de retenção desses servidores e da plataforma.
 

@@ -76,9 +76,10 @@ function layoutLog(payload,config,category,now=Date.now()){
     if(remaining)append(display(remaining));
   }
   return pages.map(body=>{
-    const hasAttachment=body.some(c=>c.type===12&&c.items.some(i=>i.media.url.startsWith('attachment://')));
+    const names=new Set(body.filter(c=>c.type===12).flatMap(c=>c.items.map(i=>i.media.url)).filter(url=>url.startsWith('attachment://')).map(url=>url.slice('attachment://'.length)));
+    const files=(payload.files||[]).filter(f=>names.has(f.name));
     return {flags:MessageFlags.IsComponentsV2,components:[{type:17,accent_color:accent[category]||purple,components:[headerComponent,separator(),...body,separator(),footerComponent]}],
-      ...(hasAttachment&&payload.files?.length?{files:payload.files}:{}),allowedMentions:{parse:[]}};
+      ...(files.length?{files}:{}),allowedMentions:{parse:[]}};
   });
 }
 module.exports={layoutLog};

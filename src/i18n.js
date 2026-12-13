@@ -1,5 +1,8 @@
 'use strict';
 const dict = {
+  "Imagem excluída": {"en":"Image deleted","es":"Imagen eliminada"},
+  "Imagem original": {"en":"Original image","es":"Imagen original"},
+  "Uma ou mais imagens não estão mais disponíveis ou excedem o limite de recuperação.": {"en":"One or more images are no longer available or exceed the recovery limit.","es":"Una o más imágenes ya no están disponibles o superan el límite de recuperación."},
   "Zera XP, bombas ou ambos.": {"en":"Reset XP, bombs or both.","es":"Reinicia XP, bombas o ambos."},
   "Configura o canal privado de logs.": {"en":"Set the private log channel.","es":"Configura el canal privado de registros."},
   "Ativa ou desativa o XP, configura cargos por nível e o canal de level-up. Novas patentes por mensagem são anunciadas no chat de origem.": {"en":"Enable or disable XP, configure level roles and set the level-up channel. New ranks earned through messages are announced in the original chat.","es":"Activa o desactiva XP, configura roles por nivel y el canal de subida de nivel. Los nuevos rangos obtenidos por mensajes se anuncian en el chat de origen."},

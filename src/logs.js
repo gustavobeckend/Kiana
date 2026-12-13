@@ -1,7 +1,8 @@
 'use strict';
 const {Events,PermissionFlagsBits:P,ChannelType,AuditLogEvent:A,escapeMarkdown}=require('discord.js');
 const {translator,locale}=require('./i18n');
-const {renderLog,imagePreview,avatarPreview}=require('./log-card');
+const {renderLog,previewData,avatarPreview}=require('./log-card');
+const {LogImageCache,imageAttachments}=require('./log-image-cache');
 const {enabledLog}=require('./log-options');
 const {auditChangeFields,categoryTitle}=require('./audit-changes');
 const {layoutLog}=require('./log-layout');
@@ -128,27 +129,37 @@ async function auditLog(entry,guild,store){
     await sendLog(guild,store,{embeds:[{...userEmbed(null,entry.targetId,RED),title:t(title)+page,fields:[...fields,...chunk]}]},category);
   }
 }
-async function deleted(message,store,category='message_delete'){
+async function deleted(message,store,category='message_delete',imageCache=new LogImageCache()){
   const guild=message.guild;if(!guild)return;
   const cfg=store.get(guild.id),channel=logChannel(guild,cfg.logChannelId);
-  if(!enabledLog(cfg,category)||!channel||message.channelId===channel.id||message.author?.bot||message.webhookId||message.system)return;
+  if(!enabledLog(cfg,category)||!channel||message.channelId===channel.id||message.system){imageCache.forget(message.id);return;}
   const t=translator(cfg);
-  const content=message.partial||typeof message.content!=='string'?t('Conteúdo indisponível no cache.'):message.content||t('Sem texto.');
+  const content=message.partial||typeof message.content!=='string'?t('Conteúdo indisponível no cache.'):message.content||'';
   const attachments=[...(message.attachments?.values()||[])];
   const names=attachments.map(a=>a.name||'attachment');
-  const embed={...userEmbed(message.author,message.author?.id,RED),title:t('Mensagem de texto deletada'),description:'**'+t('Canal de texto')+':** <#'+message.channelId+'>\n\n**'+t('Mensagem')+':**\n'+limit(content,2000)+(names.length?'\n\n**'+t('Arquivos anexados')+':**\n'+limit(names.map(s=>safe(s)).join('\n'),1000):''),fields:[{name:'ID',value:message.id}]};
-  let file;
+  const images=imageAttachments(message);
+  const embed={...userEmbed(message.author,message.author?.id,RED),title:t(images.length?'Imagem excluída':'Mensagem de texto deletada'),description:'**'+t('Canal de texto')+':** <#'+message.channelId+'>'+(content?'\n\n**'+t('Mensagem')+':**\n'+limit(content,2000):'')+(names.length?'\n\n**'+t('Arquivos anexados')+':**\n'+limit(names.map(s=>safe(s)).join('\n'),1000):''),fields:[{name:'ID',value:message.id}]};
+  const files=[],embeds=[embed];
+  let recovered=[];
+  try{recovered=await imageCache.recover(message);}catch(error){console.error('Falha ao recuperar imagem:',error.message);}
+  if(images.length>recovered.length)embed.description+='\n\n'+t('Uma ou mais imagens não estão mais disponíveis ou excedem o limite de recuperação.');
   try{
-    const [preview,avatar]=await Promise.all([
-      imagePreview(attachments.find(a=>['image/png','image/jpeg'].includes(a.contentType))),
-      avatarPreview(message.member,message.author)
-    ]);
-    const png=await renderLog({heading:t('Mensagem de texto deletada'),channel:'#'+(message.channel?.name||message.channelId),name:message.member?.displayName||message.author?.globalName||message.author?.username||t('Desconhecido'),content,attachments:names,preview,avatar,date:new Date(message.createdTimestamp||Date.now()).toLocaleString(locale(cfg)),id:message.id});
-    if(png.length<=8*1024*1024){file={attachment:png,name:'mensagem.png'};embed.image={url:'attachment://mensagem.png'};}
+    const preview=recovered.map(previewData).find(Boolean),avatar=await avatarPreview(message.member,message.author);
+    const png=await renderLog({heading:embed.title,channel:'#'+(message.channel?.name||message.channelId),name:message.member?.displayName||message.author?.globalName||message.author?.username||t('Desconhecido'),content,attachments:names,preview,avatar,date:new Date(message.createdTimestamp||Date.now()).toLocaleString(locale(cfg)),id:message.id});
+    if(png.length<=8*1024*1024){files.push({attachment:png,name:'mensagem.png'});embed.image={url:'attachment://mensagem.png'};}
   }catch(error){console.error('Falha ao recriar mensagem apagada:',error.message);}
-  await sendLog(guild,store,{embeds:[embed],...(file?{files:[file]}:{})},category);
+  for(const [index,image] of recovered.entries()){
+    const ext=({'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp'})[image.type];
+    if(!ext)continue;
+    const name='imagem-'+(index+1)+'.'+ext;
+    files.push({attachment:image.buffer,name});
+    embeds.push({description:t('Imagem original')+' '+(index+1),image:{url:'attachment://'+name}});
+  }
+  await sendLog(guild,store,{embeds,...(files.length?{files}:{})},category);
 }
 function registerLogs(client,store){
+  const imageCache=new LogImageCache();
+  const timer=setInterval(()=>imageCache.prune(),60000);timer.unref();
   const on=(event,fn)=>client.on(event,(...args)=>{void Promise.resolve().then(()=>fn(...args)).catch(error=>console.error('Falha no evento de log:',error.message));});
   on(Events.VoiceStateUpdate,async(oldState,state)=>{
     if(oldState.channelId===state.channelId||state.member?.user.bot)return;
@@ -160,13 +171,22 @@ function registerLogs(client,store){
     const description='<@'+id+'>\n'+(oldState.channelId?t('De')+': <#'+oldState.channelId+'>\n':'')+(state.channelId?t('Para')+': <#'+state.channelId+'>':'');
     await sendLog(guild,store,{embeds:[{...userEmbed(user,id,GREEN),title:t(title),description}]},category);
   });
-  on(Events.MessageDelete,m=>deleted(m,store));
+  function rememberImages(m){
+    if(!m.guild||m.system)return;
+    const cfg=store.get(m.guild.id);
+    if(m.channelId===cfg.logChannelId||!logChannel(m.guild,cfg.logChannelId)||(!enabledLog(cfg,'message_delete')&&!enabledLog(cfg,'message_bulk')))return;
+    imageCache.remember(m);
+  }
+  on(Events.MessageCreate,rememberImages);
+  on(Events.MessageUpdate,(_old,m)=>rememberImages(m));
+  on(Events.MessageDelete,m=>deleted(m,store,'message_delete',imageCache));
   on(Events.MessageBulkDelete,async(messages,channel)=>{
     if(!channel.guild)return;
     const cfg=store.get(channel.guild.id);if(!enabledLog(cfg,'message_bulk')||!logChannel(channel.guild,cfg.logChannelId)||channel.id===cfg.logChannelId)return;
-    const t=translator(cfg),list=[...messages.values()].filter(m=>!m.author?.bot&&!m.webhookId);
+    const t=translator(cfg),list=[...messages.values()].filter(m=>!m.system);
     await sendLog(channel.guild,store,{embeds:[{title:t('Mensagens apagadas em massa'),color:RED,description:'<#'+channel.id+'>\n'+list.length+' '+t('mensagens')+'\n'+t('Até 20 mensagens detalhadas por exclusão em massa.'),timestamp:stamp()}]},'message_bulk');
-    for(const message of list.slice(0,20))await deleted(message,store,'message_bulk');
+    for(const message of list.slice(0,20))await deleted(message,store,'message_bulk',imageCache);
+    for(const message of list.slice(20))imageCache.forget(message.id);
   });
   on(Events.GuildMemberUpdate,async(oldMember,member)=>{
     if(member.user.bot)return;
