@@ -43,3 +43,24 @@ test('anúncio mantém foto do membro como thumbnail',()=>{
   assert.equal(payload.embeds[0].thumbnail.url,avatar);
   assert.equal(levelPayload({},'123',before,after).embeds[0].thumbnail,undefined);
 });
+
+test('level-up usa chat de origem e só anuncia patente após concessão real',async()=>{
+  const {Rewards}=require('../src/xp-roles');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kiana-xp-origin-'));
+  try{
+    const cfg={xpEnabled:true,xpChannelId:'backup',xpRoles:{1:['r1'],2:['r2']}},store={get:()=>cfg},sent=[],added=[],tasks=[];
+    const guild={id:'g',members:{me:{},cache:new Map()},channels:{cache:new Map()},roles:{cache:new Map()}};
+    for(const id of ['chat','backup'])guild.channels.cache.set(id,{id,type:ChannelType.GuildText,permissionsFor:()=>({has:()=>true}),send:async p=>{sent.push({id,p});}});
+    for(const id of ['r1','r2'])guild.roles.cache.set(id,{id,editable:true,managed:false,permissions:{bitfield:0n}});
+    const member={id:'u',guild,user:{bot:false},roles:{cache:new Map(),add:async id=>{added.push(id);}}};guild.members.cache.set('u',member);
+    const client={guilds:{cache:new Map([['g',guild]])}};
+    const activity=new Activity(path.join(dir,'activity.json'),()=>0,{onLevelUp:e=>{const task=announceLevel(client,store,e,rewards);tasks.push(task);return task;}});
+    const rewards=new Rewards(store,activity);
+    activity.add('g','u',33);activity.message({guild,author:{id:'u'},channelId:'chat'});await Promise.all(tasks);
+    assert.deepEqual(added,['r1']);assert.equal(sent[0].id,'chat');assert.match(sent[0].p.embeds[0].title,/nova patente/);
+    assert.equal(sent[0].p.embeds[0].fields.find(f=>f.name==='Cargo recebido').value,'<@&r1>');
+    assert.deepEqual(await rewards.check(member),[]);
+    activity.add('g','u',0,40*60000);await Promise.all(tasks);assert.deepEqual(added,['r1','r2']);assert.equal(sent[1].id,'backup');
+    activity.add('g','u',100,0,'chat');await Promise.all(tasks);assert.equal(sent[2].id,'chat');assert.match(sent[2].p.embeds[0].title,/subiu de nível/);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

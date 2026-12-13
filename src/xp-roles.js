@@ -118,7 +118,7 @@ async function handleXp(i,store,activity,pausedShards=new Set()){
 }
 function earnedRoles(config,level){return [...new Set(entries(config).filter(([n])=>n<=level).flatMap(([,ids])=>ids))];}
 class Rewards{
-  constructor(store,activity){this.store=store;this.activity=activity;this.pending=new Map();this.retry=new Map();}
+  constructor(store,activity){this.store=store;this.activity=activity;this.pending=new Map();this.retry=new Map();this.recent=new Map();}
   async check(member,options={}){
     if(!member||member.user?.bot||member.guild.available===false)return [];
     const guild=member.guild,key=guild.id+':'+member.id;
@@ -131,7 +131,9 @@ class Rewards{
     if(!xpEnabled(config)||!config.xpRoles||!Object.keys(config.xpRoles).length||(this.retry.get(key)||0)>Date.now())return [];
     const current=progress(activityStats(this.activity.guildData(guild.id),member.id).xp).level;
     const level=Math.min(current,options.level??current);
-    const ids=earnedRoles(config,level).filter(id=>!member.roles.cache.has(id)&&safeRole(guild.roles.cache.get(id),guild));
+    const now=Date.now();
+    for(const [k,expiry] of this.recent)if(expiry<=now)this.recent.delete(k);
+    const ids=earnedRoles(config,level).filter(id=>!member.roles.cache.has(id)&&!this.recent.has(key+':'+id)&&safeRole(guild.roles.cache.get(id),guild));
     if(!ids.length)return [];
     const task=this.grant(member,ids,level,key);
     this.pending.set(key,task);
@@ -143,7 +145,7 @@ class Rewards{
       for(const id of ids){
         const cfg=this.store.get(guild.id),current=progress(activityStats(this.activity.guildData(guild.id),member.id).xp).level;
         if(xpEnabled(cfg)&&earnedRoles(cfg,Math.min(current,level)).includes(id)&&safeRole(guild.roles.cache.get(id),guild)&&!member.roles.cache.has(id)){
-          await member.roles.add(id,'Kiana: XP level '+level);granted.push(id);
+          await member.roles.add(id,'Kiana: XP level '+level);granted.push(id);this.recent.set(key+':'+id,Date.now()+15000);
         }
       }
       this.retry.delete(key);

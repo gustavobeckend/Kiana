@@ -22,6 +22,11 @@ function messageLevelChannel(guild,id){
 function announcementChannel(guild,config,id){
   return messageLevelChannel(guild,id)||levelChannel(guild,config.xpChannelId);
 }
+function rewardFields(t,granted){
+  const fields=[];
+  for(let i=0;i<granted.length;i+=35)fields.push({name:t(granted.length===1?'Cargo recebido':'Cargos recebidos'),value:granted.slice(i,i+35).map(id=>'<@&'+id+'>').join(', ')});
+  return fields;
+}
 function levelPayload(config,userId,before,after,avatarUrl,granted=[]){
   const t=translator(config),fmt=n=>n.toLocaleString(locale(config));
   const p=after.progress;
@@ -35,7 +40,7 @@ function levelPayload(config,userId,before,after,avatarUrl,granted=[]){
       {name:t('XP total'),value:fmt(after.xp)+' XP',inline:true},
       {name:t('Mensagens'),value:fmt(after.messages),inline:true},
       {name:t('Tempo em call'),value:voiceTime(after.voiceMs),inline:true},
-      ...(granted.length?[{name:t(granted.length===1?'Cargo recebido':'Cargos recebidos'),value:granted.map(id=>'<@&'+id+'>').join(', ')}]:[]),
+      ...rewardFields(t,granted),
       {name:t('Próximo nível')+' '+fmt(p.level+1),value:'`'+bar+'` '+Math.floor(p.ratio*100)+'%\n'+fmt(p.current)+' / '+fmt(p.required)+' XP\n'+t('XP restante')+': '+fmt(p.remaining)}
     ]}],allowedMentions:{parse:[],users:[userId]}};
 }
@@ -69,7 +74,7 @@ async function announceReward(store,member,granted,channelId){
   if(!channel)return false;
   const t=translator(config),avatar=member.displayAvatarURL?.({extension:'png',forceStatic:true,size:128});
   const payload={content:'<@'+member.id+'>',embeds:[{title:t('Parabéns! Você alcançou uma nova patente!'),color:0xf16b9f,
-    ...(avatar?{thumbnail:{url:avatar}}:{}),fields:[{name:t(granted.length===1?'Cargo recebido':'Cargos recebidos'),value:granted.map(id=>'<@&'+id+'>').join(', ')}]}],allowedMentions:{parse:[],users:[member.id]}};
+    ...(avatar?{thumbnail:{url:avatar}}:{}),fields:rewardFields(t,granted)}],allowedMentions:{parse:[],users:[member.id]}};
   try{await channel.send(payload);}catch(error){
     const fallback=levelChannel(member.guild,config.xpChannelId);
     if(!fallback||fallback.id===channel.id)throw error;
