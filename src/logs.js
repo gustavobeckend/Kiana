@@ -2,7 +2,7 @@
 const {Events,PermissionFlagsBits:P,ChannelType,AuditLogEvent:A,escapeMarkdown}=require('discord.js');
 const {translator,locale}=require('./i18n');
 const {renderLog,previewData,avatarPreview}=require('./log-card');
-const {LogImageCache,imageAttachments}=require('./log-image-cache');
+const {LogImageCache}=require('./log-image-cache');
 const {enabledLog}=require('./log-options');
 const {auditChangeFields,categoryTitle}=require('./audit-changes');
 const {layoutLog}=require('./log-layout');
@@ -134,10 +134,11 @@ async function deleted(message,store,category='message_delete',imageCache=new Lo
   const cfg=store.get(guild.id),channel=logChannel(guild,cfg.logChannelId);
   if(!enabledLog(cfg,category)||!channel||message.channelId===channel.id||message.system){imageCache.forget(message.id);return;}
   const t=translator(cfg);
-  const content=message.partial||typeof message.content!=='string'?t('Conteúdo indisponível no cache.'):message.content||'';
+  const content=typeof message.content==='string'&&message.content.trim()?message.content:'';
   const attachments=[...(message.attachments?.values()||[])];
   const names=attachments.map(a=>a.name||'attachment');
-  const images=imageAttachments(message);
+  const images=imageCache.available(message);
+  for(const a of images)if(a.name&&!names.includes(a.name))names.push(a.name);
   const embed={...userEmbed(message.author,message.author?.id,RED),title:t(images.length?'Imagem excluída':'Mensagem de texto deletada'),description:'**'+t('Canal de texto')+':** <#'+message.channelId+'>'+(content?'\n\n**'+t('Mensagem')+':**\n'+limit(content,2000):'')+(names.length?'\n\n**'+t('Arquivos anexados')+':**\n'+limit(names.map(s=>safe(s)).join('\n'),1000):''),fields:[{name:'ID',value:message.id}]};
   const files=[],embeds=[embed];
   let recovered=[];

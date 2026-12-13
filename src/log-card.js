@@ -9,7 +9,7 @@ function wrap(value,width=72){
   }return rows;
 }
 function logSvg(data){
-  const rows=wrap(data.content||data.empty||'').slice(0,42);
+  const rows=String(data.content||'').trim()?wrap(data.content).slice(0,42):[];
   const names=(data.attachments||[]).slice(0,10).map(s=>Array.from(s).slice(0,80).join(''));
   const preview=typeof data.preview==='string'&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(data.preview)?data.preview:null;
   const avatar=typeof data.avatar==='string'&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(data.avatar)?data.avatar:null;

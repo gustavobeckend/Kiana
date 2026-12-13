@@ -40,10 +40,12 @@ class LogImageCache{
     this.prune();
     const id=message.id;
     if(!id)return;
-    for(const a of imageAttachments(message)){
+    const attachments=imageAttachments(message);
+    if(!message.partial){const urls=new Set(attachments.map(a=>a.url));for(const [key,e] of this.entries)if(key.startsWith(id+':')&&!urls.has(e.attachment.url))this.remove(key);}
+    for(const a of attachments){
       const key=id+':'+a.url;
       if(this.entries.has(key)||this.pending>=MAX_PENDING)continue;
-      const e={expires:this.clock()+TTL,bytes:0,promise:null};
+      const e={attachment:a,expires:this.clock()+TTL,bytes:0,promise:null};
       this.entries.set(key,e);this.pending++;
       e.promise=Promise.resolve().then(()=>this.download(a)).catch(()=>null).then(image=>{
         if(this.entries.get(key)===e){
@@ -55,11 +57,18 @@ class LogImageCache{
       this.prune();
     }
   }
-  async recover(message){
+  available(message){
     this.prune();
+    const items=imageAttachments(message),seen=new Set(items.map(a=>a.url));
+    for(const [key,e] of this.entries){
+      if(key.startsWith(message.id+':')&&!seen.has(e.attachment.url)){items.push(e.attachment);seen.add(e.attachment.url);}
+    }
+    return items.slice(0,MAX_IMAGES);
+  }
+  async recover(message){
     const result=[];
     // Limit simultaneous requests: no unbounded downloads on bulk deletion.
-    for(const a of imageAttachments(message)){
+    for(const a of this.available(message)){
       const key=message.id+':'+a.url;
       const e=this.entries.get(key);
       const image=(e?await e.promise:null)||await this.download(a);

@@ -58,11 +58,13 @@ function layoutLog(payload,config,category,now=Date.now()){
   // Discord permits 4000 text characters and 40 total components per message.
   // Keep a margin for metadata and split long logs into independently readable cards.
   const budget=3700-header.length-footerComponent.content.length;
-  const pages=[[]];let size=0;
+  const pages=[[]];let size=0,fileBytes=0;
+  const sizes=new Map((payload.files||[]).map(f=>[f.name,f.attachment?.length||0]));
   function append(c){
     const length=c.content?.length||0;
-    if(size+length>budget||pages.at(-1).length>=30){pages.push([]);size=0;}
-    pages.at(-1).push(c);size+=length;
+    const bytes=c.type===12?c.items.reduce((n,i)=>n+(sizes.get(i.media.url.replace(/^attachment:\/\//,''))||0),0):0;
+    if(size+length>budget||pages.at(-1).length>=30||(fileBytes+bytes>8*1024*1024&&pages.at(-1).length)){pages.push([]);size=0;fileBytes=0;}
+    pages.at(-1).push(c);size+=length;fileBytes+=bytes;
   }
   for(const c of components){
     if(c.type!==10||c.content.length<=budget){append(c);continue;}
