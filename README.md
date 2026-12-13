@@ -38,6 +38,15 @@ O comando /bombas abre um painel privado com Embed tradicional e bombas organiza
 
 O sistema começa desativado para evitar punições inesperadas. Limites: 25 bombas por servidor, 25 cargos imunes, duração de 1 minuto a 28 dias, chance mínima 0,000001%, soma máxima 100%. As chances iniciais são propostas e podem ser alteradas. Alterações entram em vigor imediatamente. O formulário aceita números inteiros em minutos (ex.: 7), unidades abreviadas (1m, 1min, 1h, 1hr, 1d), por extenso (1 hora, 2 dias) e durações compostas (1h30m, 1d 2h 3min). Use unidades inteiras em ordem decrescente; para uma hora e meia, digite 1h30m.
 
+## Perfil e ranking
+
+- `/profile`: mostra seu perfil, com avatar, nome, bombas recebidas, pontos, posição no ranking, cargos imunes e imunidade automática.
+- `/profile usuario:@membro`: consulta outro membro do servidor.
+- `/leaderboard`: ranking por pontos, com desempate por número de bombas e depois ID.
+- `/leaderboard pagina:2`: consulta as páginas seguintes (10 participantes por página).
+
+A pontuação é calculada pela fórmula `max(1, round(10 * sqrt(0.1 / chancePercentual)))`. Uma bomba de 0,1% vale 10 pontos; uma de 0,0001% vale 316. O valor é registrado no momento da aplicação bem-sucedida do timeout. Alterações nas chances não modificam pontuações anteriores. Os dados são independentes por servidor, preservados em data/guilds.json e compatíveis com configurações antigas. O histórico começa na instalação desta atualização; não há importação de punições passadas. O ranking conserva participantes que saíram do servidor.
+
 ## Testes
 
 `npm test` testa sorteio, validação, imunidade e persistência. `npm run check` verifica a sintaxe dos módulos. O funcionamento ao vivo depende de token, permissões e teste em servidor Discord.
