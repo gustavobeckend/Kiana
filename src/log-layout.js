@@ -26,10 +26,15 @@ function layoutLog(payload,config,category,now=Date.now()){
   let metadata=[];
   const flush=()=>{if(metadata.length){components.push(display(metadata.join('\n\n')));metadata=[];}};
   for(const f of first.fields||[]){
-    if(f.value.startsWith(before)&&f.value.includes('\n'+after)){
+    if(f.value.startsWith(before)||f.value.startsWith(after)){
       flush();
-      const pos=f.value.indexOf('\n'+after);
-      components.push(display('**'+f.name+'**\n-# '+t('Antes')+'\n'+f.value.slice(before.length,pos)+'\n-# '+t('Depois')+'\n'+f.value.slice(pos+1+after.length)));
+      const pos=f.value.startsWith(before)?f.value.indexOf('\n'+after):-1;
+      const oldValue=f.value.startsWith(before)?f.value.slice(before.length,pos<0?undefined:pos):null;
+      const newValue=pos>=0?f.value.slice(pos+1+after.length):f.value.startsWith(after)?f.value.slice(after.length):null;
+      const lines=['**'+f.name+'**'];
+      if(oldValue!==null)lines.push('-# '+t('Antes'),oldValue);
+      if(newValue!==null)lines.push('-# '+t('Depois'),newValue);
+      components.push(display(lines.join('\n')));
     }else{
       const block='-# '+f.name+'\n'+f.value;
       if(metadata.join('\n\n').length+block.length>1900)flush();

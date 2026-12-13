@@ -98,6 +98,7 @@ const permissions={
   "AddReactions": "Adicionar reações"
 };
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k)&&o[k]!==undefined;
+const hasValue=v=>v!==undefined&&v!==null&&!(typeof v==='string'&&!v.trim())&&!(Array.isArray(v)&&!v.length);
 const cut=(s,n)=>String(s).length<=n?String(s):String(s).slice(0,n-1)+'…';
 const text=s=>escapeMarkdown(String(s)).replace(/<(?=[@#])/g,'<\u200b');
 const human=k=>String(k).replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2');
@@ -156,17 +157,21 @@ function auditChangeFields(entry,guild,config){
     if(!c.key)continue;
     const name=cut(labels[c.key]?t(labels[c.key]):human(c.key),256);
     // Member-role changes are deltas, not complete snapshots of a member's roles.
-    let before=own(c,'old')?formatValue(c.key,c.old,guild,t):t('Valor não informado pelo Discord');
-    let after=own(c,'new')?formatValue(c.key,c.new,guild,t):t('Valor não informado pelo Discord');
-    if(c.key==='$add'&&own(c,'new')){before=t('Não possuía');}
+    let before=own(c,'old')&&hasValue(c.old)?formatValue(c.key,c.old,guild,t):null;
+    let after=own(c,'new')&&hasValue(c.new)?formatValue(c.key,c.new,guild,t):null;
+    if(c.key==='$add'&&after!==null){before=null;}
     if(c.key==='$remove'){
-      if(!own(c,'old')&&own(c,'new'))before=formatValue(c.key,c.new,guild,t);
-      after=t('Removido');
+      if(before===null&&after!==null)before=after;
+      after=before!==null?t('Removido'):null;
     }
+    if(before===null&&after===null)continue;
     // Bound both sides separately so a long previous value cannot hide the new one.
     const half=470;
     const shown=v=>v.length>half?cut(v,half-25)+' ('+t('Valor truncado')+')':v;
-    fields.push({name,value:cut('**'+t('Antes')+':** '+shown(before)+'\n**'+t('Depois')+':** '+shown(after),1024)});
+    const lines=[];
+    if(before!==null)lines.push('**'+t('Antes')+':** '+shown(before));
+    if(after!==null)lines.push('**'+t('Depois')+':** '+shown(after));
+    fields.push({name,value:cut(lines.join('\n'),1024)});
   }
   return fields;
 }

@@ -27,3 +27,11 @@ test('grandes logs são divididos sem perder campos',()=>{
     assert.ok(children.reduce((n,c)=>n+(c.content?.length||0),0)<4000);assert.ok(children.length<40);
   }
 });
+
+test('comparação de um único lado não exibe rótulo vazio',()=>{
+  const pages=layoutLog({embeds:[{title:'Categoria criada',fields:[{name:'Nome',value:'**Depois:** Nova categoria'},{name:'Descrição',value:'**Antes:** Texto antigo'}]}]}, {}, 'channels');
+  const content=pages[0].components[0].components.map(c=>c.content||'').join('\n');
+  assert.ok(content.includes('**Nome**\n-# Depois\nNova categoria'));
+  assert.ok(content.includes('**Descrição**\n-# Antes\nTexto antigo'));
+  assert.doesNotMatch(content,/Valor não informado/);
+});
