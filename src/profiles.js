@@ -1,6 +1,7 @@
 'use strict';
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getStats, ranking, immunity } = require('./stats');
+const { renderLeaderboard } = require('./leaderboard-card');
 const format = n => n.toLocaleString('pt-BR');
 const commands = [
   new SlashCommandBuilder().setName('profile').setDescription('Mostra o perfil de bombas de um membro').setDMPermission(false)
@@ -49,7 +50,15 @@ async function handleProfiles(i, store) {
   const config = store.get(i.guildId);
   const allowedMentions = { parse: [] };
   if (i.commandName === 'leaderboard') {
-    await i.reply({ embeds: [leaderboardEmbed(config, i.options.getInteger('pagina') || 1)], allowedMentions });
+    const page = i.options.getInteger('pagina') || 1;
+    await i.deferReply();
+    try {
+      const png = await renderLeaderboard(i.guild, config, page);
+      await i.editReply({ files: [{ attachment: png, name: 'leaderboard.png', description: 'Ranking de bombas do servidor' }], allowedMentions });
+    } catch (error) {
+      console.error('Falha ao renderizar leaderboard:', error.message);
+      await i.editReply({ embeds: [leaderboardEmbed(config, page)], allowedMentions });
+    }
     return true;
   }
   const user = i.options.getUser('usuario') || i.user;
