@@ -1,0 +1,70 @@
+'use strict';
+const { getStats, ranking, immunity } = require('./stats');
+const { pngFromSvg } = require('./leaderboard-card');
+const fmt = n => Number(n).toLocaleString('pt-BR');
+const esc = s => String(s).replace(/[\u0000-\u001f\u007f\ufffe\uffff]/g,' ').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+function short(s,n) {
+  const chars=Array.from(String(s).replace(/[\r\n\t]/g,' '));
+  return chars.length>n?chars.slice(0,n-1).join('')+'…':chars.join('');
+}
+function profileData(member, config) {
+  const stats=getStats(config,member.id);
+  const immune=immunity(member,config);
+  const place=ranking(config).findIndex(p=>p.id===member.id)+1;
+  const roleNames=immune.roles.map(id=>member.roles.cache.get(id)?.name||'Cargo imune');
+  return { name:member.displayName, username:member.user.username, bombs:stats.bombs, points:stats.points, place,
+    hasRole:roleNames.length>0, roleNames, automatic:immune.automatic };
+}
+function profileSvg(data) {
+  const W=560,H=720;
+  const rect=(x,y,w,h,r,fill,extra='')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+fill+'" '+extra+'/>';
+  const txt=(x,y,s,size=18,color='#f8ecf5',weight=400,anchor='middle',extra='')=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" fill="'+color+'" font-weight="'+weight+'" text-anchor="'+anchor+'" '+extra+'>'+esc(s)+'</text>';
+  const immune=data.hasRole||data.automatic;
+  let out='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="DejaVu Sans">';
+  out+='<defs><linearGradient id="banner" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6f335f"/><stop offset=".54" stop-color="#b24b7c"/><stop offset="1" stop-color="#ea86ae"/></linearGradient><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#261e2d"/><stop offset="1" stop-color="#15141f"/></linearGradient><clipPath id="card"><rect x="12" y="12" width="536" height="696" rx="32"/></clipPath><clipPath id="avatar"><circle cx="280" cy="190" r="78"/></clipPath><clipPath id="name"><rect x="38" y="291" width="484" height="47"/></clipPath><clipPath id="username"><rect x="38" y="344" width="484" height="24"/></clipPath><clipPath id="roles"><rect x="70" y="581" width="420" height="36"/></clipPath></defs>';
+  out+='<g clip-path="url(#card)">'+rect(12,12,536,696,32,'url(#body)');
+  out+=rect(12,12,536,245,0,'url(#banner)');
+  out+='<circle cx="520" cy="5" r="170" fill="#ffffff" opacity=".045"/><circle cx="24" cy="122" r="104" fill="#fbd3ed" opacity=".06"/><path d="M12 224 Q154 263 282 229 T548 225 V269 H12Z" fill="#f2a8cb" opacity=".28"/><path d="M12 241 Q140 277 282 243 T548 241 V280 H12Z" fill="#261e2d"/>';
+  out+=txt(280,61,'KIANA',15,'#ffe0ef',700)+txt(280,83,'PERFIL DE BOMBAS',12,'#ffdaed',400);
+  out+='<circle cx="280" cy="190" r="88" fill="#261e2d"/><circle cx="280" cy="190" r="82" fill="#e78bb6"/><circle cx="280" cy="190" r="78" fill="#51344f"/>';
+  if(typeof data.avatar==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.avatar)){
+    out+='<image x="202" y="112" width="156" height="156" clip-path="url(#avatar)" xlink:href="'+data.avatar+'"/>';
+  } else {
+    out+=txt(280,211,Array.from(data.name||'?')[0]||'?',64,'#f5b4d7',700);
+  }
+  out+=txt(280,325,short(data.name,32),30,'#fff4fa',700,'middle','clip-path="url(#name)"');
+  out+=txt(280,362,'@'+short(data.username||'',40),15,'#bfa9c5',400,'middle','clip-path="url(#username)"');
+  const cards=[{x:36,label:'BOMBAS',value:fmt(data.bombs)},{x:202,label:'PONTOS',value:fmt(data.points)},{x:368,label:'POSIÇÃO',value:data.place?'#'+fmt(data.place):'Sem rank'}];
+  for(const c of cards){
+    out+=rect(c.x,391,156,100,17,'#342737');
+    out+=txt(c.x+78,421,c.label,12,'#c9adcb',700);
+    const size=c.value.length>12?12:c.value.length>8?17:c.value.length>6?22:30;
+    out+=txt(c.x+78,463,c.value,size,'#f8a8d0',700);
+  }
+  out+=rect(36,512,488,150,19,'#231e2c','stroke="#49374b" stroke-width="1"');
+  out+=txt(60,541,'CARGO IMUNE',13,'#d4bcd6',700,'start');
+  const roleColor=data.hasRole?'#a1ddc1':'#c9b4cc';
+  out+=txt(500,541,data.hasRole?'Possui':'Não possui',16,roleColor,700,'end');
+  const roleSummary=data.hasRole?short(data.roleNames.join(', '),44):'Nenhum cargo imune configurado';
+  out+=txt(280,601,roleSummary,15,'#ded0df',400,'middle','clip-path="url(#roles)"');
+  out+=rect(60,554,440,1,0,'#48364b');
+  out+=txt(60,642,'Imunidade automática',15,'#cdb7d0',400,'start');
+  out+=txt(500,642,data.automatic?'Sim':'Não',16,data.automatic?'#a1ddc1':'#c9b4cc',700,'end');
+  out+=txt(280,689,immune?'Protegido contra bombas':'Sujeito ao sorteio de bombas',13,immune?'#a1ddc1':'#e3afc9',700);
+  return out+'</g></svg>';
+}
+async function renderProfile(member,config) {
+  const data=profileData(member,config);
+  try{
+    const url=member.displayAvatarURL({extension:'png',forceStatic:true,size:256});
+    if(new URL(url).hostname==='cdn.discordapp.com'){
+      const response=await fetch(url,{signal:AbortSignal.timeout(5000),redirect:'error'});
+      if(response.ok&&response.headers.get('content-type')?.startsWith('image/png')){
+        const bytes=Buffer.from(await response.arrayBuffer());
+        if(bytes.length<=1024000) data.avatar='data:image/png;base64,'+bytes.toString('base64');
+      }
+    }
+  }catch{}
+  return pngFromSvg(profileSvg(data));
+}
+module.exports={profileData,profileSvg,renderProfile};
