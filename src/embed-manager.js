@@ -39,7 +39,13 @@ function payload(d){
  const components=[];for(let j=0;j<(d.links||[]).length;j+=5)components.push(row(...d.links.slice(j,j+5).map(l=>({type:2,style:l.action?(l.style||2):5,label:l.label,...(l.action?{custom_id:'kea:'+l.id}:{url:url(l.url)}),...(l.emoji?{emoji:{name:l.emoji}}:{})}))));
  return {content:d.content||'',embeds:has?[e]:[],components,allowedMentions:{parse:[]}};
 }
+function webPanel(s){
+ const components=[row({type:8,custom_id:'ke:'+s.id+':channel',placeholder:'Escolher chat',channel_types:[ChannelType.GuildText,ChannelType.GuildAnnouncement],...(s.channel?{default_values:[{id:s.channel,type:'channel'}]}:{})})];
+ components.push(row(s.webUrl?{type:2,style:5,label:'Criar embed',url:s.webUrl}:{...button(s,'back','Criar embed',1),disabled:true},button(s,'cancel','Cancelar')));
+ return {content:'',embeds:[{title:'Gerenciador de embeds',description:s.channel?'Canal selecionado: <#'+s.channel+'>':'Escolha o canal para abrir o Duality.',color:0x5865F2}],components};
+}
 function panel(s){
+ if(s.web)return webPanel(s);
  const d=s.d;let preview;try{preview=payload(d).embeds;}catch{preview=[];}
  const options=[['text','Título e descrição'],['author','Autor'],['images','Imagens'],['footer','Rodapé e data'],['field','Adicionar campo'],['link','Adicionar botão'],['upload','Enviar imagem ou GIF'],['colors','Selecionar cor'],['clearfield','Remover último campo'],['clearlink','Remover último botão'],['model','Salvar modelo'],['delete','Excluir publicação']];
  const components=[row(button(s,'new','Criar embed'),button(s,'manage','Gerenciar embeds')),row(button(s,'profile','Personalizar perfil'),button(s,'models','Modelos salvos')),row({type:3,custom_id:'ke:'+s.id+':edit',placeholder:'Personalizar embed',options:options.map(([value,label])=>({value,label}))}),row({type:8,custom_id:'ke:'+s.id+':channel',placeholder:'Escolher canal',channel_types:[ChannelType.GuildText,ChannelType.GuildAnnouncement],...(s.channel?{default_values:[{id:s.channel,type:'channel'}]}:{})}),row(button(s,'publish',s.target?'Atualizar':'Publicar',3),{type:2,style:5,label:'Color Picker',url:'https://htmlcolorcodes.com/color-picker/'})];
@@ -63,11 +69,13 @@ async function handleEmbed(i){
  const slash=i.isChatInputCommand()&&i.commandName==='embed';
  if(!slash&&!i.customId?.startsWith('ke:'))return false;
  if(!i.inGuild()||!i.memberPermissions?.has(PermissionFlagsBits.Administrator)){if(slash)await i.reply({content:'Permissão necessária: Administrador.',flags:64});else await i.deferUpdate().catch(()=>{});return true;}
- if(slash){const s={id:randomUUID(),owner:i.user.id,guild:i.guildId,d:{hex:'5865F2'},channel:null,defaultAvatar:i.client.user.displayAvatarURL()};sessions.set(s.id,s);arm(s);await i.reply({...panel(s),flags:MessageFlags.Ephemeral});return true;}
+ if(slash){const s={id:randomUUID(),owner:i.user.id,guild:i.guildId,d:{hex:'5865F2'},channel:null,defaultAvatar:i.client.user.displayAvatarURL()};if(process.env.DUALITY_PATH&&process.env.DUALITY_URL&&process.env.DUALITY_CLIENT_SECRET){try{const web=require(path.resolve(process.env.DUALITY_PATH,'server.js'));if(web.isReady?.())s.web=true;}catch{}}
+ sessions.set(s.id,s);arm(s);await i.reply({...panel(s),flags:MessageFlags.Ephemeral});return true;}
  const [,id,action]=i.customId.split(':');let a=action;const s=sessions.get(id);
  if(!s||s.owner!==i.user.id||s.guild!==i.guildId||s.busy){await i.deferUpdate().catch(()=>{});return true;}
  s.busy=true;arm(s);
  try{
+ if(s.web){if(a==='cancel'){sessions.delete(s.id);clearTimeout(s.timer);await i.update({content:'',embeds:[],components:[]});return true;}if(a==='channel'){s.channel=i.values[0];s.webUrl=require(path.resolve(process.env.DUALITY_PATH,'server.js')).link(i,s.channel);}await i.update(webPanel(s));return true;}
  if(a==='edit'&&['clearfield','clearlink','delete'].includes(i.values[0]))a=i.values[0];
  if(a==='profile'){await i.showModal(modal(s,'profile'));return true;}
  if(a==='edit'&&i.values[0]==='colors'){await i.update({content:'**Selecionar cor**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':color',placeholder:'Escolher cor',options:[...colors.map(([label,value])=>({label,value,description:'#'+value})),{label:'HEX personalizado',value:'custom'}]}),row(button(s,'back','Voltar'),{type:2,style:5,label:'Color Picker',url:'https://htmlcolorcodes.com/color-picker/'})]});return true;}
