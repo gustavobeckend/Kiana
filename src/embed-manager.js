@@ -41,9 +41,12 @@ function payload(d){
 }
 function panel(s){
  const d=s.d;let preview;try{preview=payload(d).embeds;}catch{preview=[];}
- const options=[['profile','Perfil do webhook'],['text','Título e descrição'],['author','Autor'],['images','Imagens'],['footer','Rodapé e data'],['field','Adicionar campo'],['link','Adicionar botão'],['model','Salvar modelo'],['upload','Enviar imagem ou GIF']];
- const components=[row({type:3,custom_id:'ke:'+s.id+':edit',placeholder:'Personalizar embed',options:options.map(([value,label])=>({value,label}))}),row({type:3,custom_id:'ke:'+s.id+':color',placeholder:'Selecionar cor',options:[...colors.map(([label,value])=>({label,value,description:'#'+value})),{label:'HEX personalizado',value:'custom'}]}),row({type:8,custom_id:'ke:'+s.id+':channel',placeholder:'Canal de publicação',channel_types:[ChannelType.GuildText,ChannelType.GuildAnnouncement]}),row(button(s,'publish',s.target?'Atualizar':'Publicar',3),button(s,'manage','Publicados'),button(s,'models','Modelos'),{type:2,style:5,label:'Color Picker',url:'https://htmlcolorcodes.com/color-picker/'}),row(button(s,'clearfield','Remover último campo'),button(s,'clearlink','Remover último botão'),button(s,'new','Novo'),button(s,'delete','Excluir',4))];
- return {content:'**Editor de embeds**\nPerfil: '+(d.name||'Kiana')+(s.channel?' | Canal: <#'+s.channel+'>':'')+(d.content?'\n'+d.content.slice(0,1000):''),embeds:preview,components,allowedMentions:{parse:[]}};
+ const options=[['text','Título e descrição'],['author','Autor'],['images','Imagens'],['footer','Rodapé e data'],['field','Adicionar campo'],['link','Adicionar botão'],['upload','Enviar imagem ou GIF'],['colors','Selecionar cor'],['clearfield','Remover último campo'],['clearlink','Remover último botão'],['model','Salvar modelo'],['delete','Excluir publicação']];
+ const components=[row(button(s,'new','Criar embed'),button(s,'manage','Gerenciar embeds')),row(button(s,'profile','Personalizar perfil'),button(s,'models','Modelos salvos')),row({type:3,custom_id:'ke:'+s.id+':edit',placeholder:'Personalizar embed',options:options.map(([value,label])=>({value,label}))}),row({type:8,custom_id:'ke:'+s.id+':channel',placeholder:'Escolher canal',channel_types:[ChannelType.GuildText,ChannelType.GuildAnnouncement],...(s.channel?{default_values:[{id:s.channel,type:'channel'}]}:{})}),row(button(s,'publish',s.target?'Atualizar':'Publicar',3),{type:2,style:5,label:'Color Picker',url:'https://htmlcolorcodes.com/color-picker/'})];
+ const header={title:'Gerenciador de embeds',description:'Crie, personalize e gerencie suas mensagens.',color:0x5865F2,fields:[{name:'Perfil do webhook',value:(d.name||'Kiana')+'\\n'+(d.name||d.avatar?'Perfil personalizado':'Perfil padrão')},{name:'Canal de publicação',value:s.channel?'<#'+s.channel+'>':'Nenhum canal selecionado'}],thumbnail:{url:d.avatar||s.defaultAvatar}};
+ if(!header.thumbnail.url)delete header.thumbnail;
+ const embeds=[header,...preview];const length=embeds.flatMap(e=>[e.title,e.description,e.author?.name,e.footer?.text,...(e.fields||[]).flatMap(f=>[f.name,f.value])]).reduce((n,v)=>n+(v?.length||0),0);
+ return {content:d.content||'',embeds:length<=6000?embeds:preview,components,allowedMentions:{parse:[]}};
 }
 function arm(s){clearTimeout(s.timer);s.timer=setTimeout(()=>sessions.delete(s.id),300000);s.timer.unref();}
 function modal(s,kind){return {title:kind==='hex'?'Cor personalizada':'Personalizar embed',custom_id:'ke:'+s.id+':modal-'+kind,components:fields[kind].map(([key,label,max,style])=>row({type:4,custom_id:key,label,style:style||1,max_length:max,required:false,...(s.d[key]?{value:String(s.d[key]).slice(0,max)}:{})}))};}
@@ -60,11 +63,14 @@ async function handleEmbed(i){
  const slash=i.isChatInputCommand()&&i.commandName==='embed';
  if(!slash&&!i.customId?.startsWith('ke:'))return false;
  if(!i.inGuild()||!i.memberPermissions?.has(PermissionFlagsBits.Administrator)){if(slash)await i.reply({content:'Permissão necessária: Administrador.',flags:64});else await i.deferUpdate().catch(()=>{});return true;}
- if(slash){const s={id:randomUUID(),owner:i.user.id,guild:i.guildId,d:{hex:'5865F2'},channel:i.channelId};sessions.set(s.id,s);arm(s);await i.reply({...panel(s),flags:MessageFlags.Ephemeral});return true;}
- const [,id,a]=i.customId.split(':');const s=sessions.get(id);
+ if(slash){const s={id:randomUUID(),owner:i.user.id,guild:i.guildId,d:{hex:'5865F2'},channel:null,defaultAvatar:i.client.user.displayAvatarURL()};sessions.set(s.id,s);arm(s);await i.reply({...panel(s),flags:MessageFlags.Ephemeral});return true;}
+ const [,id,action]=i.customId.split(':');let a=action;const s=sessions.get(id);
  if(!s||s.owner!==i.user.id||s.guild!==i.guildId||s.busy){await i.deferUpdate().catch(()=>{});return true;}
  s.busy=true;arm(s);
  try{
+ if(a==='edit'&&['clearfield','clearlink','delete'].includes(i.values[0]))a=i.values[0];
+ if(a==='profile'){await i.showModal(modal(s,'profile'));return true;}
+ if(a==='edit'&&i.values[0]==='colors'){await i.update({content:'**Selecionar cor**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':color',placeholder:'Escolher cor',options:[...colors.map(([label,value])=>({label,value,description:'#'+value})),{label:'HEX personalizado',value:'custom'}]}),row(button(s,'back','Voltar'),{type:2,style:5,label:'Color Picker',url:'https://htmlcolorcodes.com/color-picker/'})]});return true;}
  if(a==='edit'){if(i.values[0]==='link'){await i.update({content:'**Tipo de botão**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':linktype',options:[{label:'URL externa',value:'url'},{label:'Canal do Discord',value:'channel'},{label:'Mensagem do Discord',value:'message'},{label:'Alterar embed',value:'switch'},{label:'Próxima página',value:'next'},{label:'Página anterior',value:'previous'},{label:'Embed privado',value:'private'},{label:'Adicionar ou remover cargo',value:'role'}]}),row(button(s,'back','Voltar'))]});return true;}if(i.values[0]==='upload'){await i.update({content:'**Enviar imagem ou GIF**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':uploadpick',options:uploads.map((value,n)=>({value,label:uploadLabels[n]}))}),row(button(s,'back','Voltar'))]});return true;}await i.showModal(modal(s,i.values[0]));return true;}
  if(a==='linktype'){s.linkType=i.values[0];if(['switch','next','previous','private'].includes(s.linkType)){const models=Object.keys(load()[s.guild]?.models||{}).slice(-25);if(!models.length)throw Error('Salve um modelo de destino primeiro.');s.destinations=models;await i.update({content:'**Selecione o modelo de destino**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':linkmodel',options:models.map((label,n)=>({label:label.slice(0,100),value:String(n)}))}),row(button(s,'back','Voltar'))]});return true;}if(s.linkType==='role'){await i.update({content:'**Selecione o cargo**',embeds:[],components:[row({type:6,custom_id:'ke:'+s.id+':linkrole'}),row(button(s,'back','Voltar'))]});return true;}if(s.linkType==='channel'){await i.update({content:'**Selecione o canal de destino**',embeds:[],components:[row({type:8,custom_id:'ke:'+s.id+':linkchannel',placeholder:'Canal de destino'}),row(button(s,'back','Voltar'))]});return true;}await i.showModal(modal(s,'link'));return true;}
  if(a==='linkmodel'||a==='linkrole'){s.linkDestination=a==='linkmodel'?s.destinations[Number(i.values[0])]:i.values[0];const m=modal(s,'link');m.components=m.components.filter(r=>r.components[0].custom_id!=='linkUrl');m.components.push(row({type:4,custom_id:'linkStyle',label:'Cor: azul, cinza, verde ou vermelho',style:1,required:false,max_length:8}));await i.showModal(m);return true;}
@@ -84,13 +90,14 @@ async function handleEmbed(i){
  else if(a==='channel'){if(s.target)throw Error('Não é possível mover uma mensagem publicada.');s.channel=i.values[0];}
  else if(a==='clearfield')s.d.fields?.pop();
  else if(a==='clearlink')s.d.links?.pop();
- else if(a==='new'){s.d={hex:'5865F2'};s.target=null;}
+ else if(a==='new'){s.d={hex:'5865F2',name:s.d.name,avatar:s.d.avatar};s.target=null;}
  else if(a==='manage'||a==='models'){
  const g=load()[s.guild]||{models:{},messages:{}};const entries=Object.entries(a==='manage'?g.messages:g.models).slice(-25);
  if(!entries.length)throw Error('Nenhum registro encontrado.');
  await i.update({content:a==='manage'?'**Embeds publicados**':'**Modelos salvos**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':'+(a==='manage'?'pickmsg':'pickmodel'),options:entries.map(([k,v],n)=>({label:(a==='manage'?(v.d.title||v.d.name||'Embed')+' '+k:k).slice(0,100),value:String(n)}))}),row(button(s,'back','Voltar'))]});s.choices=entries;return true;
  }else if(a==='pickmsg'||a==='pickmodel'){const [k,v]=s.choices[Number(i.values[0])];s.d=structuredClone(a==='pickmsg'?v.d:v);s.target=a==='pickmsg'?k:null;if(s.target)s.channel=v.channel;}
  else if(a==='publish'||a==='delete'){
+ if(!s.channel)throw Error('Escolha o canal de publicação.');
  await i.deferUpdate();
  const previous=locks.get(s.channel)||Promise.resolve();let release;const gate=new Promise(r=>release=r);const queued=previous.then(()=>gate);locks.set(s.channel,queued);await previous;
  try{
