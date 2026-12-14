@@ -1,5 +1,6 @@
 'use strict';
 const { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, SlashCommandBuilder, MessageFlags } = require('discord.js');
+const {command:embedCommand,handleEmbed}=require('./embed-manager');
 const { Store } = require('./store');
 const {startPresence}=require('./presence');
 const { Activity } = require('./activity');
@@ -37,7 +38,7 @@ registerLogs(client,store);
 const activity = new Activity(undefined,Date.now,{isEnabled:id=>xpEnabled(store.get(id)),onLevelUp:event=>announceLevel(client,store,event,rewards)});
 const rewards=new Rewards(store,activity);
 const checkReward=(member,channelId)=>rewards.check(member).then(ids=>ids.length?announceReward(store,member,ids,channelId):false).catch(error=>console.error('Falha no XP:',error.message));
-const commandList = () => [command, languageCommand, xpCommand, helpCommand, ...profileCommands, ...adminCommands];
+const commandList = () => [command, languageCommand, xpCommand, helpCommand, embedCommand, ...profileCommands, ...adminCommands];
 let activityReady=false;
 let stopPresence=()=>{};
 const pausedShards=new Set();
@@ -94,7 +95,7 @@ client.on(Events.MessageCreate, async message => {
   } catch (error) { console.error('Falha no sistema de bombas:', error.message); }
 });
 client.on(Events.InteractionCreate, async interaction => {
-  try { if (!await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store); }
+  try { if (!await handleEmbed(interaction) && !await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store); }
   catch (error) {
     console.error('Falha no painel:', error.message);
     if (interaction.isRepliable() && interaction.deferred && !interaction.replied) {
