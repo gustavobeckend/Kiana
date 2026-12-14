@@ -24,6 +24,7 @@ const categories=[
     ['reset-server','Zera XP, bombas ou ambos.','reset-server','reset-server','reset-server','reset-server'],
     ['set-log','Configura o canal privado de logs.','set-log','set-log','set-log','log']
   ]},
+  {name:'Embeds',items:[['embed','Cria e gerencia embeds publicados por webhook.','embed','embed','embed']]},
   {name:'Ajuda',items:[
     ['help','Exibe este painel de comandos.','help','help','help']
   ]}
@@ -40,7 +41,7 @@ function commandSyntax(item,clientLocale){
   const example='/'+name+(optionName?' '+optionName+':'+(option==='page'?'2':option==='user'?'@user':'pt-br'):'');
   return {name,syntax,example};
 }
-const requirements={bombs:'Gerenciar Servidor',lang:'Gerenciar Servidor',xp:'Gerenciar Servidor e Gerenciar Cargos','reset-user':'Administrador','reset-server':'Administrador','set-log':'Administrador'};
+const requirements={embed:'Administrador',bombs:'Gerenciar Servidor',lang:'Gerenciar Servidor',xp:'Gerenciar Servidor e Gerenciar Cargos','reset-user':'Administrador','reset-server':'Administrador','set-log':'Administrador'};
 const sessions=new Map();
 const display=content=>({type:10,content});
 const separator=()=>({type:14,divider:true,spacing:1});
