@@ -6,6 +6,8 @@ const path=require('node:path');
 const command=new SlashCommandBuilder().setName('embed').setDescription('Gerenciar embeds e perfis de webhook').setDefaultMemberPermissions(PermissionFlagsBits.Administrator).setDMPermission(false);
 const colors=[['Vermelho','ED4245'],['Azul','3498DB'],['Verde','57F287'],['Amarelo','FEE75C'],['Laranja','E67E22'],['Roxo','9B59B6'],['Rosa','EB459E'],['Ciano','00FFFF'],['Branco','FFFFFF'],['Preto','000000']];
 const sessions=new Map(), locks=new Map();
+const uploads=['avatar','authorIcon','thumbnail','image','footerIcon'];
+const uploadLabels=['Avatar do webhook','Imagem do autor','Thumbnail','Imagem principal','Imagem do rodapé'];
 const file=path.resolve('data/embed-manager.json');
 function load(){try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch(e){if(e.code==='ENOENT')return {};throw e;}}
 function save(data){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(data),{mode:0o600});fs.renameSync(file+'.tmp',file);}
@@ -39,7 +41,7 @@ function payload(d){
 }
 function panel(s){
  const d=s.d;let preview;try{preview=payload(d).embeds;}catch{preview=[];}
- const options=[['profile','Perfil do webhook'],['text','Título e descrição'],['author','Autor'],['images','Imagens'],['footer','Rodapé e data'],['field','Adicionar campo'],['link','Adicionar botão'],['hex','HEX personalizado'],['model','Salvar modelo']];
+ const options=[['profile','Perfil do webhook'],['text','Título e descrição'],['author','Autor'],['images','Imagens'],['footer','Rodapé e data'],['field','Adicionar campo'],['link','Adicionar botão'],['hex','HEX personalizado'],['model','Salvar modelo'],['upload','Enviar imagem ou GIF']];
  const components=[row({type:3,custom_id:'ke:'+s.id+':edit',placeholder:'Personalizar embed',options:options.map(([value,label])=>({value,label}))}),row({type:3,custom_id:'ke:'+s.id+':color',placeholder:'Selecionar cor',options:colors.map(([label,value])=>({label,value,description:'#'+value}))}),row({type:8,custom_id:'ke:'+s.id+':channel',placeholder:'Canal de publicação',channel_types:[ChannelType.GuildText,ChannelType.GuildAnnouncement]}),row(button(s,'publish',s.target?'Atualizar':'Publicar',3),button(s,'manage','Publicados'),button(s,'models','Modelos'),{type:2,style:5,label:'Color Picker',url:'https://htmlcolorcodes.com/color-picker/'}),row(button(s,'clearfield','Remover último campo'),button(s,'clearlink','Remover último botão'),button(s,'new','Novo'),button(s,'delete','Excluir',4))];
  return {content:'**Editor de embeds**\nPerfil: '+(d.name||'Kiana')+(s.channel?' | Canal: <#'+s.channel+'>':'')+(d.content?'\n'+d.content.slice(0,1000):''),embeds:preview,components,allowedMentions:{parse:[]}};
 }
@@ -55,7 +57,9 @@ async function handleEmbed(i){
  if(!s||s.owner!==i.user.id||s.guild!==i.guildId||s.busy){await i.deferUpdate().catch(()=>{});return true;}
  s.busy=true;arm(s);
  try{
- if(a==='edit'){await i.showModal(modal(s,i.values[0]));return true;}
+ if(a==='edit'){if(i.values[0]==='upload'){await i.update({content:'**Enviar imagem ou GIF**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':uploadpick',options:uploads.map((value,n)=>({value,label:uploadLabels[n]}))}),row(button(s,'back','Voltar'))]});return true;}await i.showModal(modal(s,i.values[0]));return true;}
+ if(a==='uploadpick'){const key=i.values[0];if(!uploads.includes(key))throw Error('Área inválida.');await i.showModal({title:'Enviar imagem ou GIF',custom_id:'ke:'+s.id+':upload-'+key,components:[{type:18,label:'Imagem ou GIF',component:{type:19,custom_id:'file',min_values:1,max_values:1,required:true}}]});return true;}
+ if(a.startsWith('upload-')){const key=a.slice(7);if(!uploads.includes(key))throw Error('Área inválida.');const files=i.fields.getUploadedFiles('file');const attachment=files.first();if(!attachment||!/^image\/(png|jpeg|gif|webp)$/i.test(attachment.contentType||''))throw Error('Envie PNG, JPG, WEBP ou GIF.');if(attachment.size>10*1024*1024)throw Error('Limite de 10 MB por imagem.');await i.deferUpdate();const channel=await i.guild.channels.fetch(s.channel);if(!channel?.isTextBased()||!channel.permissionsFor(i.guild.members.me)?.has([PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.AttachFiles]))throw Error('Kiana precisa de acesso e permissão para anexar arquivos no canal.');const msg=await channel.send({files:[{attachment:attachment.url,name:attachment.name}],allowedMentions:{parse:[]}});s.d[key]=msg.attachments.first().url;await i.editReply(panel(s));return true;}
  if(a.startsWith('modal-')){
  const kind=a.slice(6),v={};for(const [k] of fields[kind])v[k]=i.fields.getTextInputValue(k).trim();
  const next=structuredClone(s.d);
