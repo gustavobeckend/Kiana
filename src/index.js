@@ -60,6 +60,10 @@ const pending = new Set();
 const command = new SlashCommandBuilder().setName('bombas').setNameLocalizations(localizations('bombs','bombas','bombas')).setDescription('Configurar o sistema de bombas').setDescriptionLocalizations(localizations('Configure the bomb system','Configurar el sistema de bombas','Configurar o sistema de bombas')).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setDMPermission(false);
 client.once(Events.ClientReady, async ready => {
   activityReady=true;
+  if(process.env.DUALITY_URL && process.env.DUALITY_CLIENT_SECRET && process.env.DUALITY_PATH){
+    try { require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js')).start(ready,require('./embed-manager')); }
+    catch(e){console.error('Duality indisponível:',e.message);}
+  }
   stopPresence=startPresence(ready);
   for(const guild of ready.guilds.cache.values())if(!pausedShards.has(guild.shardId))activity.syncGuild(guild);
   try {
