@@ -28,6 +28,7 @@ function rewardFields(t,granted){
   return fields;
 }
 function levelPayload(config,userId,before,after,avatarUrl,granted=[]){
+  const custom=config.xpCustom;if(custom?.enabled){const vars={member:'<@'+userId+'>',level:after.progress.level,previous:before.progress.level,xp:after.xp,messages:after.messages,voice:voiceTime(after.voiceMs),roles:granted.map(id=>'<@&'+id+'>').join(', ')};const fill=s=>String(s||'').replace(/\{(member|level|previous|xp|messages|voice|roles)\}/g,(_,k)=>String(vars[k]));const p={allowedMentions:{parse:[],users:[userId]}};if(custom.mode==='text')p.content=fill(custom.text).slice(0,2000);else{p.embeds=[{title:fill(custom.title).slice(0,256),description:fill(custom.text).slice(0,4096),color:parseInt(custom.color.slice(1),16),...(custom.avatar&&avatarUrl?{thumbnail:{url:avatarUrl}}:{}),...(custom.image?{image:{url:custom.image}}:{})}];if(custom.image&&process.env.DUALITY_PATH&&process.env.DUALITY_URL)require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js')).prepareMedia(p);}return p;}
   const t=translator(config),fmt=n=>n.toLocaleString(locale(config));
   const p=after.progress;
   const filled=Math.floor(p.ratio*16);
@@ -53,7 +54,7 @@ async function announceLevel(client,store,event,rewards){
   const granted=rewards&&member?await rewards.check(member,{level:event.after.progress.level,wait:true}):[];
   config=store.get(event.guildId);
   if(!xpEnabled(config))return false;
-  const channel=granted.length?announcementChannel(guild,config,event.channelId):levelChannel(guild,config.xpChannelId);
+  const channel=config.xpCustom?.enabled?levelChannel(guild,config.xpChannelId):granted.length?announcementChannel(guild,config,event.channelId):levelChannel(guild,config.xpChannelId);
   if(!channel)return false;
   const user=member||client.users?.cache?.get(event.userId);
   let avatarUrl;
