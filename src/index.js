@@ -35,7 +35,7 @@ if (!token) throw new Error('Defina DISCORD_TOKEN no arquivo .env.');
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildMembers, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildModeration], partials:[Partials.Reaction,Partials.Channel,Partials.Message,Partials.User,Partials.GuildMember] });
 const store = new Store();
 registerLogs(client,store);
-const activity = new Activity(undefined,Date.now,{isEnabled:id=>xpEnabled(store.get(id)),onLevelUp:event=>announceLevel(client,store,event,rewards)});
+const activity = new Activity(undefined,Date.now,{config:id=>store.get(id),isEnabled:id=>xpEnabled(store.get(id)),onLevelUp:event=>announceLevel(client,store,event,rewards)});
 const rewards=new Rewards(store,activity);
 const checkReward=(member,channelId)=>rewards.check(member).then(ids=>ids.length?announceReward(store,member,ids,channelId):false).catch(error=>console.error('Falha no XP:',error.message));
 const commandList = () => [command, languageCommand, xpCommand, helpCommand, embedCommand, ...profileCommands, ...adminCommands];
@@ -61,7 +61,7 @@ const command = new SlashCommandBuilder().setName('bombas').setNameLocalizations
 client.once(Events.ClientReady, async ready => {
   activityReady=true;
   if(process.env.DUALITY_URL && process.env.DUALITY_CLIENT_SECRET && process.env.DUALITY_PATH){
-    try { require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js')).start(ready,require('./embed-manager')); }
+    try { require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js')).start(ready,require('./embed-manager'),{store,activity,xp:require('./xp-system'),safeRole:require('./xp-roles').safeRole}); }
     catch(e){console.error('Duality indisponível:',e.message);}
   }
   stopPresence=startPresence(ready);
