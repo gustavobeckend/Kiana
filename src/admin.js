@@ -12,7 +12,7 @@ const scope=o=>o.setName('tipo').setNameLocalizations(localizations('type','tipo
 const commands=[
   admin('reset-user','Zera as estatísticas de um membro','Reset a member statistics','Reinicia las estadísticas de un miembro').addUserOption(o=>o.setName('usuario').setNameLocalizations(localizations('user','usuario','usuario')).setDescription('Membro do servidor').setRequired(true)).addStringOption(scope),
   admin('reset-server','Zera as estatísticas de todo o servidor','Reset server statistics','Reinicia las estadísticas del servidor').addStringOption(scope),
-  admin('set-log','Configura o canal privado de logs','Set the private log channel','Configura el canal privado de registros')
+  admin('log','Configura o canal privado de logs','Set the private log channel','Configura el canal privado de registros')
 ];
 function resetStats(store,activity,guildId,userId,kind){
   if(!['xp','bomb','all'].includes(kind))throw Error('invalid reset scope');
@@ -48,24 +48,10 @@ async function handleAdmin(i,store,activity){
   if(!slash&&!component&&!logComponent)return false;
   const cfg=i.guildId?store.get(i.guildId):{},t=translator(cfg);
   if(!i.inGuild()||!i.memberPermissions?.has(P.Administrator)){await reply(i,t('Você precisa da permissão Administrador.'));return true;}
-  if(slash&&i.commandName==='set-log'){
-    await i.reply({...logPanel(cfg,i.user.id),flags:MessageFlags.Ephemeral});return true;
+  if(slash&&i.commandName==='log'){
+    let web;try{web=require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js'))}catch{}if(!web?.isReady()) {await reply(i,'Duality indisponível.');return true;}await i.reply({content:t('Configuração de logs'),components:[{type:1,components:[{type:2,style:5,label:'Duality',url:web.link(i,cfg.logChannelId||i.channelId,'log')}]}],flags:MessageFlags.Ephemeral});return true;
   }
-  if(logComponent){
-    const [,owner,action]=i.customId.split(':');
-    if(owner!==i.user.id){await i.deferUpdate();return true;}
-    let next;
-    if(action==='channel'&&i.isChannelSelectMenu()){
-      const id=i.values[0];
-      if(!logChannel(i.guild,id)){await reply(i,t('Escolha um canal de texto privado, invisível para @everyone, com permissões de envio, embeds e anexos para a Kiana.'));return true;}
-      next={...cfg,logChannelId:id};
-    }else if(action==='events'&&i.isStringSelectMenu())next={...cfg,logEvents:ids.filter(id=>i.values.includes(id))};
-    else if(action==='all'&&i.isButton())next={...cfg,logEvents:[...ids]};
-    else if(action==='none'&&i.isButton())next={...cfg,logEvents:[]};
-    else if(action==='off'&&i.isButton())next={...cfg,logChannelId:null};
-    else{await i.deferUpdate();return true;}
-    store.set(i.guildId,next);await i.update(logPanel(next,owner,t('Configuração salva.')));return true;
-  }
+  if(logComponent){await i.deferUpdate();return true;}
   if(slash){
     const kind=i.options.getString('tipo',true);
     if(!['xp','bomb','all'].includes(kind)){await reply(i,t('Não foi possível concluir a operação.'));return true;}
