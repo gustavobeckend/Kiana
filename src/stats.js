@@ -14,6 +14,7 @@ function recordBomb(store, guildId, userId, bomb) {
   const earned = pointsForBomb(bomb);
   const stats = { bombs: previous.bombs + 1, points: previous.points + earned };
   store.set(guildId, { ...config, stats: { ...config.stats, [userId]: stats } });
+  const g=store.global(),p=getStats(g,userId);store.setGlobal({...g,stats:{...g.stats,[userId]:{bombs:p.bombs+1,points:p.points+earned}}});
   return { ...stats, earned };
 }
 function ranking(config) {
