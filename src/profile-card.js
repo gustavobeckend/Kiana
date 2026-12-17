@@ -4,6 +4,7 @@ const { activityStats, voiceTime } = require('./activity');
 const { progress } = require('./levels');
 const { pngFromSvg } = require('./leaderboard-card');
 const { translator, locale, langOf } = require('./i18n');
+const {frames,unlocked,art}=require('./profile-frames');
 const esc = s => String(s).replace(/[\u0000-\u001f\u007f\ufffe\uffff]/g,' ').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 function short(s,n) {
   const chars=Array.from(String(s).replace(/[\r\n\t]/g,' '));
@@ -16,7 +17,7 @@ function profileData(member, config, activity={}) {
   const place=ranking(config).findIndex(p=>p.id===member.id)+1;
   const roleNames=immune.roles.map(id=>member.roles.cache.get(id)?.name||t("Cargo imune"));
   return { activity:activityStats(activity,member.id), lang:langOf(config), name:member.displayName, username:member.user.username, bombs:stats.bombs, points:stats.points, place,
-    joined:member.joinedAt?.toLocaleDateString(locale(config))||'',status:config.profileCustom?.[member.id]?.status||'',rep:config.profileRep?.[member.id]||0,bio:config.profileCustom?.[member.id]?.bio||'',color:config.profileCustom?.[member.id]?.color||'',hasRole:roleNames.length>0, roleNames, automatic:immune.automatic };
+    frame:config.profileCustom?.[member.id]?.frame||'classica',joined:member.joinedAt?.toLocaleDateString(locale(config))||'',status:config.profileCustom?.[member.id]?.status||'',rep:config.profileRep?.[member.id]||0,bio:config.profileCustom?.[member.id]?.bio||'',color:config.profileCustom?.[member.id]?.color||'',hasRole:roleNames.length>0, roleNames, automatic:immune.automatic };
 }
 function profileSvg(data) {
   const t=translator(data),fmt=n=>Number(n).toLocaleString(locale(data));
@@ -36,6 +37,7 @@ function profileSvg(data) {
   } else {
     out+=txt(280,211,Array.from(data.name||'?')[0]||'?',64,'#f5b4d7',700);
   }
+  const frame=frames.find(f=>f[0]===data.frame);if(frame&&unlocked(frame,data))out+=art(frame[0]);
   out+=txt(280,325,short(data.name,32),30,'#fff4fa',700,'middle','clip-path="url(#name)"');
   const lv=progress(data.activity?.xp||0);
   out+=txt(280,353,t('Nível')+' '+fmt(lv.level),15,'#ffacd3',700);
