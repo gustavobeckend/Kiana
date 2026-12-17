@@ -7,7 +7,10 @@ const {xpEnabled}=require('./xp-system');
 const { renderLeaderboard,pageData } = require('./leaderboard-card');
 const { renderProfile } = require('./profile-card');
 const { translator, locale, localizations } = require('./i18n');
+const {frames,unlocked}=require('./profile-frames');
+const {profileData}=require('./profile-card');
 const commands = [
+new SlashCommandBuilder().setName('moldura').setDescription('Escolher moldura do perfil').setDMPermission(false).addStringOption(o=>o.setName('nome').setDescription('Moldura').setRequired(true).addChoices(...frames.map(f=>({name:f[1]+(f[2]?' ('+f[3]+' '+({level:'nível',bombs:'bombas',rep:'reputações',hours:'horas',marriage:'dias de casamento',messages:'mensagens'})[f[2]]+')':''),value:f[0]})))),
  new SlashCommandBuilder().setName('rep').setDescription('Dar reputação a um membro').setDMPermission(false).addUserOption(o=>o.setName('usuario').setDescription('Membro').setRequired(true)),
   new SlashCommandBuilder().setName('profile').setNameLocalizations(localizations('profile','perfil','perfil')).setDescription('Mostra o perfil de atividade e bombas de um membro').setDescriptionLocalizations(localizations('Show a member activity and bomb profile','Muestra el perfil de actividad y bombas de un miembro','Mostra o perfil de atividade e bombas de um membro')).setDMPermission(false)
     .addBooleanOption(o=>o.setName('config').setDescription('Personalizar seu perfil').setRequired(false))
@@ -80,7 +83,7 @@ function simpleEmbed(config,activity,page,mode){
 }
 async function handleProfiles(i, store, activityTracker) {
   if(i.isModalSubmit()&&i.customId==='profile:config'){if(!i.inGuild())return false;const status=i.fields.getTextInputValue('status').trim(),bio=i.fields.getTextInputValue('bio').trim(),color=i.fields.getTextInputValue('color').trim();if(status.length>48||bio.length>160||(color&&!/^#[0-9a-f]{6}$/i.test(color))){await i.reply({content:'Use até 160 caracteres e uma cor hexadecimal válida, como #5865F2.',flags:MessageFlags.Ephemeral});return true;}const cfg=store.get(i.guildId);store.set(i.guildId,{...cfg,profileCustom:{...cfg.profileCustom,[i.user.id]:{...cfg.profileCustom?.[i.user.id],bio,color,status}}});await i.reply({content:'Perfil atualizado.',flags:MessageFlags.Ephemeral});return true;}
-  if (!i.isChatInputCommand() || !['rep','profile','leaderboard-bomb','leaderboard-xp','leaderboard-call','leaderboard-messages'].includes(i.commandName)) return false;
+  if (!i.isChatInputCommand() || !['moldura','rep','profile','leaderboard-bomb','leaderboard-xp','leaderboard-call','leaderboard-messages'].includes(i.commandName)) return false;
   const config=i.guildId?store.get(i.guildId):{};
   const t=translator(config);
   if (!i.inGuild() || !i.guild) {
@@ -88,6 +91,7 @@ async function handleProfiles(i, store, activityTracker) {
     return true;
   }
   const allowedMentions = { parse: [] };
+  if(i.commandName==='moldura'){const f=frames.find(x=>x[0]===i.options.getString('nome'));const cfg=store.get(i.guildId);activityTracker?.tick();const d=profileData(i.member,cfg,activityTracker?.guildData(i.guildId)||{});if(!f||!unlocked(f,d)){await i.reply({content:'Moldura bloqueada. Complete o requisito para equipar.',flags:MessageFlags.Ephemeral});return true;}store.set(i.guildId,{...cfg,profileCustom:{...cfg.profileCustom,[i.user.id]:{...cfg.profileCustom?.[i.user.id],frame:f[0]}}});await i.reply({content:'Moldura equipada: '+f[1],flags:MessageFlags.Ephemeral});return true;}
   if(i.commandName==='rep'){const u=i.options.getUser('usuario');if(!u||u.bot||u.id===i.user.id||!await i.guild.members.fetch(u.id).catch(()=>null)){await i.reply({content:'Escolha outro membro humano deste servidor.',flags:MessageFlags.Ephemeral});return true;}const cfg=store.get(i.guildId),now=Date.now(),until=(cfg.profileRepCooldown?.[i.user.id]||0)+86400000;if(now<until){await i.reply({content:'Você poderá dar reputação novamente <t:'+Math.ceil(until/1000)+':R>.',flags:MessageFlags.Ephemeral});return true;}store.set(i.guildId,{...cfg,profileRep:{...cfg.profileRep,[u.id]:(cfg.profileRep?.[u.id]||0)+1},profileRepCooldown:{...cfg.profileRepCooldown,[i.user.id]:now}});await i.reply({content:'Você deu 1 ponto de reputação para <@'+u.id+'>.',allowedMentions});return true;}
   if (i.commandName.startsWith('leaderboard-')) {
     const mode=i.commandName.slice('leaderboard-'.length),xp=mode==='xp';
