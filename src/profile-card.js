@@ -16,17 +16,17 @@ function profileData(member, config, activity={}) {
   const place=ranking(config).findIndex(p=>p.id===member.id)+1;
   const roleNames=immune.roles.map(id=>member.roles.cache.get(id)?.name||t("Cargo imune"));
   return { activity:activityStats(activity,member.id), lang:langOf(config), name:member.displayName, username:member.user.username, bombs:stats.bombs, points:stats.points, place,
-    hasRole:roleNames.length>0, roleNames, automatic:immune.automatic };
+    bio:config.profileCustom?.[member.id]?.bio||'',color:config.profileCustom?.[member.id]?.color||'',hasRole:roleNames.length>0, roleNames, automatic:immune.automatic };
 }
 function profileSvg(data) {
   const t=translator(data),fmt=n=>Number(n).toLocaleString(locale(data));
-  const W=560,H=940;
+  const bio=Array.from(String(data.bio||'')).slice(0,160).join('').replace(/\s+/g,' ').trim();const W=560,H=bio?1060:940;
   const rect=(x,y,w,h,r,fill,extra='')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+fill+'" '+extra+'/>';
   const txt=(x,y,s,size=18,color='#f8ecf5',weight=400,anchor='middle',extra='')=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" fill="'+color+'" font-weight="'+weight+'" text-anchor="'+anchor+'" '+extra+'>'+esc(s)+'</text>';
   const immune=data.hasRole||data.automatic;
   let out='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="DejaVu Sans">';
-  out+='<defs><linearGradient id="banner" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6f335f"/><stop offset=".54" stop-color="#b24b7c"/><stop offset="1" stop-color="#ea86ae"/></linearGradient><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#261e2d"/><stop offset="1" stop-color="#15141f"/></linearGradient><clipPath id="card"><rect x="12" y="12" width="536" height="916" rx="32"/></clipPath><clipPath id="avatar"><circle cx="280" cy="190" r="78"/></clipPath><clipPath id="name"><rect x="38" y="291" width="484" height="47"/></clipPath><clipPath id="username"><rect x="38" y="344" width="484" height="24"/></clipPath><clipPath id="roles"><rect x="70" y="581" width="420" height="36"/></clipPath></defs>';
-  out+='<g clip-path="url(#card)">'+rect(12,12,536,916,32,'url(#body)');
+  out+='<defs><linearGradient id="banner" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6f335f"/><stop offset=".54" stop-color="#b24b7c"/><stop offset="1" stop-color="#ea86ae"/></linearGradient><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#261e2d"/><stop offset="1" stop-color="#15141f"/></linearGradient><clipPath id="card"><rect x="12" y="12" width="536" height="'+(H-24)+'" rx="32"/></clipPath><clipPath id="avatar"><circle cx="280" cy="190" r="78"/></clipPath><clipPath id="name"><rect x="38" y="291" width="484" height="47"/></clipPath><clipPath id="username"><rect x="38" y="344" width="484" height="24"/></clipPath><clipPath id="roles"><rect x="70" y="581" width="420" height="36"/></clipPath></defs>';
+  out+='<g clip-path="url(#card)">'+rect(12,12,536,H-24,32,'url(#body)');
   out+=rect(12,12,536,245,0,'url(#banner)');
   out+='<circle cx="520" cy="5" r="170" fill="#ffffff" opacity=".045"/><circle cx="24" cy="122" r="104" fill="#fbd3ed" opacity=".06"/><path d="M12 224 Q154 263 282 229 T548 225 V269 H12Z" fill="#f2a8cb" opacity=".28"/><path d="M12 241 Q140 277 282 243 T548 241 V280 H12Z" fill="#261e2d"/>';
   out+=txt(280,61,'KIANA',15,'#ffe0ef',700)+txt(280,83,t("PERFIL DO SERVIDOR"),12,'#ffdaed',400);
@@ -63,7 +63,7 @@ function profileSvg(data) {
   out+=txt(36,836,t('Próximo nível')+' '+fmt(lv.level+1),15,'#f4d7e7',700,'start');
   out+=rect(36,851,488,14,7,'#49364a')+rect(36,851,488*lv.ratio,14,7,'#f16b9f');
   out+=txt(36,890,fmt(lv.current)+' / '+fmt(lv.required)+' XP',15,'#e2c8df',400,'start')+txt(524,890,Math.floor(lv.ratio*100)+'%',15,'#f5acd2',700,'end');
-  return out+'</g></svg>';
+  if(bio){out+=rect(36,912,488,112,17,'#342737')+txt(56,939,({'en':'ABOUT ME','es':'SOBRE MÍ'})[data.lang]||'SOBRE MIM',13,'#c9adcb',700,'start');const lines=[];let line='';for(const word of bio.split(' ')){for(const part of (word.match(/.{1,48}/gu)||[])){if(Array.from(line+' '+part).length>48){lines.push(line);line=part}else line+=(line?' ':'')+part;}}if(line)lines.push(line);lines.slice(0,4).forEach((s,i)=>out+=txt(56,959+i*17,s,13,'#f8ecf5',400,'start'));}let svg=out+'</g></svg>';if(/^#[0-9a-f]{6}$/i.test(data.color||'')){const rgb=[1,3,5].map(i=>parseInt(data.color.slice(i,i+2),16));const mix=(target,w)=>'#'+rgb.map((v,i)=>Math.round(v*w+target[i]*(1-w)).toString(16).padStart(2,'0')).join('');const palette={'#6f335f':mix([0,0,0],.55),'#b24b7c':mix([0,0,0],.85),'#ea86ae':mix([255,255,255],.65),'#261e2d':mix([18,18,24],.13),'#15141f':mix([12,12,18],.08),'#342737':mix([22,22,28],.20),'#231e2c':mix([18,18,24],.12),'#f16b9f':mix([255,255,255],.75),'#f8a8d0':mix([255,255,255],.45),'#e78bb6':mix([255,255,255],.65),'#ffacd3':mix([255,255,255],.45),'#f2a8cb':mix([255,255,255],.5)};svg=svg.replace(/#[0-9a-f]{6}/gi,m=>palette[m.toLowerCase()]||m);}return svg;
 }
 async function renderProfile(member,config,activity={}) {
   const data=profileData(member,config,activity);
