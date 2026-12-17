@@ -36,6 +36,7 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBit
 const store = new Store();
 registerLogs(client,store);
 const activity = new Activity(undefined,Date.now,{config:id=>store.get(id),isEnabled:id=>xpEnabled(store.get(id)),onLevelUp:event=>announceLevel(client,store,event,rewards)});
+store.migrateGlobal(activity);
 const rewards=new Rewards(store,activity);
 const checkReward=(member,channelId)=>rewards.check(member).then(ids=>ids.length?announceReward(store,member,ids,channelId):false).catch(error=>console.error('Falha no XP:',error.message));
 const commandList = () => [command, languageCommand, xpCommand, helpCommand, embedCommand, ...profileCommands, ...adminCommands];
