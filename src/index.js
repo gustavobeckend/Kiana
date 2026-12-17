@@ -61,7 +61,7 @@ const command = new SlashCommandBuilder().setName('bombas').setNameLocalizations
 client.once(Events.ClientReady, async ready => {
   activityReady=true;
   if(process.env.DUALITY_URL && process.env.DUALITY_CLIENT_SECRET && process.env.DUALITY_PATH){
-    try { require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js')).start(ready,require('./embed-manager'),{store,activity,xp:require('./xp-system'),safeRole:require('./xp-roles').safeRole,logs:require('./log-options'),logChannel:require('./logs').logChannel,bombs:require('./bombs'),announceActivation:require('./bomb-notices').announceActivation}); }
+    try { require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js')).start(ready,require('./embed-manager'),{store,activity,xp:require('./xp-system'),safeRole:require('./xp-roles').safeRole,logs:require('./log-options'),logChannel:require('./logs').logChannel,profileCard:require('./profile-card'),profileFrames:require('./profile-frames'),bombs:require('./bombs'),announceActivation:require('./bomb-notices').announceActivation}); }
     catch(e){console.error('Duality indisponível:',e.message);}
   }
   stopPresence=startPresence(ready);
