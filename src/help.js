@@ -43,7 +43,7 @@ function commandSyntax(item,clientLocale){
   const option=item[5];
   const kind=lang==='en'?'type':'tipo',user=lang==='en'?'user':'usuario',channel=lang==='en'?'channel':'canal';
   if(option==='reset-user'||option==='reset-server'){const target=option==='reset-user'?user+':@user ':'';return {name,syntax:'/'+name+' '+target+kind+':<xp|bomb|all>',example:'/'+name+' '+target+kind+':xp'};}
-  const extra={config:['config:True','config:True'],frame:[lang==='en'?'[name]':lang==='es'?'[nombre]':'[nome]',(lang==='en'?'name':lang==='es'?'nombre':'nome')+':Glacial'],layout:[kind+':<classic|horizontal|minimal>',kind+':horizontal'],confirm:[(lang==='en'?'confirm':'confirmar')+':True',(lang==='en'?'confirm':'confirmar')+':True']};if(extra[option])return {name,syntax:'/'+name+' '+extra[option][0],example:'/'+name+' '+extra[option][1]};
+  const extra={config:['config:<site|disc|cancel>','config:disc'],frame:[lang==='en'?'[name]':lang==='es'?'[nombre]':'[nome]',(lang==='en'?'name':lang==='es'?'nombre':'nome')+':Glacial'],layout:[kind+':<classic|horizontal|minimal>',kind+':horizontal'],confirm:[(lang==='en'?'confirm':'confirmar')+':True',(lang==='en'?'confirm':'confirmar')+':True']};if(extra[option])return {name,syntax:'/'+name+' '+extra[option][0],example:'/'+name+' '+extra[option][1]};
   if(option==='log')return {name,syntax:'/'+name,example:'/'+name};
   const optionName=option==='page'?(lang==='en'?'page':'pagina'):option==='user'?(lang==='en'?'user':'usuario'):option==='language'?(lang==='en'?'language':'idioma'):'';
   const syntax='/'+name+(optionName?' '+(option==='language'?optionName+':<pt-br|en|es>':'['+optionName+']'):'');
