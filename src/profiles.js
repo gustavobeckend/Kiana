@@ -8,6 +8,7 @@ const { renderLeaderboard,pageData } = require('./leaderboard-card');
 const { renderProfile } = require('./profile-card');
 const { translator, locale, localizations } = require('./i18n');
 const commands = [
+ new SlashCommandBuilder().setName('rep').setDescription('Dar reputação a um membro').setDMPermission(false).addUserOption(o=>o.setName('usuario').setDescription('Membro').setRequired(true)),
   new SlashCommandBuilder().setName('profile').setNameLocalizations(localizations('profile','perfil','perfil')).setDescription('Mostra o perfil de atividade e bombas de um membro').setDescriptionLocalizations(localizations('Show a member activity and bomb profile','Muestra el perfil de actividad y bombas de un miembro','Mostra o perfil de atividade e bombas de um membro')).setDMPermission(false)
     .addBooleanOption(o=>o.setName('config').setDescription('Personalizar seu perfil').setRequired(false))
     .addUserOption(o => o.setName('usuario').setNameLocalizations(localizations('user','usuario','usuario')).setDescription('Membro que deseja consultar').setDescriptionLocalizations(localizations('Member to look up','Miembro que deseas consultar','Membro que deseja consultar')).setRequired(false)),
@@ -37,7 +38,7 @@ function profileEmbed(member, config, activity = {}) {
       { name: t("Pontos"), value: format(stats.points), inline: true },
       { name: t("Posição"), value: place ? '#' + format(place) : t("Sem classificação"), inline: true },
       { name: t("Cargo imune"), value: roleText },
-      { name: t("Imunidade automática"), value: immune.automatic ? t("Sim") : t("Não") },
+      {name:'Reputação',value:String(config.profileRep?.[member.id]||0),inline:true},{name:'Entrada no servidor',value:member.joinedAt?.toLocaleDateString(locale(config))||'Não disponível'},{name:'Status',value:config.profileCustom?.[member.id]?.status||'Não definido'},
       { name:'XP',value:format(xp.xp),inline:true },
       { name:t('Nível'),value:format(progress(xp.xp).level),inline:true },
       { name:t('Próximo nível'),value:format(progress(xp.xp).current)+' / '+format(progress(xp.xp).required)+' XP',inline:true },
@@ -78,8 +79,8 @@ function simpleEmbed(config,activity,page,mode){
     footer:{text:t('Página')+' '+data.current+'/'+data.pages}};
 }
 async function handleProfiles(i, store, activityTracker) {
-  if(i.isModalSubmit()&&i.customId==='profile:config'){if(!i.inGuild())return false;const bio=i.fields.getTextInputValue('bio').trim(),color=i.fields.getTextInputValue('color').trim();if(bio.length>160||(color&&!/^#[0-9a-f]{6}$/i.test(color))){await i.reply({content:'Use até 160 caracteres e uma cor hexadecimal válida, como #5865F2.',flags:MessageFlags.Ephemeral});return true;}const cfg=store.get(i.guildId);store.set(i.guildId,{...cfg,profileCustom:{...cfg.profileCustom,[i.user.id]:{bio,color}}});await i.reply({content:'Perfil atualizado.',flags:MessageFlags.Ephemeral});return true;}
-  if (!i.isChatInputCommand() || !['profile','leaderboard-bomb','leaderboard-xp','leaderboard-call','leaderboard-messages'].includes(i.commandName)) return false;
+  if(i.isModalSubmit()&&i.customId==='profile:config'){if(!i.inGuild())return false;const status=i.fields.getTextInputValue('status').trim(),bio=i.fields.getTextInputValue('bio').trim(),color=i.fields.getTextInputValue('color').trim();if(status.length>48||bio.length>160||(color&&!/^#[0-9a-f]{6}$/i.test(color))){await i.reply({content:'Use até 160 caracteres e uma cor hexadecimal válida, como #5865F2.',flags:MessageFlags.Ephemeral});return true;}const cfg=store.get(i.guildId);store.set(i.guildId,{...cfg,profileCustom:{...cfg.profileCustom,[i.user.id]:{...cfg.profileCustom?.[i.user.id],bio,color,status}}});await i.reply({content:'Perfil atualizado.',flags:MessageFlags.Ephemeral});return true;}
+  if (!i.isChatInputCommand() || !['rep','profile','leaderboard-bomb','leaderboard-xp','leaderboard-call','leaderboard-messages'].includes(i.commandName)) return false;
   const config=i.guildId?store.get(i.guildId):{};
   const t=translator(config);
   if (!i.inGuild() || !i.guild) {
@@ -87,6 +88,7 @@ async function handleProfiles(i, store, activityTracker) {
     return true;
   }
   const allowedMentions = { parse: [] };
+  if(i.commandName==='rep'){const u=i.options.getUser('usuario');if(!u||u.bot||u.id===i.user.id||!await i.guild.members.fetch(u.id).catch(()=>null)){await i.reply({content:'Escolha outro membro humano deste servidor.',flags:MessageFlags.Ephemeral});return true;}const cfg=store.get(i.guildId),now=Date.now(),until=(cfg.profileRepCooldown?.[i.user.id]||0)+86400000;if(now<until){await i.reply({content:'Você poderá dar reputação novamente <t:'+Math.ceil(until/1000)+':R>.',flags:MessageFlags.Ephemeral});return true;}store.set(i.guildId,{...cfg,profileRep:{...cfg.profileRep,[u.id]:(cfg.profileRep?.[u.id]||0)+1},profileRepCooldown:{...cfg.profileRepCooldown,[i.user.id]:now}});await i.reply({content:'Você deu 1 ponto de reputação para <@'+u.id+'>.',allowedMentions});return true;}
   if (i.commandName.startsWith('leaderboard-')) {
     const mode=i.commandName.slice('leaderboard-'.length),xp=mode==='xp';
     if(mode!=='bomb'&&!xpEnabled(config)){await i.reply({content:t('O sistema de XP está desativado neste servidor.'),flags:MessageFlags.Ephemeral,allowedMentions});return true;}
@@ -103,7 +105,7 @@ async function handleProfiles(i, store, activityTracker) {
     }
     return true;
   }
-  if(i.options.getBoolean('config')){const p=config.profileCustom?.[i.user.id]||{};const bio=new TextInputBuilder().setCustomId('bio').setLabel('Sobre mim').setStyle(TextInputStyle.Paragraph).setMaxLength(160).setRequired(false);const color=new TextInputBuilder().setCustomId('color').setLabel('Cor do perfil (HEX)').setStyle(TextInputStyle.Short).setMaxLength(7).setRequired(false).setPlaceholder('#F16B9F');if(p.bio)bio.setValue(p.bio);if(p.color)color.setValue(p.color);await i.showModal(new ModalBuilder().setCustomId('profile:config').setTitle('Personalizar perfil').addComponents(new ActionRowBuilder().addComponents(bio),new ActionRowBuilder().addComponents(color)));return true;}
+  if(i.options.getBoolean('config')){const p=config.profileCustom?.[i.user.id]||{};const bio=new TextInputBuilder().setCustomId('bio').setLabel('Sobre mim').setStyle(TextInputStyle.Paragraph).setMaxLength(160).setRequired(false);const color=new TextInputBuilder().setCustomId('color').setLabel('Cor do perfil (HEX)').setStyle(TextInputStyle.Short).setMaxLength(7).setRequired(false).setPlaceholder('#F16B9F');const status=new TextInputBuilder().setCustomId('status').setLabel('Status personalizado').setStyle(TextInputStyle.Short).setMaxLength(48).setRequired(false);if(p.status)status.setValue(p.status);if(p.bio)bio.setValue(p.bio);if(p.color)color.setValue(p.color);await i.showModal(new ModalBuilder().setCustomId('profile:config').setTitle('Personalizar perfil').addComponents(new ActionRowBuilder().addComponents(bio),new ActionRowBuilder().addComponents(color),new ActionRowBuilder().addComponents(status)));return true;}
   const user = i.options.getUser('usuario') || i.user;
   await i.deferReply();
   let member;
