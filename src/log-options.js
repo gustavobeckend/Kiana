@@ -128,5 +128,5 @@ const categories=[
 ];
 const ids=categories.map(c=>c.id);
 function selectedLogs(config){return Array.isArray(config.logEvents)?ids.filter(id=>config.logEvents.includes(id)):categories.filter(c=>c.legacy).map(c=>c.id);}
-function enabledLog(config,id){return !!config.logChannelId&&selectedLogs(config).includes(id);}
+function enabledLog(config,id){return config.logEnabled!==false&&!!config.logChannelId&&selectedLogs(config).includes(id);}
 module.exports={categories,ids,selectedLogs,enabledLog};
