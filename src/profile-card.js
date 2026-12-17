@@ -31,13 +31,14 @@ function profileSvg(data) {
   out+=rect(12,12,536,245,0,'url(#banner)');
   out+='<circle cx="520" cy="5" r="170" fill="#ffffff" opacity=".045"/><circle cx="24" cy="122" r="104" fill="#fbd3ed" opacity=".06"/><path d="M12 224 Q154 263 282 229 T548 225 V269 H12Z" fill="#f2a8cb" opacity=".28"/><path d="M12 241 Q140 277 282 243 T548 241 V280 H12Z" fill="#261e2d"/>';
   out+=txt(280,61,'KIANA',15,'#ffe0ef',700)+txt(280,83,t("PERFIL DO SERVIDOR"),12,'#ffdaed',400);
-  out+='<circle cx="280" cy="190" r="88" fill="#261e2d"/><circle cx="280" cy="190" r="82" fill="#e78bb6"/><circle cx="280" cy="190" r="78" fill="#51344f"/>';
+  const frame=frames.find(f=>f[0]===data.frame);const equipped=frame&&unlocked(frame,data);const frameArt=equipped?art(frame[0]):'';
+  out+='<circle cx="280" cy="190" r="88" fill="#261e2d"'+(frameArt?' opacity="0"':'')+'/>'+(frameArt?'':'<circle cx="280" cy="190" r="82" fill="#e78bb6"/>')+'<circle cx="280" cy="190" r="78" fill="#51344f"/>';
   if(typeof data.avatar==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.avatar)){
     out+='<image x="202" y="112" width="156" height="156" clip-path="url(#avatar)" xlink:href="'+data.avatar+'"/>';
   } else {
     out+=txt(280,211,Array.from(data.name||'?')[0]||'?',64,'#f5b4d7',700);
   }
-  const frame=frames.find(f=>f[0]===data.frame);if(frame&&unlocked(frame,data))out+=art(frame[0]);
+  if(frameArt)out+=frameArt;
   if(data.status){const chars=Array.from(String(data.status).replace(/\s+/g,' ').trim());const lines=[];while(chars.length&&lines.length<3){let n=Math.min(22,chars.length);if(chars.length>n){const space=chars.slice(0,n).lastIndexOf(' ');if(space>8)n=space;}lines.push(chars.splice(0,n).join('').trim());while(chars[0]===' ')chars.shift();}const h=20+lines.length*15;out+='<path d="M369 229 L350 218 L369 211 L369 200 Q369 190 379 190 H526 Q536 190 536 200 V'+(190+h-10)+' Q536 '+(190+h)+' 526 '+(190+h)+' H379 Q369 '+(190+h)+' 369 '+(190+h-10)+' Z" fill="#342737" stroke="#c9adcb" stroke-width="1.4"/>';lines.forEach((line,j)=>out+=txt(452.5,190+h/2-(lines.length-1)*7.5+j*15+4,line,11,'#f8ecf5',400));}
   out+=txt(280,325,short(data.name,32),30,'#fff4fa',700,'middle','clip-path="url(#name)"');
   const lv=progress(data.activity?.xp||0);
