@@ -11,6 +11,21 @@ class Store {
       this.data = new Map(Object.entries(parsed));
     }
   }
+  global(){return this.data.get('__global')||{stats:{},profileCustom:{},profileRep:{},profileRepCooldown:{},marriages:{}};}
+  setGlobal(config){return this.set('__global',config);}
+  migrateGlobal(activity){
+    if(this.data.has('__global'))return;
+    const g=this.global(),weights={},pairs=[];
+    for(const [id,c] of this.data){
+      for(const [u,s] of Object.entries(c.stats||{})){const p=g.stats[u]||{bombs:0,points:0};g.stats[u]={bombs:p.bombs+s.bombs,points:p.points+s.points};}
+      for(const [u,v] of Object.entries(c.profileRep||{}))g.profileRep[u]=(g.profileRep[u]||0)+v;
+      for(const [u,v] of Object.entries(c.profileRepCooldown||{}))g.profileRepCooldown[u]=Math.max(g.profileRepCooldown[u]||0,v);
+      for(const [u,v] of Object.entries(c.profileCustom||{})){const e=activity.guildData(id)[u]||{},w=(e.messages||0)*3+(e.voiceMs||0)/60000*5;if(weights[u]===undefined||w>weights[u]){weights[u]=w;g.profileCustom[u]=v;}}
+      for(const [u,v] of Object.entries(c.marriages||{}))if(u<v.partner&&c.marriages[v.partner]?.partner===u)pairs.push([u,v.partner,v.since]);
+    }
+    pairs.sort((a,b)=>a[2]-b[2]);for(const [u,v,since] of pairs)if(!g.marriages[u]&&!g.marriages[v]){g.marriages[u]={partner:v,since};g.marriages[v]={partner:u,since};}
+    this.setGlobal(g);
+  }
   get(id) {
     if (!this.data.has(id)) this.set(id, defaults());
     const config = this.data.get(id);
