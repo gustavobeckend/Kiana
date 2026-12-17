@@ -38,7 +38,7 @@ function profileSvg(data) {
     out+=txt(280,211,Array.from(data.name||'?')[0]||'?',64,'#f5b4d7',700);
   }
   const frame=frames.find(f=>f[0]===data.frame);if(frame&&unlocked(frame,data))out+=art(frame[0]);
-  if(data.status){out+=rect(105,274,350,32,12,'#342737','stroke="#c9adcb" stroke-width="1"')+'<path d="M265 274 L280 264 L295 274" fill="#342737" stroke="#c9adcb"/>'+txt(280,295,short(data.status,48),12,'#f8ecf5',400);}
+  if(data.status){const chars=Array.from(String(data.status).replace(/\s+/g,' ').trim());const lines=[];while(chars.length&&lines.length<3){let n=Math.min(22,chars.length);if(chars.length>n){const space=chars.slice(0,n).lastIndexOf(' ');if(space>8)n=space;}lines.push(chars.splice(0,n).join('').trim());while(chars[0]===' ')chars.shift();}const h=20+lines.length*15;out+='<path d="M369 229 L350 218 L369 211 L369 200 Q369 190 379 190 H526 Q536 190 536 200 V'+(190+h-10)+' Q536 '+(190+h)+' 526 '+(190+h)+' H379 Q369 '+(190+h)+' 369 '+(190+h-10)+' Z" fill="#342737" stroke="#c9adcb" stroke-width="1.4"/>';lines.forEach((line,j)=>out+=txt(452,207+j*15,line,11,'#f8ecf5',400));}
   out+=txt(280,325,short(data.name,32),30,'#fff4fa',700,'middle','clip-path="url(#name)"');
   const lv=progress(data.activity?.xp||0);
   out+=txt(280,353,t('Nível')+' '+fmt(lv.level),15,'#ffacd3',700);
@@ -59,7 +59,6 @@ function profileSvg(data) {
   out+=rect(60,554,440,1,0,'#48364b');
   out+=txt(60,642,'Reputação',15,'#cdb7d0',400,'start');
   out+=txt(500,642,fmt(data.rep||0),16,'#a1ddc1',700,'end');
-  out+=txt(280,689,immune?t("Protegido contra bombas"):t("Sem imunidade a bombas"),13,immune?'#a1ddc1':'#e3afc9',700);
   const activity=data.activity||{xp:0,messages:0,voiceMs:0};
   const activityCards=[{label:'XP',value:fmt(activity.xp)},{label:t('MENSAGENS'),value:fmt(activity.messages)},{label:t('CALL'),value:voiceTime(activity.voiceMs)}];
   activityCards.forEach((c,i)=>{const x=36+i*166;out+=rect(x,710,156,96,17,'#342737')+txt(x+78,739,c.label,12,'#c9adcb',700)+txt(x+78,781,c.value,c.value.length>10?13:c.value.length>7?17:24,'#f8a8d0',700);});
