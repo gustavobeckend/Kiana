@@ -7,11 +7,13 @@ const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o 
 const categories=[
   {name:'Bombas',items:[
     ['bombs','Ativa, desativa e configura bombas, durações, chances, canais e cargos imunes.','bombas','bombas','bombs'],
-    ['leaderboard-bomb','Exibe a classificação de pontos de bombas.','leaderboard-bomb','leaderboard-bomb','leaderboard-bomb','page']
+    ['leaderboard-bomb','Exibe a classificação de pontos de bombas do servidor.','leaderboard-bomb','leaderboard-bomb','leaderboard-bomb','page'],
+    ['leaderboard-global-bomb','Exibe a classificação global de pontos de bombas.','leaderboard-global-bomb','leaderboard-global-bomb','leaderboard-global-bomb','page']
   ]},
   {name:'Atividade e XP',items:[
     ['profile','Exibe o perfil com bombas, pontos, XP, nível, mensagens e tempo em call.','perfil','perfil','profile','user'],
-    ['leaderboard-xp','Exibe o ranking de XP e a progressão dos níveis.','leaderboard-xp','leaderboard-xp','leaderboard-xp','page'],
+    ['leaderboard-xp','Exibe o ranking de XP do servidor.','leaderboard-xp','leaderboard-xp','leaderboard-xp','page'],
+    ['leaderboard-global-xp','Exibe o ranking global de XP.','leaderboard-global-xp','leaderboard-global-xp','leaderboard-global-xp','page'],
     ['leaderboard-call','Exibe o ranking por tempo em call.','leaderboard-call','leaderboard-call','leaderboard-call','page'],
     ['leaderboard-messages','Exibe o ranking por quantidade de mensagens enviadas.','leaderboard-messages','leaderboard-messages','leaderboard-messages','page']
   ]},
