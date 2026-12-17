@@ -1,5 +1,5 @@
 'use strict';
-const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
 const { getStats, ranking, immunity } = require('./stats');
 const { activityStats, activityRanking, voiceTime } = require('./activity');
 const { progress } = require('./levels');
@@ -9,6 +9,7 @@ const { renderProfile } = require('./profile-card');
 const { translator, locale, localizations } = require('./i18n');
 const commands = [
   new SlashCommandBuilder().setName('profile').setNameLocalizations(localizations('profile','perfil','perfil')).setDescription('Mostra o perfil de atividade e bombas de um membro').setDescriptionLocalizations(localizations('Show a member activity and bomb profile','Muestra el perfil de actividad y bombas de un miembro','Mostra o perfil de atividade e bombas de um membro')).setDMPermission(false)
+    .addBooleanOption(o=>o.setName('config').setDescription('Personalizar seu perfil').setRequired(false))
     .addUserOption(o => o.setName('usuario').setNameLocalizations(localizations('user','usuario','usuario')).setDescription('Membro que deseja consultar').setDescriptionLocalizations(localizations('Member to look up','Miembro que deseas consultar','Membro que deseja consultar')).setRequired(false)),
   new SlashCommandBuilder().setName('leaderboard-bomb').setDescription('Ranking de pontos das bombas neste servidor').setDescriptionLocalizations(localizations('Bomb points leaderboard in this server','Clasificación de puntos de bombas del servidor','Ranking de pontos das bombas neste servidor')).setDMPermission(false)
     .addIntegerOption(o => o.setName('pagina').setNameLocalizations(localizations('page','pagina','pagina')).setDescription('Página do ranking').setDescriptionLocalizations(localizations('Leaderboard page','Página de la clasificación','Página do ranking')).setMinValue(1).setRequired(false)),
@@ -27,7 +28,8 @@ function profileEmbed(member, config, activity = {}) {
   const place = ranking(config).findIndex(s => s.id === member.id) + 1;
   const roleText = immune.roles.length ? immune.roles.map(id => '<@&' + id + '>').join(', ') : t("Não possui");
   return {
-    color: 0x5865F2,
+    color: /^#[0-9a-f]{6}$/i.test(config.profileCustom?.[member.id]?.color||'')?parseInt(config.profileCustom[member.id].color.slice(1),16):0x5865F2,
+    ...(config.profileCustom?.[member.id]?.bio?{description:config.profileCustom[member.id].bio}:{}),
     title: member.displayName,
     thumbnail: { url: member.displayAvatarURL({ size: 256 }) },
     fields: [
@@ -76,6 +78,7 @@ function simpleEmbed(config,activity,page,mode){
     footer:{text:t('Página')+' '+data.current+'/'+data.pages}};
 }
 async function handleProfiles(i, store, activityTracker) {
+  if(i.isModalSubmit()&&i.customId==='profile:config'){if(!i.inGuild())return false;const bio=i.fields.getTextInputValue('bio').trim(),color=i.fields.getTextInputValue('color').trim();if(bio.length>160||(color&&!/^#[0-9a-f]{6}$/i.test(color))){await i.reply({content:'Use até 160 caracteres e uma cor hexadecimal válida, como #5865F2.',flags:MessageFlags.Ephemeral});return true;}const cfg=store.get(i.guildId);store.set(i.guildId,{...cfg,profileCustom:{...cfg.profileCustom,[i.user.id]:{bio,color}}});await i.reply({content:'Perfil atualizado.',flags:MessageFlags.Ephemeral});return true;}
   if (!i.isChatInputCommand() || !['profile','leaderboard-bomb','leaderboard-xp','leaderboard-call','leaderboard-messages'].includes(i.commandName)) return false;
   const config=i.guildId?store.get(i.guildId):{};
   const t=translator(config);
@@ -100,6 +103,7 @@ async function handleProfiles(i, store, activityTracker) {
     }
     return true;
   }
+  if(i.options.getBoolean('config')){const p=config.profileCustom?.[i.user.id]||{};const bio=new TextInputBuilder().setCustomId('bio').setLabel('Sobre mim').setStyle(TextInputStyle.Paragraph).setMaxLength(160).setRequired(false);const color=new TextInputBuilder().setCustomId('color').setLabel('Cor do perfil (HEX)').setStyle(TextInputStyle.Short).setMaxLength(7).setRequired(false).setPlaceholder('#F16B9F');if(p.bio)bio.setValue(p.bio);if(p.color)color.setValue(p.color);await i.showModal(new ModalBuilder().setCustomId('profile:config').setTitle('Personalizar perfil').addComponents(new ActionRowBuilder().addComponents(bio),new ActionRowBuilder().addComponents(color)));return true;}
   const user = i.options.getUser('usuario') || i.user;
   await i.deferReply();
   let member;
