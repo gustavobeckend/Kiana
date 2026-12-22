@@ -40,8 +40,9 @@ O sistema começa desativado para evitar punições inesperadas. As bombas só s
 
 ## Perfil e ranking
 
-- `/profile`: card PNG vertical com avatar circular, nome, usuário, bombas recebidas, pontos, posição no ranking, cargos imunes e imunidade automática.
+- `/profile`: card animado WebP (PNG se necessário) com avatar circular, nome, usuário, bombas recebidas, pontos, posição no ranking, cargos imunes e imunidade automática.
 - `/profile usuario:@membro`: consulta outro membro do servidor.
+- `/background`: abre a seleção de fundos animados no Duality.
 - `/leaderboard-bomb`: card PNG horizontal, com o primeiro colocado em destaque à esquerda e a classificação à direita. Ordena por pontos, com desempate por número de bombas e depois ID.
 - `/leaderboard-bomb pagina:2`: consulta as páginas seguintes (10 posições por página; o líder global fica em destaque em todas as páginas).
 
@@ -93,8 +94,9 @@ Exclusões incluem mensagens de bots e webhooks (exceto canal de logs e mensagen
 
 ### Fundos animados de perfil
 
-Os 24 fundos WebP em `assets/profile-backgrounds/` acompanham a moldura
-equipada em qualquer um dos três layouts. Os requisitos de desbloqueio e os
+Os 24 fundos WebP em `assets/profile-backgrounds/` podem ser escolhidos
+separadamente da moldura com o comando `/background`, que abre o Duality.
+Sem uma escolha explícita, o fundo acompanha a moldura equipada. Os requisitos de desbloqueio e os
 IDs existentes são mantidos. No Termux, instale o compositor uma única vez:
 
 ```sh

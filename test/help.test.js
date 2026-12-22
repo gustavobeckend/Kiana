@@ -8,7 +8,7 @@ test('ajuda usa Components V2, categorias e nomes localizados',()=>{
   assert.equal(c.components[0].content,'# Bombas');
   assert.ok(c.components.some(x=>x.content?.includes('/bombas')));
   const menu=c.components.at(-2).components[0];
-  assert.equal(menu.options.length,6);
+  assert.equal(menu.options.length,7);
   assert.equal(menu.options[0].default,true);
   assert.equal(c.components.at(-1).components[0].disabled,true);
   const [disabled]=helpComponents({lang:'en'},'123','abc',1,'en-US',1000000,true);
@@ -25,11 +25,14 @@ test('help rejeita interação sem sessão sem enviar aviso',async()=>{
   assert.equal(ack,1);
 });
 
-test('ajuda lista os 13 comandos, permissões e informações atuais',()=>{
+test('ajuda lista todos os comandos, permissões e informações atuais',()=>{
   const names=categories.flatMap(c=>c.items.map(i=>commandSyntax(i,'pt-BR').name));
-  assert.deepEqual([...names].sort(),['bombas','leaderboard-bomb','perfil','leaderboard-xp','leaderboard-call','leaderboard-messages','xp','lang','reset-user','reset-server','set-log','help','embed'].sort());
+  assert.deepEqual([...new Set(names)].sort(),['bombas','leaderboard-bomb','perfil','leaderboard-xp','leaderboard-call','leaderboard-messages','leaderboard-global-xp','leaderboard-global-bomb','background','moldura','layout','rep','casar','divorciar','xp','lang','reset-user','reset-server','log','help','embed'].sort());
   const page=n=>helpComponents({lang:'pt-br'},'123','abc',n,'pt-BR',1000000)[0].components.map(x=>x.content||'').join('\n');
-  assert.doesNotMatch(page(3),/25 tipos de evento|mediante confirmação|de todo o servidor|de um membro/);assert.match(page(3),/Configura o canal privado de logs\./);assert.match(page(3),/Administrador/);
-  assert.doesNotMatch(page(1),/Os rankings de XP, call e mensagens exigem|3 XP por mensagem/);assert.match(page(4),/\/embed/);assert.match(page(4),/Administrador/);assert.doesNotMatch(page(5),/Os status de jogos|2 horas/);
-  assert.match(page(2),/Gerenciar Servidor e Gerenciar Cargos/);
+  assert.match(page(2),/\/background/);assert.match(page(2),/Duality/);
+  assert.match(page(3),/Gerenciar Servidor e Gerenciar Cargos/);
+  assert.match(page(4),/Configura os logs pelo Duality/);assert.match(page(4),/Administrador/);
+  assert.doesNotMatch(page(1),/Os rankings de XP, call e mensagens exigem|3 XP por mensagem/);
+  assert.match(page(5),/\/embed/);assert.match(page(5),/Administrador/);
+  assert.doesNotMatch(page(6),/Os status de jogos|2 horas/);
 });

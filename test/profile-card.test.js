@@ -92,3 +92,14 @@ test('fundos animados compartilham os IDs das molduras e respeitam desbloqueio',
     assert.match(svg,/Isnou/);
   }
 });
+
+test('background é independente da moldura e respeita requisitos',()=>{
+  const {backgroundId,assetPath}=require('../src/profile-backgrounds');
+  assert.equal(backgroundId({frame:'neon',background:'dupla'}),'dupla');
+  assert.equal(backgroundId({frame:'neon',background:'caos',bombs:1}),'classica');
+  assert.equal(backgroundId({frame:'neon'}),'neon');
+  assert.equal(assetPath('../secret'),null);
+  assert.match(assetPath('dupla'),/dupla\.webp$/);
+  const data=profileData(member(),{immuneRoles:[],profileCustom:{'1':{frame:'neon',background:'dupla'}}});
+  assert.equal(data.frame,'neon');assert.equal(data.background,'dupla');
+});

@@ -9,8 +9,12 @@ const run=promisify(execFile);
 const directory=path.join(__dirname,'..','assets','profile-backgrounds');
 let busy=false, warned=false;
 function backgroundId(data){
-  const frame=frames.find(f=>f[0]===data.frame);
+  const frame=frames.find(f=>f[0]===(data.background||data.frame));
   return frame&&unlocked(frame,data)?frame[0]:'classica';
+}
+function assetPath(id){
+  if(!frames.some(f=>f[0]===id))return null;
+  return path.join(directory,id+'.webp');
 }
 function isWebp(buffer){
   return buffer.length>=12&&buffer.toString('ascii',0,4)==='RIFF'&&buffer.toString('ascii',8,12)==='WEBP';
@@ -49,4 +53,4 @@ async function animateProfile(data,overlay){
     busy=false;
   }
 }
-module.exports={backgroundId,isWebp,animateProfile};
+module.exports={backgroundId,assetPath,isWebp,animateProfile};

@@ -19,6 +19,7 @@ const categories=[
   ]},
   {name:'Perfil',items:[
     ['profile','Personaliza o perfil.','perfil','perfil','profile','config'],
+    ['background','Escolhe o background do perfil pelo Duality.','background','background','background'],
     ['moldura','Exibe ou equipa molduras disponíveis.','moldura','marco','frame','frame'],
     ['layout','Altera o layout do perfil.','layout','diseno','layout','layout'],
     ['rep','Dá reputação a outro membro.','rep','rep','rep','user'],

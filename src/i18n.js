@@ -1,5 +1,8 @@
 'use strict';
 const dict = {
+  "Escolhe o background do perfil pelo Duality.": {"en":"Choose your profile background on Duality.","es":"Elige el fondo de perfil en Duality."},
+  "Escolher background": {"en":"Choose background","es":"Elegir fondo"},
+  "Site indisponível.": {"en":"Website unavailable.","es":"Sitio no disponible."},
   "Imagem excluída": {"en":"Image deleted","es":"Imagen eliminada"},
   "Imagem original": {"en":"Original image","es":"Imagen original"},
   "Uma ou mais imagens não estão mais disponíveis ou excedem o limite de recuperação.": {"en":"One or more images are no longer available or exceed the recovery limit.","es":"Una o más imágenes ya no están disponibles o superan el límite de recuperación."},
