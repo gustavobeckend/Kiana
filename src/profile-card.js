@@ -5,6 +5,18 @@ const { progress } = require('./levels');
 const { pngFromSvg } = require('./leaderboard-card');
 const { translator, locale, langOf } = require('./i18n');
 const {frames,unlocked,art}=require('./profile-frames');
+// Advances (1/1000 em) of the regular/bold DejaVu Sans fonts used by the renderer.
+const advances=[
+[318,401,460,838,636,950,780,275,390,390,500,838,318,361,318,337,636,636,636,636,636,636,636,636,636,636,337,337,838,838,838,531,1000,684,686,698,770,632,575,775,752,295,295,656,557,863,748,787,603,787,695,635,611,732,684,989,685,611,685,390,337,390,838,500,500,613,635,550,635,615,352,635,634,278,278,579,278,974,634,612,635,635,411,521,392,634,592,818,592,592,525,636,337,636,838],
+[348,456,521,838,696,1002,872,306,457,457,523,838,380,415,380,365,696,696,696,696,696,696,696,696,696,696,400,400,838,838,838,580,1000,774,762,734,830,683,683,821,837,372,372,775,637,995,837,850,733,850,770,720,682,812,774,1103,771,724,725,457,365,457,838,500,500,675,716,593,716,678,435,716,712,343,343,665,343,1042,712,687,716,716,493,595,478,712,652,924,645,652,582,712,365,712,838]
+];
+function measureText(s,size,weight=400){
+  const widths=advances[weight>=600?1:0];
+  return Array.from(String(s).normalize('NFD')).reduce((sum,c)=>{
+    if(/\p{Mark}/u.test(c))return sum;
+    return sum+(widths[c.codePointAt(0)-32]??1100);
+  },0)*size/1000*1.055; // breathing room for glyph overhang and shaping
+}
 const esc = s => String(s).replace(/[\u0000-\u001f\u007f\ufffe\uffff]/g,' ').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 function short(s,n) {
   const chars=Array.from(String(s).replace(/[\r\n\t]/g,' '));
@@ -38,9 +50,9 @@ function profileSvg(data) {
   const deep=mix([13,16,29],.17), mid=mix([19,23,37],.40), lit=mix([26,30,48],.58), accent=mix([255,255,255],.65);
   const rect=(x,y,w,h,r,fill,extra='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" ${extra}/>`;
   const line=(x,y,X,Y,opacity=.13)=>`<path d="M${x} ${y} L${X} ${Y}" fill="none" stroke="${accent}" stroke-opacity="${opacity}"/>`;
-  const measure=(s,size)=>Array.from(String(s)).reduce((n,c)=>n+(c===' '?0.34:/[ilI1.,:!|]/.test(c)?.32:/[MW@#]/.test(c)?.88:.59),0)*size;
+  const measure=measureText;
   const txt=(x,y,s,size=13,fill=textColor,weight=400,anchor='start',max=Infinity)=>{
-    size=Math.min(size,max/Math.max(1,measure(s,1)));
+    size=Math.min(size,Math.max(1,max)/Math.max(0.001,measure(s,1,weight)));
     return `<text x="${x}" y="${y}" font-size="${Math.max(1,size)}" fill="${fill}" font-weight="${weight}" text-anchor="${anchor}">${esc(s)}</text>`;
   };
   const wrap=(s,max,limit)=>{
@@ -52,8 +64,8 @@ function profileSvg(data) {
   const rankText=loc('Rank Global','Global Rank','Rango global')+': '+(data.globalRank?'#'+fmt(data.globalRank):t('Sem rank'));
   const rankColors=['#ffd76a','#dce7f5','#e7b78f','#f68ab9','#d99af8','#b4a0ff','#86baff','#78d8e9','#80dfb6','#b3d78a'];
   const rankColor=rankColors[data.globalRank-1]||accent;
-  const rankWidth=Math.min(158,Math.max(83,measure(rankText,11)+20));
-  const rank=(x,y)=>rect(x,y,rankWidth,28,14,'#151928',`fill-opacity=".40" stroke="${rankColor}" stroke-width=".85"`)+txt(x+rankWidth/2,y+18,rankText,11,rankColor,700,'middle',rankWidth-13);
+  const rankWidth=Math.min(220,Math.max(100,Math.ceil(measure(rankText,11,700)+32)));
+  const rank=(x,y)=>rect(x,y,rankWidth,28,14,'#151928',`fill-opacity=".40" stroke="${rankColor}" stroke-width=".85"`)+txt(x+rankWidth/2,y+18,rankText,11,rankColor,700,'middle',rankWidth-32);
   const levelText=t('Nível')+' '+fmt(level.level);
   function avatar(cx,cy,r){
     const transform=`translate(${cx} ${cy}) scale(${r/78}) translate(-280 -190)`;
@@ -63,11 +75,29 @@ function profileSvg(data) {
     s+=equipped?art(frame[0]):`<circle cx="280" cy="190" r="82" fill="none" stroke="${accent}" stroke-width="5"/>`;
     return s+'</g>';
   }
-  function bubble(x,y,w,center=false){
+  const statusWidth=(min,max)=>Math.min(max,Math.max(min,Math.ceil(measure(status,10.5)+24)));
+  const statusLines=w=>{
+    const result=[], chars=Array.from(status), max=w-24;
+    while(chars.length&&result.length<3){
+      let count=1;
+      while(count<chars.length&&measure(chars.slice(0,count+1).join(''),10.5)<=max)count++;
+      if(count<chars.length){let space=chars.slice(0,count).lastIndexOf(' ');if(space>0)count=space;}
+      result.push(chars.splice(0,count).join('').trim());
+      while(chars[0]===' ')chars.shift();
+    }
+    if(chars.length&&result.length){
+      let line=Array.from(result.at(-1));
+      while(line.length&&measure(line.join('')+'…',10.5)>max)line.pop();
+      result[result.length-1]=line.join('')+'…';
+    }
+    return result;
+  };
+  function bubble(x,y,w,center=false,alignAvatar=false){
     if(!status)return '';
-    const lines=wrap(status,Math.max(16,Math.floor((w-16)/5.8)),3), h=lines.length*14+15;
-    let s=rect(x,y,w,h,9,deep,`fill-opacity=".70" stroke="${accent}" stroke-opacity=".30"`);
-    lines.forEach((l,i)=>s+=txt(center?x+w/2:x+10,y+15+i*14,l,10.5,textColor,400,center?'middle':'start',w-16));
+    const lines=statusLines(w), step=14, h=lines.length*step+18;
+    const top=alignAvatar?y-h/2:y;
+    let s=rect(x,top,w,h,9,deep,`fill-opacity=".70" stroke="${accent}" stroke-opacity=".30"`);
+    lines.forEach((l,i)=>s+=txt(center?x+w/2:x+12,top+h/2+(i-(lines.length-1)/2)*step+3.5,l,10.5,textColor,400,center?'middle':'start',w-24));
     return s;
   }
   function marriageText(){
@@ -101,21 +131,24 @@ function profileSvg(data) {
     if(flat)s+=line(x,y,x+w,y,.18)+line(x,y+h,x+w,y+h,.18);
     s+=line(x,y+rh,x+w,y+rh,.15);
     metrics.forEach(([label,value],i)=>{
-      const left=x+i%3*cw+(flat?0:14), cx=horizontal||flat?left:x+(i%3+.5)*cw, yy=y+Math.floor(i/3)*rh, anchor=horizontal||flat?'start':'middle';
-      s+=txt(cx,yy+24,label,10.6,muted,400,anchor,cw-21)+txt(cx,yy+50,value,horizontal?23:20,textColor,700,anchor,cw-21);
+      const pad=flat?12:15, left=x+i%3*cw+pad, cx=horizontal||flat?left:x+(i%3+.5)*cw, yy=y+Math.floor(i/3)*rh, anchor=horizontal||flat?'start':'middle';
+      s+=txt(cx,yy+24,label,10.6,muted,400,anchor,cw-2*pad)+txt(cx,yy+50,value,horizontal?23:20,textColor,700,anchor,cw-2*pad);
     });
     return s;
   }
   function extras(x,y,w){
     const role=data.hasRole?short((data.roleNames||[]).join(', '),40):t('Não possui');
     const rep=fmt(data.rep),roleLabel=t('Cargo imune'), repLabel=t('Reputação');
-    const repW=Math.min(w*.42,measure(repLabel,10.5)+measure(rep,11)+35);
-    const roleX=x+22,roleValueX=roleX+measure(roleLabel,10.5)+8;
+    const repValueW=Math.min(w*.16,Math.max(14,measure(rep,11,700)));
+    const repLabelW=Math.min(w*.20,measure(repLabel,10.5));
+    const repW=20+8+repLabelW+10+repValueW;
+    const roleX=x+26,roleLabelW=Math.min(w*.25,measure(roleLabel,10.5));
+    const roleValueX=roleX+roleLabelW+9, repX=x+w-repW;
     const protectedLabel=data.hasRole||data.automatic?t('Protegido contra bombas'):t('Sem imunidade a bombas');
-    return `<g><title>${esc(protectedLabel)}</title><path d="M${x+8} ${y-12} l6 -3 6 3 v7 q0 5 -6 9 q-6 -4 -6 -9 Z" fill="none" stroke="${muted}" stroke-width="1.2"/><path d="M${x+11} ${y-5} l2 2 4 -4" stroke="${muted}" fill="none" stroke-width="1.1"/></g>`+
-      txt(roleX,y,roleLabel,10.5,muted,400,'start',w*.27)+txt(roleValueX,y,role,11,textColor,700,'start',Math.max(20,x+w-repW-roleValueX-15))+
-      `<path d="M${x+w-repW+7} ${y-15} l3 5 6 1 -4 4 1 6 -6 -3 -5 3 1 -6 -4 -4 6 -1Z" fill="none" stroke="${muted}" stroke-width="1.1"/>`+
-      txt(x+w-repW+19,y,repLabel,10.5,muted,400,'start',repW-30)+txt(x+w,y,rep,11,textColor,700,'end',repW*.34);
+    return `<g transform="translate(${x+1} ${y-14})"><title>${esc(protectedLabel)}</title><path d="M9 0 L17 3 V9 C17 13 13.5 16 9 18 C4.5 16 1 13 1 9 V3 Z" fill="none" stroke="${muted}" stroke-width="1.3" stroke-linejoin="round"/><path d="M5 9 L8 12 L13 6.5" stroke="${muted}" fill="none" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></g>`+
+      txt(roleX,y,roleLabel,10.5,muted,400,'start',roleLabelW)+txt(roleValueX,y,role,11,textColor,700,'start',Math.max(12,repX-roleValueX-16))+
+      `<path d="M${repX+10} ${y-15} l3 5.5 6 1 -4.5 4.5 1 6 -5.5 -3 -5.5 3 1 -6 -4.5 -4.5 6 -1 Z" fill="none" stroke="${muted}" stroke-width="1.2" stroke-linejoin="round"/>`+
+      txt(repX+28,y,repLabel,10.5,muted,400,'start',repLabelW)+txt(x+w,y,rep,11,textColor,700,'end',repValueW);
   }
   function xp(x,y,w,flat=false){
     const next=t('Próximo nível')+' '+fmt(level.level+1), value=fmt(level.current)+' / '+fmt(level.required)+' XP', percent=Math.floor(ratio*100)+'%';
@@ -135,7 +168,7 @@ function profileSvg(data) {
   let H, content='';
   if(horizontal){
     const left=26,right=358,rw=W-right-26;
-    content+=avatar(69,70,35)+bubble(120,49,113,true);
+    content+=avatar(69,70,35)+bubble(126,70,statusWidth(113,Math.min(210,right-126-26)),true,true);
     content+=txt(left,157,short(data.name,32),26,textColor,700,'start',310)+txt(left,180,'@'+short(data.username,40),13,muted,400,'start',310)+rank(left,197);
     content+=txt(left,273,levelText,13,accent,700,'start',70);
     if(married)content+=marriage(92,241,238);
@@ -143,19 +176,20 @@ function profileSvg(data) {
     const section=about(left,316,W-52);content+=section.s;H=section.h?316+section.h+22:316;
   }else if(minimal){
     const x=26,w=W-52;
-    content+=avatar(65,81,31)+txt(120,49,short(data.name,32),25,textColor,700,'start',W-145)+txt(120,68,'@'+short(data.username,40),13,muted,400,'start',W-145)+bubble(120,80,Math.min(210,W-147));
-    const statusRows=status?wrap(status,Math.max(16,Math.floor((Math.min(210,W-147)-16)/5.8)),3).length:0;
+    content+=avatar(65,81,31)+txt(120,49,short(data.name,32),25,textColor,700,'start',W-145)+txt(120,68,'@'+short(data.username,40),13,muted,400,'start',W-145)+bubble(120,80,statusWidth(113,Math.min(260,W-147)),true);
+    const statusRows=status?statusLines(statusWidth(113,Math.min(260,W-147))).length:0;
     const shift=Math.max(0,statusRows-1)*14;
-    content+=txt(120,137+shift,levelText,13,accent,700,'start',78)+rank(186,118+shift);
+    const levelW=Math.min(105,Math.max(64,measure(levelText,13,700)+10));
+    content+=txt(120,137+shift,levelText,13,accent,700,'start',levelW)+rank(120+levelW+10,118+shift);
     let y=163+shift;if(married){content+=marriage(x,y,w,true);y+=54;}
     content+=stats(x,y,w,144,true);y+=172;
     content+=extras(x,y,w);y+=25;content+=xp(x,y,w,true);y+=47;
     const section=about(x,y,w);content+=section.s;H=y+(section.h||0)+22;
   }else{
     const x=26,w=W-52,cx=W/2;
-    content+=avatar(cx,114,43)+bubble(cx+58,96,145,true);
+    content+=avatar(cx,114,43)+bubble(cx+65,114,statusWidth(110,Math.min(172,W-(cx+65)-26)),true,true);
     content+=txt(cx,208,short(data.name,32),27,textColor,700,'middle',w)+txt(cx,232,'@'+short(data.username,40),13,muted,400,'middle',w);
-    const lvw=measure(levelText,13)+14, start=cx-(lvw+rankWidth+10)/2;
+    const lvw=measure(levelText,13,700)+14, start=cx-(lvw+rankWidth+10)/2;
     content+=txt(start,267,levelText,13,accent,700,'start',lvw)+rank(start+lvw+10,249);
     let y=291;if(married){content+=marriage(cx-130,y,260);y+=74;}else y+=9;
     content+=stats(x,y,w,140);y+=165;
