@@ -52,3 +52,21 @@ test('rotulos EN e ES e preferencias salvas continuam funcionando',()=>{
   const en=profileSvg({...fixture,lang:'en',layout:'horizontal'});assert.match(en,/Bombs received/);assert.match(en,/Global XP/);
   const es=profileSvg({...fixture,lang:'es',layout:'minimal'});assert.match(es,/Bombas recibidas/);assert.match(es,/Rango de bombas/);
 });
+
+test('largura dos KPIs, margem do rank e status centralizado nos tres layouts',async()=>{
+  for(const layout of ['classic','horizontal','minimal']){
+    const data={...fixture,layout,globalRank:123456789,place:0,activity:{xp:42006,messages:577,voiceMs:(134*60+15)*60000},status:'Apenas o melhor'};
+    const svg=profileSvg(data);
+    const call=svg.match(/<text x="([^"]+)" y="([^"]+)" font-size="([^"]+)"[^>]*>134h 15min<\/text>/);
+    assert.ok(call,layout);assert.ok(Number(call[3])<23);
+    const rank=svg.match(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="28" rx="14"[^>]*stroke-width=".85"/);
+    assert.ok(rank,layout);assert.ok(Number(rank[3])>=190,layout);
+    const bubble=svg.match(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)" rx="9"[^>]*fill-opacity=".70"/);
+    const status=svg.match(/<text x="([^"]+)" y="([^"]+)" font-size="([^"]+)"[^>]*>Apenas o melhor<\/text>/);
+    assert.ok(bubble&&status,layout);
+    assert.equal(Number(status[1]),Number(bubble[1])+Number(bubble[3])/2);
+    assert.equal(Number(status[2]),Number(bubble[2])+Number(bubble[4])/2+3.5);
+    assert.match(svg,/M9 0 L17 3 V9 C17 13 13.5 16 9 18/);
+    await pngFromSvg(svg);
+  }
+});
