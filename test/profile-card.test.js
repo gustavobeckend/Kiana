@@ -22,6 +22,9 @@ test('perfil sem historico preserva a indicacao de imunidade automatica',()=>{
   assert.match(profileSvg(data),/Sem rank/);assert.match(profileSvg(data),/Protegido contra bombas/);
   assert.match(profileSvg(profileData(member(),config)),/Sem imunidade a bombas/);
 });
+// Valid 1x1 PNG whose Base64 contains the literal substring NaN.
+const avatarWithNaN='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABHJhTmQANaNALiA9hQAAAAtJREFUeJxj+A8EAAn7A/37XmsrAAAAAElFTkSuQmCC';
+const withoutImagePayloads=svg=>svg.replace(/(xlink:href="data:image\/png;base64,)[A-Za-z0-9+/=]+(?=")/g,'$1');
 const fixture={lang:'pt',name:'Isnou',username:'snow.iy',frame:'level10',globalRank:3,bombs:128,points:4820,place:12,
   activity:{xp:29328,messages:6486,voiceMs:(32*60+54)*60000},hasRole:true,roleNames:['Staff'],rep:87,
   status:'Sempre em boa companhia.',bio:'Gosto de conversar, jogar e passar um tempo com quem eu amo.',
@@ -37,8 +40,10 @@ for(const [layout,width] of [['classic',1052],['horizontal',1628],['minimal',121
   test(layout+' aceita dados opcionais vazios e status longo sem falhar',async()=>{
     const base={...fixture,layout,marriage:null,bio:'',status:'',hasRole:false,roleNames:[],name:'A'.repeat(80),username:'B'.repeat(80)};
     const empty=profileSvg(base);assert.doesNotMatch(empty,/maivx|Sobre mim/);assert.match(empty,/Não possui/);
-    const full=profileSvg({...base,status:'Uma mensagem de status bem longa que deve ficar dentro do balão sem quebrar o layout',bio:'bio '.repeat(35)});
-    assert.doesNotMatch(full,/NaN|Infinity/);await pngFromSvg(full);
+    const full=profileSvg({...base,avatar:avatarWithNaN,status:'Uma mensagem de status bem longa que deve ficar dentro do balão sem quebrar o layout',bio:'bio '.repeat(35)});
+    assert.ok(full.includes(avatarWithNaN));
+    assert.match(full,/NaN/); // The embedded image is not an SVG numeric value.
+    assert.doesNotMatch(withoutImagePayloads(full),/NaN|Infinity/);await pngFromSvg(full);
   });
 }
 test('rotulos EN e ES e preferencias salvas continuam funcionando',()=>{
