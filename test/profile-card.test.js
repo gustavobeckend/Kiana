@@ -1,43 +1,49 @@
 'use strict';
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { profileData, profileSvg } = require('../src/profile-card');
-const { pngFromSvg } = require('../src/leaderboard-card');
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {profileData,profileSvg}=require('../src/profile-card');
+const {pngFromSvg}=require('../src/leaderboard-card');
 function member(overrides={}) {
-  return { id:'1',displayName:'Isnou <&>',user:{username:'isnou',bot:false},guild:{ownerId:'owner'},moderatable:true,
-    roles:{cache:new Map([['staff',{name:'Staff'}]])},...overrides };
+  return {id:'1',displayName:'Isnou <&>',user:{username:'isnou',bot:false},guild:{ownerId:'owner'},moderatable:true,
+    roles:{cache:new Map([['staff',{name:'Staff'}]])},...overrides};
 }
-test('perfil preserva estatisticas, ranking e cargo imune',()=>{
+test('perfil preserva estatisticas, ranking, cargo imune e escape XML',()=>{
   const config={immuneRoles:['staff'],stats:{'1':{bombs:17,points:846},'2':{bombs:20,points:1240}}};
   const data=profileData(member(),config);
-  assert.equal(data.bombs,17);
-  assert.equal(data.points,846);
-  assert.equal(data.place,2);
-  assert.equal(data.hasRole,true);
-  assert.deepEqual(data.roleNames,['Staff']);
-  assert.equal(data.automatic,false);
-  const svg=profileSvg(data);
-  assert.match(svg,/Isnou &lt;&amp;&gt;/);
-  assert.match(svg,/Protegido contra bombas/);
+  assert.equal(data.bombs,17);assert.equal(data.points,846);assert.equal(data.place,2);
+  assert.equal(data.hasRole,true);assert.deepEqual(data.roleNames,['Staff']);assert.equal(data.automatic,false);
+  const svg=profileSvg(data);assert.match(svg,/Isnou &lt;&amp;&gt;/);assert.match(svg,/Protegido contra bombas/);
 });
-test('perfil sem historico e imunidade automatica',()=>{
+test('perfil sem historico preserva a indicacao de imunidade automatica',()=>{
   const config={immuneRoles:[]};
   const data=profileData(member({moderatable:false}),config);
-  assert.equal(data.bombs,0);
-  assert.equal(data.points,0);
-  assert.equal(data.place,0);
-  assert.equal(data.hasRole,false);
-  assert.equal(data.automatic,true);
-  assert.match(profileSvg(data),/Sem rank/);
-  assert.match(profileSvg(data),/Protegido contra bombas/);
+  assert.equal(data.bombs,0);assert.equal(data.points,0);assert.equal(data.place,0);
+  assert.equal(data.hasRole,false);assert.equal(data.automatic,true);
+  assert.match(profileSvg(data),/Sem rank/);assert.match(profileSvg(data),/Protegido contra bombas/);
   assert.match(profileSvg(profileData(member(),config)),/Sem imunidade a bombas/);
 });
-test('perfil renderiza PNG vertical',async()=>{
-  const data=profileData(member(),{immuneRoles:['staff']},{'1':{messages:10,voiceMs:120000}});
-  assert.equal(data.activity.xp,40);
-  assert.match(profileSvg(data),/MENSAGENS/);
-  const png=await pngFromSvg(profileSvg(data));
-  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
-  assert.equal(png.readUInt32BE(16),560);
-  assert.equal(png.readUInt32BE(20),940);
+const fixture={lang:'pt',name:'Isnou',username:'snow.iy',frame:'level10',globalRank:3,bombs:128,points:4820,place:12,
+  activity:{xp:29328,messages:6486,voiceMs:(32*60+54)*60000},hasRole:true,roleNames:['Staff'],rep:87,
+  status:'Sempre em boa companhia.',bio:'Gosto de conversar, jogar e passar um tempo com quem eu amo.',
+  marriage:{since:Date.UTC(2025,9,22),partner:'2'},partnerName:'maivx'};
+for(const [layout,width] of [['classic',1052],['horizontal',1628],['minimal',1216]]) {
+  test(layout+' renderiza os seis KPIs, casamento, XP, reputacao e bio',async()=>{
+    const svg=profileSvg({...fixture,layout});
+    for(const term of ['Bombas recebidas','Rank bombas','XP global','Mensagens','Tempo em call','Reputação','Staff','maivx','Próximo nível 24','1.728 / 2.400 XP','72%','Sobre mim'])assert.ok(svg.includes(term),term);
+    const png=await pngFromSvg(svg);
+    assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+    assert.equal(png.readUInt32BE(16),width);assert.ok(png.readUInt32BE(20)>500);
+  });
+  test(layout+' aceita dados opcionais vazios e status longo sem falhar',async()=>{
+    const base={...fixture,layout,marriage:null,bio:'',status:'',hasRole:false,roleNames:[],name:'A'.repeat(80),username:'B'.repeat(80)};
+    const empty=profileSvg(base);assert.doesNotMatch(empty,/maivx|Sobre mim/);assert.match(empty,/Não possui/);
+    const full=profileSvg({...base,status:'Uma mensagem de status bem longa que deve ficar dentro do balão sem quebrar o layout',bio:'bio '.repeat(35)});
+    assert.doesNotMatch(full,/NaN|Infinity/);await pngFromSvg(full);
+  });
+}
+test('rotulos EN e ES e preferencias salvas continuam funcionando',()=>{
+  const memberData=profileData(member(),{immuneRoles:[],profileCustom:{'1':{layout:'minimal',color:'#123456',status:'hi',bio:'hello'}},lang:'en'});
+  assert.equal(memberData.layout,'minimal');assert.equal(memberData.color,'#123456');
+  const en=profileSvg({...fixture,lang:'en',layout:'horizontal'});assert.match(en,/Bombs received/);assert.match(en,/Global XP/);
+  const es=profileSvg({...fixture,lang:'es',layout:'minimal'});assert.match(es,/Bombas recibidas/);assert.match(es,/Rango de bombas/);
 });
