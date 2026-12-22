@@ -90,3 +90,23 @@ Logs usam Components V2 com contêiner da Kiana, cabeçalho por evento, metadado
 A presença global da Kiana exibe uma única atividade por vez, alternando a cada duas horas entre jogo, frase personalizada, transmissão e frase personalizada (a primeira atividade pode ser uma transmissão). Cada lista é sorteada sem repetir títulos ou frases até esgotar suas opções. A atividade Streaming é apenas visual e usa um endereço público da Twitch, não transmite conteúdo real. Reiniciar o processo reinicia a rotação.
 
 Exclusões incluem mensagens de bots e webhooks (exceto canal de logs e mensagens de sistema). Com logs de exclusão habilitados, imagens PNG/JPEG/GIF/WebP do CDN do Discord podem ser recuperadas por cache temporário de 15 minutos, limitado a 32 MiB de imagens concluídas e três downloads preventivos simultâneos. Até quatro imagens de até 8 MiB por mensagem podem ser recuperadas; a recriação PNG inclui uma prévia compatível, e as imagens originais recuperadas são anexadas ao log. Não há garantia de recuperação após expiração do CDN/cache ou reinício.
+
+### Fundos animados de perfil
+
+Os 24 fundos WebP em `assets/profile-backgrounds/` acompanham a moldura
+equipada em qualquer um dos três layouts. Os requisitos de desbloqueio e os
+IDs existentes são mantidos. No Termux, instale o compositor uma única vez:
+
+```sh
+pkg install imagemagick
+```
+
+O comando de perfil combina o fundo e o card com ImageMagick, sem esticar a
+animação. O resultado é um WebP animado, limitado a 800 pixels no maior lado
+e 8 MiB. Se o compositor não estiver disponível, estiver ocupado ou falhar,
+o perfil continua sendo enviado em PNG. Para desativar a animação, use
+`PROFILE_ANIMATED=0` no ambiente do bot.
+
+Os 14 fundos gratuitos e de conquistas podem ser regenerados pelo script
+`tools/generate-profile-backgrounds.cjs` com Node.js, `@napi-rs/canvas` e
+FFmpeg disponíveis no ambiente de desenvolvimento (não necessários no bot).

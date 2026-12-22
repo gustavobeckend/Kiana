@@ -70,3 +70,25 @@ test('largura dos KPIs, margem do rank e status centralizado nos tres layouts',a
     await pngFromSvg(svg);
   }
 });
+
+test('fundos animados compartilham os IDs das molduras e respeitam desbloqueio',()=>{
+  const {frames}=require('../src/profile-frames');
+  const {backgroundId,isWebp}=require('../src/profile-backgrounds');
+  const fs=require('node:fs'),path=require('node:path');
+  assert.equal(frames.length,24);
+  for(const [id] of frames){
+    const bytes=fs.readFileSync(path.join(__dirname,'../assets/profile-backgrounds',id+'.webp'));
+    assert.ok(isWebp(bytes),id);
+    assert.ok(bytes.includes(Buffer.from('ANMF')),id);
+  }
+  assert.equal(backgroundId({frame:'caos',bombs:1}),'classica');
+  assert.equal(backgroundId({frame:'caos',bombs:100}),'caos');
+  for(const layout of ['classic','horizontal','minimal']){
+    const data={...fixture,layout,frame:'neon'};
+    assert.equal(backgroundId(data),'neon');
+    const svg=profileSvg(data,{transparent:true});
+    assert.doesNotMatch(svg,/fill="url\(#body\)"/);
+    assert.match(svg,/XP global/);
+    assert.match(svg,/Isnou/);
+  }
+});
