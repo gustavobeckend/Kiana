@@ -28,13 +28,13 @@ function short(s,n) {
   const chars=Array.from(String(s).replace(/[\r\n\t]/g,' '));
   return chars.length>n?chars.slice(0,n-1).join('')+'…':chars.join('');
 }
-function profileData(member, config, activity={}) {
+function profileData(member, config, activity={}, guildActivity={}) {
   const t=translator(config);
   const stats=getStats(config,member.id);
   const immune=immunity(member,config);
   const place=ranking(config).findIndex(p=>p.id===member.id)+1;
   const roleNames=immune.roles.map(id=>member.roles.cache.get(id)?.name||t("Cargo imune"));
-  return { globalRank:activityRanking(activity).findIndex(p=>p.id===member.id)+1, activity:activityStats(activity,member.id), lang:langOf(config), name:member.displayName, username:member.user.username, bombs:stats.bombs, points:stats.points, place,
+  return { serverRank:activityRanking(guildActivity).findIndex(p=>p.id===member.id)+1, globalRank:activityRanking(activity).findIndex(p=>p.id===member.id)+1, activity:activityStats(activity,member.id), lang:langOf(config), name:member.displayName, username:member.user.username, bombs:stats.bombs, points:stats.points, place,
     layout:config.profileCustom?.[member.id]?.layout||'classic',marriage:config.marriages?.[member.id],marriageDays:config.marriages?.[member.id]?Math.floor((Date.now()-config.marriages[member.id].since)/86400000):0,frame:config.profileCustom?.[member.id]?.frame||'classica',background:config.profileCustom?.[member.id]?.background||'',joined:member.joinedAt?.toLocaleDateString(locale(config))||'',status:config.profileCustom?.[member.id]?.status||'',rep:config.profileRep?.[member.id]||0,bio:config.profileCustom?.[member.id]?.bio||'',color:config.profileCustom?.[member.id]?.color||'',hasRole:roleNames.length>0, roleNames, automatic:immune.automatic };
 }
 function profileSvg(data, {transparent=false,still=false}={}) {
@@ -128,7 +128,7 @@ function profileSvg(data, {transparent=false,still=false}={}) {
   }
   const activity=data.activity||{};
   const metrics=[
-    [t('Bombas recebidas'),fmt(data.bombs)],[t('Pontos'),fmt(data.points)],[loc('Rank bombas','Bomb rank','Rango de bombas'),data.place?'#'+fmt(data.place):t('Sem rank')],
+    [t('Bombas recebidas'),fmt(data.bombs)],[t('Pontos'),fmt(data.points)],[t('Rank XP servidor'),data.serverRank?'#'+fmt(data.serverRank):t('Sem rank')],
     [loc('XP global','Global XP','XP global'),fmt(activity.xp)],[t('Mensagens'),fmt(activity.messages)],[t('Tempo em call'),voiceTime(activity.voiceMs||0)]
   ];
   function stats(x,y,w,h,flat=false){
@@ -234,7 +234,7 @@ async function spouseName(member,id){
   });
 }
 async function renderProfile(member,config,activity={},options={}) {
-  const data=profileData(member,config,activity);
+  const data=profileData(member,config,activity,options.guildActivity);
   const [avatar,partner]=await Promise.all([avatarData(member),data.marriage?spouseName(member,data.marriage.partner):null]);
   if(avatar)data.avatar=avatar;
   if(partner)data.partnerName=partner;

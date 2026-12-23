@@ -29,12 +29,13 @@ new SlashCommandBuilder().setName('moldura').setNameLocalizations(localizations(
   new SlashCommandBuilder().setName('leaderboard-messages').setDescription('Ranking de mensagens enviadas neste servidor').setDescriptionLocalizations(localizations('Messages sent leaderboard in this server','Clasificación de mensajes enviados del servidor','Ranking de mensagens enviadas neste servidor')).setDMPermission(false)
     .addIntegerOption(o => o.setName('pagina').setNameLocalizations(localizations('page','pagina','pagina')).setDescription('Página do ranking').setDescriptionLocalizations(localizations('Leaderboard page','Página de la clasificación','Página do ranking')).setMinValue(1).setRequired(false))
 ];
-function profileEmbed(member, config, activity = {}) {
+function profileEmbed(member, config, activity = {}, guildActivity = {}) {
   const t=translator(config),format=n=>n.toLocaleString(locale(config));
   const stats = getStats(config, member.id);
   const xp=activityStats(activity,member.id);
   const immune = immunity(member, config);
-  const place = ranking(config).findIndex(s => s.id === member.id) + 1;
+  const place = activityRanking(guildActivity).findIndex(s => s.id === member.id) + 1;
+  const globalPlace = activityRanking(activity).findIndex(s => s.id === member.id) + 1;
   const roleText = immune.roles.length ? immune.roles.map(id => '<@&' + id + '>').join(', ') : t("Não possui");
   return {
     color: /^#[0-9a-f]{6}$/i.test(config.profileCustom?.[member.id]?.color||'')?parseInt(config.profileCustom[member.id].color.slice(1),16):0x5865F2,
@@ -44,8 +45,9 @@ function profileEmbed(member, config, activity = {}) {
     fields: [
       { name: t("Bombas recebidas"), value: format(stats.bombs), inline: true },
       { name: t("Pontos"), value: format(stats.points), inline: true },
-      { name: t("Posição"), value: place ? '#' + format(place) : t("Sem classificação"), inline: true },
+      { name: t("Rank XP servidor"), value: place ? '#' + format(place) : t("Sem rank"), inline: true },
       { name: t("Cargo imune"), value: roleText },
+      { name: t("Rank Global"), value: globalPlace ? '#' + format(globalPlace) : t("Sem rank"), inline: true },
       {name:'Reputação',value:String(config.profileRep?.[member.id]||0),inline:true},{name:'Entrada no servidor',value:member.joinedAt?.toLocaleDateString(locale(config))||'Não disponível'},{name:'Status',value:config.profileCustom?.[member.id]?.status||'Não definido'},
       { name:'XP',value:format(xp.xp),inline:true },
       { name:t('Nível'),value:format(progress(xp.xp).level),inline:true },
@@ -142,14 +144,15 @@ async function handleProfiles(i, store, activityTracker) {
   const currentConfig = {...store.global(),lang:local.lang,immuneRoles:[]};
   activityTracker?.tick();
   const activity=activityTracker?.globalData()||{};
+  const guildActivity=activityTracker?.guildData(i.guildId)||{};
   try {
-    const png = await renderProfile(member, currentConfig, activity,{format:process.env.PROFILE_DISCORD_FORMAT==='webp'?'webp':'gif'});
+    const png = await renderProfile(member, currentConfig, activity,{guildActivity,format:process.env.PROFILE_DISCORD_FORMAT==='webp'?'webp':'gif'});
     const {isWebp,isGif}=require('./profile-backgrounds');
     const name = isGif(png)?'profile.gif':isWebp(png)?'profile.webp':'profile.png';
     await i.editReply({ files: [{ attachment: png, name, description: t('Perfil de bombas de')+' ' + member.displayName }], allowedMentions });
   } catch (error) {
     console.error('Falha ao renderizar profile:', error.message);
-    await i.editReply({ embeds: [profileEmbed(member, currentConfig, activity)], allowedMentions });
+    await i.editReply({ embeds: [profileEmbed(member, currentConfig, activity,guildActivity)], allowedMentions });
   }
   return true;
 }

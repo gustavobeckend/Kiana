@@ -48,10 +48,12 @@ test('imunidade de perfil nao depende de timeout temporario', () => {
 test('perfil e leaderboard com dados e paginas', () => {
   const config = {...defaults(),immuneRoles:['staff'],stats:Object.fromEntries(Array.from({length:12},(_,i)=>[String(i+1),{points:(12-i)*10,bombs:i+1}]))};
   const member = {id:'1',displayName:'Jogador',displayAvatarURL:()=> 'https://example.com/avatar.png',user:{bot:false},guild:{ownerId:'o'},moderatable:true,roles:{cache:new Set(['staff'])}};
-  const profile = profileEmbed(member,config);
+  const profile = profileEmbed(member,config,{'1':{messages:5},'2':{messages:10}},{'1':{messages:2}});
   assert.equal(profile.title,'Jogador');
   assert.equal(profile.fields[1].value,'120');
+  assert.equal(profile.fields[2].name,'Rank XP servidor');
   assert.equal(profile.fields[2].value,'#1');
+  assert.equal(profile.fields[4].value,'#2');
   assert.equal(profile.fields[3].value,'<@&staff>');
   const second = leaderboardEmbed(config,2);
   assert.match(second.description,/11\.\*\* <@11>/);

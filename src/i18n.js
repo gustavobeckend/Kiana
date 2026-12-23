@@ -590,6 +590,14 @@ const dict = {
     "en": "POSITION",
     "es": "POSICIÓN"
   },
+  "Rank XP servidor": {
+    "en": "Server XP rank",
+    "es": "Rango XP servidor"
+  },
+  "Rank Global": {
+    "en": "Global Rank",
+    "es": "Rango global"
+  },
   "Sem rank": {
     "en": "Unranked",
     "es": "Sin rango"

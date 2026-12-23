@@ -25,14 +25,14 @@ test('perfil sem historico preserva a indicacao de imunidade automatica',()=>{
 // Valid 1x1 PNG whose Base64 contains the literal substring NaN.
 const avatarWithNaN='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABHJhTmQANaNALiA9hQAAAAtJREFUeJxj+A8EAAn7A/37XmsrAAAAAElFTkSuQmCC';
 const withoutImagePayloads=svg=>svg.replace(/(xlink:href="data:image\/png;base64,)[A-Za-z0-9+/=]+(?=")/g,'$1');
-const fixture={lang:'pt',name:'Isnou',username:'snow.iy',frame:'level10',globalRank:3,bombs:128,points:4820,place:12,
+const fixture={lang:'pt',name:'Isnou',username:'snow.iy',frame:'level10',globalRank:3,serverRank:12,bombs:128,points:4820,place:12,
   activity:{xp:29328,messages:6486,voiceMs:(32*60+54)*60000},hasRole:true,roleNames:['Staff'],rep:87,
   status:'Sempre em boa companhia.',bio:'Gosto de conversar, jogar e passar um tempo com quem eu amo.',
   marriage:{since:Date.UTC(2025,9,22),partner:'2'},partnerName:'maivx'};
 for(const [layout,width] of [['classic',1052],['horizontal',1628],['minimal',1216]]) {
   test(layout+' renderiza os seis KPIs, casamento, XP, reputacao e bio',async()=>{
     const svg=profileSvg({...fixture,layout});
-    for(const term of ['Bombas recebidas','Rank bombas','XP global','Mensagens','Tempo em call','Reputação','Staff','maivx','Próximo nível 24','1.728 / 2.400 XP','72%','Sobre mim'])assert.ok(svg.includes(term),term);
+    for(const term of ['Bombas recebidas','Rank XP servidor','XP global','Mensagens','Tempo em call','Reputação','Staff','maivx','Próximo nível 24','1.728 / 2.400 XP','72%','Sobre mim'])assert.ok(svg.includes(term),term);
     const png=await pngFromSvg(svg);
     assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
     assert.equal(png.readUInt32BE(16),width);assert.ok(png.readUInt32BE(20)>500);
@@ -49,8 +49,8 @@ for(const [layout,width] of [['classic',1052],['horizontal',1628],['minimal',121
 test('rotulos EN e ES e preferencias salvas continuam funcionando',()=>{
   const memberData=profileData(member(),{immuneRoles:[],profileCustom:{'1':{layout:'minimal',color:'#123456',status:'hi',bio:'hello'}},lang:'en'});
   assert.equal(memberData.layout,'minimal');assert.equal(memberData.color,'#123456');
-  const en=profileSvg({...fixture,lang:'en',layout:'horizontal'});assert.match(en,/Bombs received/);assert.match(en,/Global XP/);
-  const es=profileSvg({...fixture,lang:'es',layout:'minimal'});assert.match(es,/Bombas recibidas/);assert.match(es,/Rango de bombas/);
+  const en=profileSvg({...fixture,lang:'en',layout:'horizontal'});assert.match(en,/Bombs received/);assert.match(en,/Global XP/);assert.match(en,/Server XP rank/);
+  const es=profileSvg({...fixture,lang:'es',layout:'minimal'});assert.match(es,/Bombas recibidas/);assert.match(es,/Rango XP servidor/);
 });
 
 test('largura dos KPIs, margem do rank e status centralizado nos tres layouts',async()=>{
@@ -140,5 +140,22 @@ test('variantes verticais dos 24 backgrounds e cobertura sem faixas',()=>{
   for(const layout of ['classic','horizontal','minimal']){
     const svg=profileSvg({...fixture,layout,background:'neon'},{still:true});
     assert.match(svg,/preserveAspectRatio="xMidYMid slice"/);
+  }
+});
+
+ test('rank do servidor usa o XP local, não as bombas nem o XP global',()=>{
+  const config={immuneRoles:[],stats:{'1':{bombs:9,points:99}}};
+  const global={'1':{messages:100},'other':{messages:200},'third':{messages:300}};
+  const guild={'1':{messages:10,earnedXp:100},'local':{messages:99,earnedXp:20}};
+  const otherGuild={'1':{messages:1},'local':{messages:2}};
+  const data=profileData(member(),config,global,guild);
+  assert.equal(data.serverRank,1);assert.equal(data.globalRank,3);
+  assert.equal(profileData(member(),config,global,otherGuild).serverRank,2);
+  assert.equal(profileData(member(),config,global,{}).serverRank,0);
+  for(const layout of ['classic','horizontal','minimal']){
+    const svg=profileSvg({...data,layout});
+    assert.match(svg,/Rank Global: #3/);assert.match(svg,/Rank XP servidor<\/text><text[^>]*>#1<\/text>/);
+    assert.doesNotMatch(svg,/Rank bombas/);
+    assert.match(profileSvg({...data,layout,serverRank:0}),/Rank XP servidor<\/text><text[^>]*>Sem rank<\/text>/);
   }
 });
