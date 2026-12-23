@@ -45,11 +45,11 @@ test('sincronizacao substitui comandos antigos globais e locais',async()=>{
   assert.deepEqual(calls,[['global',['profile','leaderboard-bomb','leaderboard-xp']],['a',[]],['b',[]]]);
   assert.ok(logs.every(s=>s.includes('/queue')));
   calls.length=0;await syncCommands(client,entries,'a',()=>{});
-  assert.deepEqual(calls,[['a',['profile','leaderboard-bomb','leaderboard-xp']],['global',[]],['b',[]]]);
+  assert.deepEqual(calls,[['a',['profile','leaderboard-bomb','leaderboard-xp']],['global',[]]]);
 });
 test('comandos locais sao limpos mesmo se sincronizacao global falhar',async()=>{
-  let cleared=false;
-  const client={application:{id:'app',commands:{fetch:async()=>{throw Error('global indisponivel');}}},guilds:{cache:new Map([['g',{id:'g',commands:{fetch:async()=>new Map(),set:async()=>{cleared=true;}}}]])}};
+  let cleared=false;const remaining=new Map([['old',{id:'old',name:'old'}]]);
+  const client={application:{id:'app',commands:{fetch:async()=>{throw Error('global indisponivel');}}},guilds:{cache:new Map([['g',{id:'g',commands:{fetch:async()=>remaining,set:async()=>{cleared=true;remaining.clear();}}}]])}};
   await assert.rejects(()=>syncCommands(client,[],undefined,()=>{}),/global indisponivel/);
   assert.equal(cleared,true);
 });

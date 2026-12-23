@@ -8,7 +8,10 @@ const {frames,unlocked,art}=require('./profile-frames');
 const {animateProfile,stillBackground,backgroundId,isWebp,isGif}=require('./profile-backgrounds');
 const {ProfileCache}=require('./profile-cache');
 const {createHash}=require('node:crypto');
-const avatars=new ProfileCache(6*1024*1024,96,15*60000);
+const {avatarCache}=require('./avatar-cache');
+const {cardDisk}=require('./disk-cache');
+const {renderFingerprint}=require('./render-fingerprint');
+const {count}=require('./performance');
 const overlays=new ProfileCache(8*1024*1024,32,5*60000);
 const cards=new ProfileCache(24*1024*1024,24,5*60000);
 const partnerNames=new ProfileCache(64*1024,128,60000);
@@ -211,20 +214,7 @@ function profileSvg(data, {transparent=false,still=false}={}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W*2}" height="${H*2}" viewBox="0 0 ${W} ${H}" font-family="DejaVu Sans">${defs}<g clip-path="url(#card)">${backgroundLayer}${content}</g></svg>`;
 }
 async function avatarData(member){
-  try{
-    const url=member.displayAvatarURL({extension:'png',forceStatic:true,size:256});
-    if(new URL(url).hostname!=='cdn.discordapp.com')return null;
-    return await avatars.load(url,async()=>{
-      try{
-        const response=await fetch(url,{signal:AbortSignal.timeout(5000),redirect:'error'});
-        if(!response.ok||!response.headers.get('content-type')?.startsWith('image/png'))return null;
-        if(Number(response.headers.get('content-length'))>1024000){await response.body?.cancel();return null;}
-        const chunks=[];let total=0;
-        for await(const chunk of response.body){total+=chunk.length;if(total>1024000)return null;chunks.push(chunk);}
-        return 'data:image/png;base64,'+Buffer.concat(chunks).toString('base64');
-      }catch{return null;}
-    });
-  }catch{return null;}
+  try{return await avatarCache.get(member.displayAvatarURL({extension:'png',forceStatic:true,size:256}));}catch{return null;}
 }
 async function spouseName(member,id){
   const cached=member.guild?.members?.cache?.get(id);
@@ -234,22 +224,48 @@ async function spouseName(member,id){
     catch{try{const partner=await member.client.users.fetch(id);return partner.globalName||partner.username;}catch{return null;}}
   });
 }
-async function renderProfile(member,config,activity={},options={}) {
+function validCard(buffer,animated,format){
+  if(!Buffer.isBuffer(buffer))return false;
+  if(animated)return buffer.length<=8*1024*1024&&(format==='gif'?isGif(buffer):isWebp(buffer)&&buffer.includes(Buffer.from('ANMF')));
+  return buffer.length>24&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+}
+async function profileRenderData(member,config,activity,options){
   const data=profileData(member,config,activity,options.guildActivity);
   const [avatar,partner]=await Promise.all([avatarData(member),data.marriage?spouseName(member,data.marriage.partner):null]);
   if(avatar)data.avatar=avatar;
   if(partner)data.partnerName=partner;
+  return data;
+}
+function renderOverlay(svg){return overlays.load(createHash('sha256').update(svg).digest('hex'),()=>pngFromSvg(svg),{cacheIf:Buffer.isBuffer});}
+async function prewarmProfile(member,config,activity={},options={}){
+  if(process.env.PROFILE_ANIMATED==='0')return null;
+  const data=await profileRenderData(member,config,activity,options);
+  return renderOverlay(profileSvg(data,{transparent:true}));
+}
+async function renderProfile(member,config,activity={},options={}){
+  const data=await profileRenderData(member,config,activity,options);
   const animated=process.env.PROFILE_ANIMATED!=='0'&&!options.staticOnly&&!options.overlayOnly;
   const svg=profileSvg(data,{transparent:!!options.overlayOnly||animated,still:!options.overlayOnly&&!animated});
   // The hash includes every visible datum (including marriage minutes), frame and avatar.
   // Include background and format separately because the overlay itself is transparent.
-  const key=createHash('sha256').update(JSON.stringify([backgroundId(data),options.overlayOnly?'overlay':animated?(options.format||'webp'):'png'])).update(svg).digest('hex');
+  const revision=await renderFingerprint(data,animated);
+  const key=createHash('sha256').update(JSON.stringify([revision,backgroundId(data),options.overlayOnly?'overlay':animated?(options.format||'webp'):'png'])).update(svg).digest('hex');
   const result=await cards.load(key,async()=>{
-    if(!animated)return pngFromSvg(svg);
-    try{return await animateProfile(data,await overlays.load(createHash("sha256").update(svg).digest("hex"),()=>pngFromSvg(svg),{cacheIf:Buffer.isBuffer}),options);}
-    catch(error){console.warn('Falha na animação do perfil:',error.message);return null;}
-  },{cacheIf:value=>Buffer.isBuffer(value)&&(!animated||isGif(value)||isWebp(value)),maxPending:8});
+    const persistent=!options.overlayOnly;
+    if(persistent){
+      const cached=await cardDisk.get(key);
+      if(cached&&validCard(cached,animated,options.format)){count('cardDiskHit');return cached;}
+      if(cached)await cardDisk.discard(key);
+    }
+    let rendered;
+    if(!animated)rendered=await pngFromSvg(svg);
+    else try{
+      rendered=await animateProfile(data,await renderOverlay(svg),options);
+    }catch(error){console.warn('Falha na animação do perfil:',error.message);return null;}
+    if(persistent&&validCard(rendered,animated,options.format))await cardDisk.put(key,rendered);
+    return rendered;
+  },{cacheIf:value=>validCard(value,animated,options.format),maxPending:8});
   // Do not cache a temporary PNG under the animated key when the compositor is busy.
-  return result||pngFromSvg(profileSvg(data,{transparent:!!options.overlayOnly,still:!options.overlayOnly}));
+  return result||(options.prewarm?null:pngFromSvg(profileSvg(data,{transparent:!!options.overlayOnly,still:!options.overlayOnly})));
 }
-module.exports={profileData,profileSvg,renderProfile};
+module.exports={profileData,profileSvg,renderProfile,prewarmProfile};

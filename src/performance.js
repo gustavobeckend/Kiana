@@ -4,8 +4,8 @@ const metrics=new Map();
 function metric(name){let value=metrics.get(name);if(!value){value={count:0,totalMs:0,maxMs:0,failures:0};metrics.set(name,value);}return value;}
 function count(name){metric(name).count++;}
 async function timed(name,fn){
-  const start=performance.now(),m=metric(name);m.count++;
-  try{return await fn();}catch(error){m.failures++;throw error;}finally{const elapsed=performance.now()-start;m.totalMs+=elapsed;m.maxMs=Math.max(m.maxMs,elapsed);}
+  const start=performance.now();let failed=false;
+  try{return await fn();}catch(error){failed=true;throw error;}finally{const m=metric(name),elapsed=performance.now()-start;m.count++;if(failed)m.failures++;m.totalMs+=elapsed;m.maxMs=Math.max(m.maxMs,elapsed);}
 }
 function monitor({interval=60000,log=console.log}={}){
   const histogram=monitorEventLoopDelay({resolution:20});histogram.enable();

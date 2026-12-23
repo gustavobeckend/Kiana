@@ -19,7 +19,12 @@ int main(int argc, char **argv) {
     }
     fclose(f);
     WebPData data = { bytes, (size_t)n };
-    WebPAnimDecoder *dec = WebPAnimDecoderNew(&data, NULL);
+    WebPAnimDecoderOptions options;
+    if (!WebPAnimDecoderOptionsInit(&options)) { free(bytes); return 2; }
+    options.color_mode = MODE_RGBA;
+    options.use_threads = 1; /* libwebp uses architecture-specific SIMD where available */
+    setvbuf(stdout, NULL, _IOFBF, 256 * 1024);
+    WebPAnimDecoder *dec = WebPAnimDecoderNew(&data, &options);
     WebPAnimInfo info;
     int rc = 1;
     if (dec && WebPAnimDecoderGetInfo(dec, &info) &&

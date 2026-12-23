@@ -130,6 +130,55 @@ A camada estática do card é rasterizada num worker reutilizável e tem cache
 separado (8 MiB, 32 entradas), compartilhado entre fundos/formatos.
 Metadados de duração e máscaras verticais também são reutilizados.
 
+#### Cache persistente e renderização adaptativa
+
+O cache de cards completos em `data/render-cache/cards/` reutiliza a mesma
+imagem após reiniciar o bot. A chave inclui o SVG visível, formato, background,
+versão do renderizador, fontes e hash do fundo original. Qualquer mudança
+visível de XP, posição, personalização ou avatar invalida a imagem. Uma
+animação que falhou nunca grava o fallback PNG como se fosse o GIF/WebP.
+O cache usa arquivos privados, gravação atômica, LRU e expiração após 24 horas
+sem acesso. É descartável e não precisa ser incluído nos backups de dados. Por padrão até 128 MiB; `PROFILE_CARD_CACHE_MB=0` desativa.
+
+O cache de frames em `data/render-cache/frames/` armazena os bytes RGB/RGBA
+decodificados **sem recompressão**, para que ambas as passagens do GIF, novas
+composições e tentativas de resolução leiam o mesmo arquivo diretamente no
+FFmpeg. Para WebP, um frame cache é criado somente quando reaparece a demanda
+pelo mesmo fundo. Não carrega todos os frames na RAM e não muda a resolução,
+FPS, filtro ou codificador. Tem limite de 384 MiB por padrão e oito entradas,
+expiração por sete dias sem acesso e reserva de 512 MiB de espaço livre.
+Fundos que não cabem são processados diretamente como antes. Ajuste
+`PROFILE_FRAME_CACHE_MB` de 0 a 2048 conforme o espaço do celular.
+
+O compositor continua nativo (libwebp e FFmpeg, com as otimizações SIMD
+disponíveis na arquitetura). O decodificador C utiliza threads internas da
+libwebp e streaming com buffer maior. Recompile com
+`bash tools/build-profile-decoder.sh` para atualizar o executável local;
+sem ele o fluxo original com ImageMagick permanece operacional.
+
+A rasterização usa um pool de até dois workers, com deduplicação de SVGs
+idênticos. Mantém um worker aquecido, abre o segundo apenas se houver demanda
+e recursos livres, e libera o extra depois de 90 segundos de inatividade.
+`KIANA_RENDER_WORKERS=1` força o modo econômico. Avatares em perfil e
+leaderboard compartilham cache limitado em memória, com revalidação HTTP
+por ETag/Last-Modified quando o conteúdo expira.
+
+Perfis populares (três solicitações recentes) podem ter a camada estática
+preparada novamente durante períodos ociosos, sempre consultando dados atuais.
+Por padrão, `PROFILE_PREWARM=overlay` evita iniciar animações especulativas
+longas. `PROFILE_PREWARM=full` permite preparar o card animado completo,
+mas pode consumir CPU e bateria; `PROFILE_PREWARM=0` desativa. Só um perfil
+por vez e no máximo um aquecimento a cada dois minutos.
+
+Para medir o ganho no aparelho, sem alterar o bot ou seus dados:
+```sh
+node tools/benchmark-profile-cache.js level10 gif
+```
+O script mede o mesmo GIF sem cache, com cache frio e quente, e verifica se
+os arquivos são byte a byte iguais. Os tempos dependem do processador,
+armazenamento, decodificador instalado e carga atual.
+
+
 #### Pré-processamento opcional, sem reduzir FPS
 
 Para gerar a composição vertical em WebP lossless uma única vez, para fundos
@@ -157,7 +206,7 @@ As estatísticas globais e locais, XP personalizado/fracionário e resets
 mantêm a semântica anterior. As demais configurações permanecem em
 `data/guilds.json`; bombas locais e globais são persistidas juntas.
 
-Os rankings reutilizam resultados enquanto os dados não mudam. Para consultar
+Os rankings reutilizam resultados enquanto os dados não mudam. As regras de cargos por XP também são reutilizadas até a alteração da configuração, mas a permissão e concessão continuam sendo revalidadas. A sincronização de slash commands consulta as definições e evita sobrescrita quando todas são iguais, preservando a limpeza de comandos antigos. Para consultar
 uma posição individual sem ranking pronto, não é mais necessário ordenar toda
 a população. Os caches de reações e presença não utilizados foram desativados;
 caches de mensagens, membros e canais foram preservados para os logs.

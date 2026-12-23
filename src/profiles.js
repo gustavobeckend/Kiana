@@ -5,7 +5,8 @@ const { activityStats, activityRanking, activityRank, voiceTime } = require('./a
 const { progress } = require('./levels');
 const {xpEnabled}=require('./xp-system');
 const { renderLeaderboard,pageData } = require('./leaderboard-card');
-const { renderProfile } = require('./profile-card');
+const { renderProfile,prewarmProfile } = require('./profile-card');
+const {profilePrewarmer}=require('./profile-prewarm');
 const { translator, locale, localizations } = require('./i18n');
 const {frames,unlocked}=require('./profile-frames');
 const {profileData}=require('./profile-card');
@@ -150,6 +151,18 @@ async function handleProfiles(i, store, activityTracker) {
     const {isWebp,isGif}=require('./profile-backgrounds');
     const name = isGif(png)?'profile.gif':isWebp(png)?'profile.webp':'profile.png';
     await i.editReply({ files: [{ attachment: png, name, description: t('Perfil de bombas de')+' ' + member.displayName }], allowedMentions });
+    if(activityTracker&&process.env.PROFILE_ANIMATED!=='0'){
+      const guild=i.guild,memberId=member.id,format=process.env.PROFILE_DISCORD_FORMAT==='webp'?'webp':'gif';
+      profilePrewarmer.note(guild.id+':'+memberId+':'+format,async mode=>{
+        const live=guild.members.cache.get(memberId);
+        if(!live||guild.available===false||[...(activityTracker.sessions?.values()||[])].some(s=>s.userId===memberId))return;
+        const cfg={...store.global(),lang:store.get(guild.id).lang,immuneRoles:[]};
+        const opts={guildActivity:activityTracker.guildData(guild.id),format,prewarm:true};
+        if(mode==='full')await renderProfile(live,cfg,activityTracker.globalData(),opts);
+        else await prewarmProfile(live,cfg,activityTracker.globalData(),opts);
+      });
+    }
+
   } catch (error) {
     console.error('Falha ao renderizar profile:', error.message);
     await i.editReply({ embeds: [profileEmbed(member, currentConfig, activity,guildActivity)], allowedMentions });

@@ -1,10 +1,12 @@
 'use strict';
 const {spawn}=require('node:child_process');
-const {readFile,writeFile,access,stat,rename,mkdir,mkdtemp,rm}=require('node:fs/promises');
+const {readFile,writeFile,access,stat,rename,mkdir,mkdtemp,rm,open}=require('node:fs/promises');
 const path=require('node:path');
 const os=require('node:os');
 const {createHash}=require('node:crypto');
 const {constants}=require('node:fs');
+const {frameDisk}=require('./disk-cache');
+const {count}=require('./performance');
 // Read the canvas and per-frame delays directly from the WebP RIFF container.
 function webpTimeline(bytes){
   if(bytes.length<12||bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')throw Error('WebP inválido');
@@ -135,9 +137,45 @@ async function preparePortrait(src,output){
     await rename(tmp,output);await rename(meta,output+'.json');return output;
   }finally{await Promise.all([rm(dir,{recursive:true,force:true}),rm(tmp,{force:true}),rm(meta,{force:true})]);}
 }
-async function streamWebp(src,png,output,w,h,env,timeout=90000,{portrait=false,format='webp',quality=88}={}){
+// Decode once to a bounded, disposable raw file. FFmpeg reads it directly in
+// both passes; there is no array of decoded frames in the Node heap.
+function runNative(command,args,env,timeout,stdout='ignore'){
+  return new Promise((resolve,reject)=>{
+    const child=spawn(command,args,{stdio:['ignore',stdout,'pipe'],env});
+    let error='',finished=false;
+    const timer=setTimeout(()=>{child.kill('SIGKILL');},Math.max(1,timeout));timer.unref();
+    function done(err){if(finished)return;finished=true;clearTimeout(timer);if(err)reject(err);else resolve();}
+    child.stderr.on('data',chunk=>{error=(error+chunk).slice(-4096);});
+    child.once('error',done);
+    child.once('close',(code,signal)=>done(code===0?null:Error(command+' saiu '+(code??signal)+': '+error.slice(-1000))));
+  });
+}
+const recentlyDecoded=new Map();
+async function reusableFrames(src,timeline,decoder,env,timeout,format,cache=frameDisk){
+  const bytes=timeline.width*timeline.height*timeline.frames.length*(decoder.pixel==='rgba'?4:3);
+  if(!cache||bytes>cache.maxBytes||!cache.maxBytes)return null;
+  const key=createHash('sha256').update(JSON.stringify(['frames-v1',await fingerprint(src),decoder.pixel,decoder.command,timeline.width,timeline.height,timeline.frames.length])).digest('hex');
+  const existing=await cache.getPath(key,bytes);
+  if(existing){count('frameDiskHit');return existing;}
+  const now=Date.now(),recent=recentlyDecoded.get(key);recentlyDecoded.delete(key);recentlyDecoded.set(key,now);
+  if(recentlyDecoded.size>32)recentlyDecoded.delete(recentlyDecoded.keys().next().value);
+  // GIF needs two passes already. For WebP, only cache on repeat demand.
+  if(format!=='gif'&&(!recent||now-recent>15*60000))return null;
+  if(timeout<5000)return null;
+  const cached=await cache.produce(key,bytes,async file=>{
+    const handle=await open(file,'w');
+    try{await runNative(decoder.command,decoder.args,env,Math.min(30000,timeout/2),handle.fd);}
+    finally{await handle.close();}
+  });
+  if(cached)count('frameDiskCreated');
+  return cached;
+}
+async function streamWebp(src,png,output,w,h,env,timeout=90000,{portrait=false,format='webp',quality=88,frameCache=frameDisk}={}){
+  const started=Date.now();
   const timeline=await sourceTimeline(src);
   const decoder=await decoderFor(src);
+  const raw=await reusableFrames(src,timeline,decoder,env,timeout,format,frameCache).catch(()=>null);
+  const remaining=()=>Math.max(1,timeout-(Date.now()-started));
   let filter,extra=[];
   if(portrait){
     // Use the original composition, with a blurred extension above and below.
@@ -149,23 +187,22 @@ async function streamWebp(src,png,output,w,h,env,timeout=90000,{portrait=false,f
     filter=portraitFilter(height,2)+`[scene]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1[bg];`;
   }else filter=`[0:v]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1[bg];`;
   filter+=`[1:v]scale=${w}:${h},format=rgba[card];[bg][card]overlay=0:0:format=auto`;
-  const input=['-hide_banner','-loglevel','error','-nostdin','-y','-threads','2','-filter_complex_threads','2','-f','rawvideo','-pixel_format',decoder.pixel,'-video_size',timeline.width+'x'+timeline.height,'-framerate','10','-i','pipe:0','-i',png,...extra];
-  const command=decoder.command;
-  const started=Date.now();
+  const input=['-hide_banner','-loglevel','error','-nostdin','-y','-threads','2','-filter_complex_threads','2','-f','rawvideo','-pixel_format',decoder.pixel,'-video_size',timeline.width+'x'+timeline.height,'-framerate','10','-i',raw||'pipe:0','-i',png,...extra];
+  const encode=(args)=>raw?runNative('ffmpeg',args,env,remaining()):processPair(decoder.command,decoder.args,args,env,remaining());
   if(format==='gif'){
     // One global palette, sampled across the whole animation. Per-frame palettes
     // make GIFs much larger and introduce flicker; sample before scaling/compositing.
     const palette=path.join(path.dirname(output),'palette.png');
     const step=Math.max(1,Math.floor(timeline.frames.length/24));
     const sampled=`[0:v]select='not(mod(n,${step}))'[sample];`+filter.replace('[0:v]','[sample]');
-    await processPair(command,decoder.args,[...input,'-filter_complex',sampled+',palettegen=stats_mode=full[out]','-map','[out]','-frames:v','1','-update','1',palette],env,timeout);
+    await encode([...input,'-filter_complex',sampled+',palettegen=stats_mode=full[out]','-map','[out]','-frames:v','1','-update','1',palette]);
     const palIndex=portrait?3:2;
     filter+=`[sceneout];[sceneout][${palIndex}:v]paletteuse=dither=none[out]`;
     input.push('-i',palette);
   }else filter+=',format=yuv420p[out]';
   const encoder=[...input,'-filter_complex',filter,'-map','[out]','-an','-frames:v',String(timeline.frames.length),...(format==='gif'?['-c:v','gif','-loop','0']:['-c:v','libwebp_anim','-quality',String(quality),'-compression_level','1','-threads','2','-loop','0']),output];
-  await processPair(command,decoder.args,encoder,env,Math.max(1000,timeout-(Date.now()-started)));
+  await encode(encoder);
   const bytes=await readFile(output);
   return format==='gif'?restoreGifTimeline(bytes,timeline):restoreTimeline(bytes,timeline);
 }
-module.exports={webpTimeline,restoreTimeline,restoreGifTimeline,streamWebp,preparePortrait,preparedPortrait};
+module.exports={webpTimeline,restoreTimeline,restoreGifTimeline,streamWebp,preparePortrait,preparedPortrait,fingerprint,reusableFrames,decoderFor};

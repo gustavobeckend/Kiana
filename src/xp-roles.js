@@ -117,7 +117,21 @@ async function handleXp(i,store,activity,pausedShards=new Set()){
 }
 function earnedRoles(config,level){return [...new Set(entries(config).filter(([n])=>n<=level).flatMap(([,ids])=>ids))];}
 class Rewards{
-  constructor(store,activity){this.store=store;this.activity=activity;this.pending=new Map();this.retry=new Map();this.recent=new Map();}
+  constructor(store,activity){this.store=store;this.activity=activity;this.pending=new Map();this.retry=new Map();this.recent=new Map();this.rules=new Map();this.nextPrune=0;}
+  rolesAt(guildId,cfg,level){
+    if(typeof this.store.revision!=='function')return earnedRoles(cfg,level);
+    const version=this.store.revision(guildId);
+    let cached=this.rules.get(guildId);
+    if(!cached||cached.version!==version){
+      cached={version,levels:new Map(),rules:entries(cfg)};this.rules.set(guildId,cached);
+      if(this.rules.size>256)this.rules.delete(this.rules.keys().next().value);
+    }
+    if(!cached.levels.has(level)){
+      if(cached.levels.size>=64)cached.levels.delete(cached.levels.keys().next().value);
+      cached.levels.set(level,[...new Set(cached.rules.filter(([n])=>n<=level).flatMap(([,ids])=>ids))]);
+    }
+    return cached.levels.get(level);
+  }
   async check(member,options={}){
     if(!member||member.user?.bot||member.guild.available===false)return [];
     const guild=member.guild,key=guild.id+':'+member.id;
@@ -131,8 +145,11 @@ class Rewards{
     const current=progress(activityStats(this.activity.guildData(guild.id),member.id).xp).level;
     const level=Math.min(current,options.level??current);
     const now=Date.now();
-    for(const [k,expiry] of this.recent)if(expiry<=now)this.recent.delete(k);
-    const ids=earnedRoles(config,level).filter(id=>!member.roles.cache.has(id)&&!this.recent.has(key+':'+id)&&safeRole(guild.roles.cache.get(id),guild));
+    if(now>=this.nextPrune){
+      this.nextPrune=now+60000;
+      for(const map of [this.recent,this.retry])for(const [k,expiry] of map)if(expiry<=now)map.delete(k);
+    }
+    const ids=this.rolesAt(guild.id,config,level).filter(id=>!member.roles.cache.has(id)&&!(this.recent.get(key+':'+id)>now)&&safeRole(guild.roles.cache.get(id),guild));
     if(!ids.length)return [];
     const task=this.grant(member,ids,level,key);
     this.pending.set(key,task);

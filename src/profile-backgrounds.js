@@ -40,7 +40,7 @@ function isWebp(buffer){
 // Portrait variants extend the scenery behind the original composition. All layouts use full bleed.
 // A single job at a time protects the low-memory Termux host.
 function animateProfile(data,overlay,options={}){
-  if(process.env.PROFILE_ANIMATED==='0'||!Buffer.isBuffer(overlay))return Promise.resolve(null);
+  if(process.env.PROFILE_ANIMATED==='0'||!Buffer.isBuffer(overlay)||(options.prewarm&&!animationIdle()))return Promise.resolve(null);
   return animationQueue.run(()=>timed('animation',()=>composeProfile(data,overlay,options)));
 }
 async function composeProfile(data,overlay,{format='webp'}={}){
@@ -111,4 +111,5 @@ async function composeProfile(data,overlay,{format='webp'}={}){
 
   }
 }
-module.exports={backgroundId,assetPath,portraitLayout,isWebp,isGif,stillBackground,animateProfile};
+const animationIdle=()=>!animationQueue.active&&!animationQueue.pending.length;
+module.exports={backgroundId,assetPath,portraitLayout,isWebp,isGif,stillBackground,animateProfile,animationIdle};

@@ -7,6 +7,7 @@ class Store {
   constructor(file = path.join(__dirname, '..', 'data', 'guilds.json')) {
     this.file = file;
     this.data = new Map();
+    this.revisions=new Map();
     if (fs.existsSync(file)) {
       const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
       this.data = new Map(Object.entries(parsed).map(([id,c])=>[id,trackStats(c)]));
@@ -35,11 +36,13 @@ class Store {
     if (config.enabled && !config.channelIds.length) return this.set(id, { ...config, enabled: false });
     return config;
   }
+  revision(id){return this.revisions.get(id)||0;}
   set(id, config) {
     this.setMany([[id,config]]);
     return config;
   }
   setMany(entries) {
+    entries=[...entries];
     const next = new Map(this.data);
     for(const [id,config] of entries)next.set(id,trackStats(config));
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
@@ -47,6 +50,7 @@ class Store {
     fs.writeFileSync(temp, JSON.stringify(Object.fromEntries(next), null, 2), { mode: 0o600 });
     fs.renameSync(temp, this.file);
     this.data = next;
+    for(const [id] of entries)this.revisions.set(id,this.revision(id)+1);
   }
 }
 module.exports = { Store };

@@ -1,6 +1,7 @@
 'use strict';
 const {renderQueue}=require('./render-queue');
 const {timed}=require('./performance');
+const {avatarCache}=require('./avatar-cache');
 const { ranking } = require('./stats');
 const { activityRanking, voiceTime } = require('./activity');
 const { progress } = require('./levels');
@@ -141,13 +142,7 @@ async function enrich(guild, entry,config) {
   let avatar;
   try {
     const url=(member||user)?.displayAvatarURL({extension:'png',forceStatic:true,size:128});
-    if(url && new URL(url).hostname==='cdn.discordapp.com') {
-      const response=await fetch(url,{signal:AbortSignal.timeout(5000),redirect:'error'});
-      if(response.ok && response.headers.get('content-type')?.startsWith('image/png')){
-        const bytes=Buffer.from(await response.arrayBuffer());
-        if(bytes.length<=512000) avatar='data:image/png;base64,'+bytes.toString('base64');
-      }
-    }
+    if(url)avatar=await avatarCache.get(url);
   }catch{}
   return {...entry,name,avatar};
 }
