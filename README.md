@@ -144,11 +144,20 @@ O cache de frames em `data/render-cache/frames/` armazena os bytes RGB/RGBA
 decodificados **sem recompressão**, para que ambas as passagens do GIF, novas
 composições e tentativas de resolução leiam o mesmo arquivo diretamente no
 FFmpeg. Para WebP, um frame cache é criado somente quando reaparece a demanda
-pelo mesmo fundo. Não carrega todos os frames na RAM e não muda a resolução,
+pelo mesmo fundo no modo forçado. Não carrega todos os frames na RAM e não muda a resolução,
 FPS, filtro ou codificador. Tem limite de 384 MiB por padrão e oito entradas,
 expiração por sete dias sem acesso e reserva de 512 MiB de espaço livre.
 Fundos que não cabem são processados diretamente como antes. Ajuste
 `PROFILE_FRAME_CACHE_MB` de 0 a 2048 conforme o espaço do celular.
+Por padrão, `PROFILE_FRAME_CACHE_MODE=auto` começa sem cache de frames e mede
+renderizações reais equivalentes (mesmo fundo, dimensões e qualidade), sem
+duplicar renderizações. Compara duas amostras diretas com cache frio e quente.
+Só aceita o cache se o tempo quente for pelo menos 15% menor e a criação se
+pagar em quatro renderizações. Guarda a escolha por decodificador, formato
+e orientação em `data/render-cache/frame-policy.json` por 30 dias. Se não
+conseguir medir em cinco tentativas, mantém o fluxo direto. O cache de cards
+completos não é afetado. `on` força o cache, `off` força streaming; limite
+de 0 MiB sempre desativa o cache de frames.
 
 O compositor continua nativo (libwebp e FFmpeg, com as otimizações SIMD
 disponíveis na arquitetura). O decodificador C utiliza threads internas da
@@ -176,7 +185,15 @@ node tools/benchmark-profile-cache.js level10 gif
 ```
 O script mede o mesmo GIF sem cache, com cache frio e quente, e verifica se
 os arquivos são byte a byte iguais. Os tempos dependem do processador,
-armazenamento, decodificador instalado e carga atual.
+armazenamento, decodificador instalado e carga atual. Para aplicar a escolha
+medida no armazenamento real do bot, execute com o bot parado ou ocioso e
+reinicie depois (evita disputar CPU e sobrescrever a escolha):
+```sh
+node --env-file-if-exists=.env tools/benchmark-profile-cache.js level10 gif --apply
+```
+Repita com `webp` ou `--landscape` para calibrar outros formatos/orientações.
+O benchmark usa uma composição sintética; os ganhos podem variar por fundo
+e resolução. Sem `--apply`, o script não muda a escolha do bot.
 
 
 #### Pré-processamento opcional, sem reduzir FPS

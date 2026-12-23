@@ -60,11 +60,11 @@ test('compositor usa a animação original em WebP e GIF, mesmo no layout vertic
     const png=path.join(dir,'overlay.png');
     fs.writeFileSync(png,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIAAAUAAeImBZsAAAAASUVORK5CYII=','base64'));
     const source=webpTimeline(fs.readFileSync(asset));
-    const result=await streamWebp(asset,png,path.join(dir,'card.webp'),160,200,process.env,30000,{portrait:true});
+    const result=await streamWebp(asset,png,path.join(dir,'card.webp'),160,200,process.env,30000,{portrait:true,frameCache:null});
     const timeline=webpTimeline(result);
     assert.ok(timeline.frames.length>96);
     assert.equal(timeline.frames.reduce((sum,f)=>sum+f.duration,0),source.frames.reduce((sum,f)=>sum+f.duration,0));
-    const gif=await streamWebp(asset,png,path.join(dir,'card.gif'),160,88,process.env,30000,{format:'gif'});
+    const gif=await streamWebp(asset,png,path.join(dir,'card.gif'),160,88,process.env,30000,{format:'gif',frameCache:null});
     assert.match(gif.toString('ascii',0,6),/^GIF8[79]a$/);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

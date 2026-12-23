@@ -6,6 +6,7 @@ const os=require('node:os');
 const {createHash}=require('node:crypto');
 const {constants}=require('node:fs');
 const {frameDisk}=require('./disk-cache');
+const {framePolicy,policyKey,hash}=require('./frame-policy');
 const {count}=require('./performance');
 // Read the canvas and per-frame delays directly from the WebP RIFF container.
 function webpTimeline(bytes){
@@ -151,58 +152,80 @@ function runNative(command,args,env,timeout,stdout='ignore'){
   });
 }
 const recentlyDecoded=new Map();
-async function reusableFrames(src,timeline,decoder,env,timeout,format,cache=frameDisk){
+async function reusableFrames(src,timeline,decoder,env,timeout,format,cache=frameDisk,{force=false,onMode=()=>{}}={}){
   const bytes=timeline.width*timeline.height*timeline.frames.length*(decoder.pixel==='rgba'?4:3);
   if(!cache||bytes>cache.maxBytes||!cache.maxBytes)return null;
   const key=createHash('sha256').update(JSON.stringify(['frames-v1',await fingerprint(src),decoder.pixel,decoder.command,timeline.width,timeline.height,timeline.frames.length])).digest('hex');
   const existing=await cache.getPath(key,bytes);
-  if(existing){count('frameDiskHit');return existing;}
+  if(existing){count('frameDiskHit');onMode('warm');return existing;}
   const now=Date.now(),recent=recentlyDecoded.get(key);recentlyDecoded.delete(key);recentlyDecoded.set(key,now);
   if(recentlyDecoded.size>32)recentlyDecoded.delete(recentlyDecoded.keys().next().value);
   // GIF needs two passes already. For WebP, only cache on repeat demand.
-  if(format!=='gif'&&(!recent||now-recent>15*60000))return null;
+  if(!force&&format!=='gif'&&(!recent||now-recent>15*60000))return null;
   if(timeout<5000)return null;
   const cached=await cache.produce(key,bytes,async file=>{
     const handle=await open(file,'w');
     try{await runNative(decoder.command,decoder.args,env,Math.min(30000,timeout/2),handle.fd);}
     finally{await handle.close();}
   });
-  if(cached)count('frameDiskCreated');
+  if(cached){count('frameDiskCreated');onMode('cold');}
   return cached;
 }
-async function streamWebp(src,png,output,w,h,env,timeout=90000,{portrait=false,format='webp',quality=88,frameCache=frameDisk}={}){
-  const started=Date.now();
+async function streamWebp(src,png,output,w,h,env,timeout=90000,{portrait=false,format='webp',quality=88,frameCache=undefined,onFrameCache=()=>{},forceFrameCache=false}={}){
+  const started=Date.now(),measured=performance.now();
   const timeline=await sourceTimeline(src);
   const decoder=await decoderFor(src);
-  const raw=await reusableFrames(src,timeline,decoder,env,timeout,format,frameCache).catch(()=>null);
-  const remaining=()=>Math.max(1,timeout-(Date.now()-started));
-  let filter,extra=[];
-  if(portrait){
-    // Use the original composition, with a blurred extension above and below.
-    // Blur at low resolution to avoid running a large Gaussian on every frame.
-    const height=Math.max(2,Math.round(timeline.height*480/timeline.width/2)*2);
-    const mask=path.join(path.dirname(output),'mask.pgm');
-    await writeFile(mask,portraitMask(height));
-    extra=['-i',mask];
-    filter=portraitFilter(height,2)+`[scene]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1[bg];`;
-  }else filter=`[0:v]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1[bg];`;
-  filter+=`[1:v]scale=${w}:${h},format=rgba[card];[bg][card]overlay=0:0:format=auto`;
-  const input=['-hide_banner','-loglevel','error','-nostdin','-y','-threads','2','-filter_complex_threads','2','-f','rawvideo','-pixel_format',decoder.pixel,'-video_size',timeline.width+'x'+timeline.height,'-framerate','10','-i',raw||'pipe:0','-i',png,...extra];
-  const encode=(args)=>raw?runNative('ffmpeg',args,env,remaining()):processPair(decoder.command,decoder.args,args,env,remaining());
-  if(format==='gif'){
-    // One global palette, sampled across the whole animation. Per-frame palettes
-    // make GIFs much larger and introduce flicker; sample before scaling/compositing.
-    const palette=path.join(path.dirname(output),'palette.png');
-    const step=Math.max(1,Math.floor(timeline.frames.length/24));
-    const sampled=`[0:v]select='not(mod(n,${step}))'[sample];`+filter.replace('[0:v]','[sample]');
-    await encode([...input,'-filter_complex',sampled+',palettegen=stats_mode=full[out]','-map','[out]','-frames:v','1','-update','1',palette]);
-    const palIndex=portrait?3:2;
-    filter+=`[sceneout];[sceneout][${palIndex}:v]paletteuse=dither=none[out]`;
-    input.push('-i',palette);
-  }else filter+=',format=yuv420p[out]';
-  const encoder=[...input,'-filter_complex',filter,'-map','[out]','-an','-frames:v',String(timeline.frames.length),...(format==='gif'?['-c:v','gif','-loop','0']:['-c:v','libwebp_anim','-quality',String(quality),'-compression_level','1','-threads','2','-loop','0']),output];
-  await encode(encoder);
-  const bytes=await readFile(output);
-  return format==='gif'?restoreGifTimeline(bytes,timeline):restoreTimeline(bytes,timeline);
+  let plan,key,mode='direct',cache=frameCache,force=forceFrameCache;
+  const setting=process.env.PROFILE_FRAME_CACHE_MODE||'auto';
+  if(frameCache===undefined){
+    cache=null;
+    const size=timeline.width*timeline.height*timeline.frames.length*(decoder.pixel==='rgba'?4:3);
+    if(frameDisk.maxBytes>=size&&setting==='on')cache=frameDisk;
+    else if(frameDisk.maxBytes>=size&&setting==='auto'&&timeout>=30000){
+      try{
+        key=await policyKey(decoder,format,portrait);
+        plan=await framePolicy.plan(key,hash([await fingerprint(src),w,h,quality]));
+        if(plan.method==='cache'){cache=frameDisk;force=true;}
+      }catch{}
+    }
+  }
+  try{
+    const raw=await reusableFrames(src,timeline,decoder,env,timeout,format,cache,{force,onMode:value=>{mode=value;}}).catch(()=>null);
+    const remaining=()=>Math.max(1,timeout-(Date.now()-started));
+    let filter,extra=[];
+    if(portrait){
+      // Use the original composition, with a blurred extension above and below.
+      // Blur at low resolution to avoid running a large Gaussian on every frame.
+      const height=Math.max(2,Math.round(timeline.height*480/timeline.width/2)*2);
+      const mask=path.join(path.dirname(output),'mask.pgm');
+      await writeFile(mask,portraitMask(height));
+      extra=['-i',mask];
+      filter=portraitFilter(height,2)+`[scene]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1[bg];`;
+    }else filter=`[0:v]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1[bg];`;
+    filter+=`[1:v]scale=${w}:${h},format=rgba[card];[bg][card]overlay=0:0:format=auto`;
+    const input=['-hide_banner','-loglevel','error','-nostdin','-y','-threads','2','-filter_complex_threads','2','-f','rawvideo','-pixel_format',decoder.pixel,'-video_size',timeline.width+'x'+timeline.height,'-framerate','10','-i',raw||'pipe:0','-i',png,...extra];
+    const encode=(args)=>raw?runNative('ffmpeg',args,env,remaining()):processPair(decoder.command,decoder.args,args,env,remaining());
+    if(format==='gif'){
+      // One global palette, sampled across the whole animation. Per-frame palettes
+      // make GIFs much larger and introduce flicker; sample before scaling/compositing.
+      const palette=path.join(path.dirname(output),'palette.png');
+      const step=Math.max(1,Math.floor(timeline.frames.length/24));
+      const sampled=`[0:v]select='not(mod(n,${step}))'[sample];`+filter.replace('[0:v]','[sample]');
+      await encode([...input,'-filter_complex',sampled+',palettegen=stats_mode=full[out]','-map','[out]','-frames:v','1','-update','1',palette]);
+      const palIndex=portrait?3:2;
+      filter+=`[sceneout];[sceneout][${palIndex}:v]paletteuse=dither=none[out]`;
+      input.push('-i',palette);
+    }else filter+=',format=yuv420p[out]';
+    const encoder=[...input,'-filter_complex',filter,'-map','[out]','-an','-frames:v',String(timeline.frames.length),...(format==='gif'?['-c:v','gif','-loop','0']:['-c:v','libwebp_anim','-quality',String(quality),'-compression_level','1','-threads','2','-loop','0']),output];
+    await encode(encoder);
+    const bytes=await readFile(output);
+    const result=format==='gif'?restoreGifTimeline(bytes,timeline):restoreTimeline(bytes,timeline);
+    const elapsed=performance.now()-measured;
+    onFrameCache(mode);
+    if(plan?.trial){await framePolicy.finish(key,plan,mode,elapsed).catch(()=>{});plan=null;}
+    return result;
+  }finally{
+    if(plan?.trial)await framePolicy.finish(key,plan,'failed',NaN).catch(()=>{});
+  }
 }
 module.exports={webpTimeline,restoreTimeline,restoreGifTimeline,streamWebp,preparePortrait,preparedPortrait,fingerprint,reusableFrames,decoderFor};
