@@ -1,5 +1,6 @@
 'use strict';
-const fs = require('node:fs');
+const {renderQueue}=require('./render-queue');
+const {timed}=require('./performance');
 const { ranking } = require('./stats');
 const { activityRanking, voiceTime } = require('./activity');
 const { progress } = require('./levels');
@@ -130,17 +131,7 @@ function svgCard(data) {
   out+=txt(1172,H-23,t('Página')+' '+data.current+'/'+data.pages,15,'#f2b5d8',700,'end')+'</svg>';
   return out;
 }
-let init, fontBuffers;
-async function pngFromSvg(svg) {
-  const { initWasm, Resvg } = require('@resvg/resvg-wasm');
-  if(!init) init=initWasm(fs.readFileSync(require.resolve('@resvg/resvg-wasm/index_bg.wasm')));
-  await init;
-  fontBuffers ||= ['DejaVuSans.ttf','DejaVuSans-Bold.ttf'].map(name=>fs.readFileSync(require.resolve('dejavu-fonts-ttf/ttf/'+name)));
-  const renderer=new Resvg(svg,{font:{fontBuffers,defaultFontFamily:'DejaVu Sans'}});
-  let image;
-  try { image=renderer.render(); return Buffer.from(image.asPng()); }
-  finally { image?.free(); renderer.free(); }
-}
+function pngFromSvg(svg){return timed("png",()=>renderQueue.render(svg));}
 async function enrich(guild, entry,config) {
   const t=translator(config);
   let user,member;

@@ -15,20 +15,18 @@ test('25 opções, compatibilidade com config antiga e seleção vazia',()=>{
   assert.equal(enabledLog({logChannelId:'log',logEvents:['ban']},'ban'),true);
   assert.equal(enabledLog({logChannelId:'log',logEvents:['ban']},'timeout'),false);
 });
-test('painel salva somente eventos conhecidos e só o administrador autor pode interagir',async()=>{
-  let cfg={logChannelId:'log',logEvents:['voice_join']},view;
+test('painel legado permanece inativo: configurações de logs agora são feitas no Duality',async()=>{
+  let cfg={logChannelId:'log',logEvents:['voice_join']},view,deferred=0;
   const store={get:()=>cfg,set:(_,c)=>(cfg=c)};
-  const i={guildId:'g',user:{id:'a'},inGuild:()=>true,memberPermissions:{has:p=>p===PermissionFlagsBits.Administrator},isChatInputCommand:()=>true,commandName:'set-log',isButton:()=>false,reply:async p=>{view=p;},update:async p=>{view=p;},deferUpdate:async()=>{}};
-  await handleAdmin(i,store,{});
-  assert.equal(view.components[1].components[0].options.length,25);
-  assert.deepEqual(view.components[1].components[0].options.filter(o=>o.default).map(o=>o.value),['voice_join']);
+  const i={guildId:'g',user:{id:'a'},inGuild:()=>true,memberPermissions:{has:p=>p===PermissionFlagsBits.Administrator},isChatInputCommand:()=>true,commandName:'set-log',isButton:()=>false,reply:async p=>{view=p;},deferUpdate:async()=>{deferred++;}};
+  assert.equal(await handleAdmin(i,store,{}),false);
+  assert.equal(view,undefined);
   const select={...i,isChatInputCommand:()=>false,isStringSelectMenu:()=>true,isChannelSelectMenu:()=>false,customId:'kl:a:events',values:['ban','message_edit','unknown']};
-  await handleAdmin(select,store,{});
-  assert.deepEqual(cfg.logEvents,['message_edit','ban']);
-  await handleAdmin({...select,user:{id:'b'},values:['voice_join']},store,{});
-  assert.deepEqual(cfg.logEvents,['message_edit','ban']);
-  await handleAdmin({...select,values:[]},store,{});
-  assert.deepEqual(cfg.logEvents,[]);
+  assert.equal(await handleAdmin(select,store,{}),true);
+  assert.equal(deferred,1);
+  assert.deepEqual(cfg.logEvents,['voice_join']);
+  // A configuração visual antiga ainda filtra os 25 eventos conhecidos.
+  assert.equal(logPanel(cfg,'a').components[1].components[0].options.length,25);
 });
 test('envio respeita categoria e canal privado',async()=>{
   let cfg={logChannelId:'log',logEvents:['ban']},sent=0;

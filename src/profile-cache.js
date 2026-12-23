@@ -1,4 +1,5 @@
 'use strict';
+const {count}=require('./performance');
 // Bounded LRU; expired entries are removed on access, no background timers.
 class ProfileCache {
   constructor(maxBytes,maxEntries=64,ttl=300000,clock=Date.now){
@@ -17,8 +18,9 @@ class ProfileCache {
     while(this.bytes>this.maxBytes||this.items.size>this.maxEntries)this.delete(this.items.keys().next().value);
   }
   async load(key,loader,{cacheIf=()=>true,ttl=this.ttl,maxPending=16}={}){
-    const existing=this.get(key);if(existing!==undefined)return existing;
-    if(this.pending.has(key))return this.pending.get(key);
+    const existing=this.get(key);if(existing!==undefined){count("cacheHit");return existing;}
+    if(this.pending.has(key)){count("cacheCoalesced");return this.pending.get(key);}
+    count("cacheMiss");
     if(this.pending.size>=maxPending)return null;
     const promise=Promise.resolve().then(loader).then(value=>{
       if(cacheIf(value))this.set(key,value,undefined,value===null?Math.min(ttl,30000):ttl);

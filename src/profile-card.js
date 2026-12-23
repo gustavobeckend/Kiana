@@ -1,6 +1,6 @@
 'use strict';
 const { getStats, ranking, immunity } = require('./stats');
-const { activityStats, activityRanking, voiceTime } = require('./activity');
+const { activityStats, activityRanking, activityRank, voiceTime } = require('./activity');
 const { progress } = require('./levels');
 const { pngFromSvg } = require('./leaderboard-card');
 const { translator, locale, langOf } = require('./i18n');
@@ -9,6 +9,7 @@ const {animateProfile,stillBackground,backgroundId,isWebp,isGif}=require('./prof
 const {ProfileCache}=require('./profile-cache');
 const {createHash}=require('node:crypto');
 const avatars=new ProfileCache(6*1024*1024,96,15*60000);
+const overlays=new ProfileCache(8*1024*1024,32,5*60000);
 const cards=new ProfileCache(24*1024*1024,24,5*60000);
 const partnerNames=new ProfileCache(64*1024,128,60000);
 // Advances (1/1000 em) of the regular/bold DejaVu Sans fonts used by the renderer.
@@ -34,7 +35,7 @@ function profileData(member, config, activity={}, guildActivity={}) {
   const immune=immunity(member,config);
   const place=ranking(config).findIndex(p=>p.id===member.id)+1;
   const roleNames=immune.roles.map(id=>member.roles.cache.get(id)?.name||t("Cargo imune"));
-  return { serverRank:activityRanking(guildActivity).findIndex(p=>p.id===member.id)+1, globalRank:activityRanking(activity).findIndex(p=>p.id===member.id)+1, activity:activityStats(activity,member.id), lang:langOf(config), name:member.displayName, username:member.user.username, bombs:stats.bombs, points:stats.points, place,
+  return { serverRank:activityRank(guildActivity,member.id), globalRank:activityRank(activity,member.id), activity:activityStats(activity,member.id), lang:langOf(config), name:member.displayName, username:member.user.username, bombs:stats.bombs, points:stats.points, place,
     layout:config.profileCustom?.[member.id]?.layout||'classic',marriage:config.marriages?.[member.id],marriageDays:config.marriages?.[member.id]?Math.floor((Date.now()-config.marriages[member.id].since)/86400000):0,frame:config.profileCustom?.[member.id]?.frame||'classica',background:config.profileCustom?.[member.id]?.background||'',joined:member.joinedAt?.toLocaleDateString(locale(config))||'',status:config.profileCustom?.[member.id]?.status||'',rep:config.profileRep?.[member.id]||0,bio:config.profileCustom?.[member.id]?.bio||'',color:config.profileCustom?.[member.id]?.color||'',hasRole:roleNames.length>0, roleNames, automatic:immune.automatic };
 }
 function profileSvg(data, {transparent=false,still=false}={}) {
@@ -245,7 +246,7 @@ async function renderProfile(member,config,activity={},options={}) {
   const key=createHash('sha256').update(JSON.stringify([backgroundId(data),options.overlayOnly?'overlay':animated?(options.format||'webp'):'png'])).update(svg).digest('hex');
   const result=await cards.load(key,async()=>{
     if(!animated)return pngFromSvg(svg);
-    try{return await animateProfile(data,await pngFromSvg(svg),options);}
+    try{return await animateProfile(data,await overlays.load(createHash("sha256").update(svg).digest("hex"),()=>pngFromSvg(svg),{cacheIf:Buffer.isBuffer}),options);}
     catch(error){console.warn('Falha na animação do perfil:',error.message);return null;}
   },{cacheIf:value=>Buffer.isBuffer(value)&&(!animated||isGif(value)||isWebp(value)),maxPending:8});
   // Do not cache a temporary PNG under the animated key when the compositor is busy.

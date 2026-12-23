@@ -1,5 +1,5 @@
 'use strict';
-const { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { Client, Options, Events, GatewayIntentBits, Partials, PermissionFlagsBits, SlashCommandBuilder, MessageFlags } = require('discord.js');
 const {command:embedCommand,handleEmbed}=require('./embed-manager');
 const { Store } = require('./store');
 const {startPresence}=require('./presence');
@@ -32,7 +32,9 @@ async function handleLanguage(i,store) {
 const { commands: profileCommands, handleProfiles } = require('./profiles');
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error('Defina DISCORD_TOKEN no arquivo .env.');
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildMembers, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildModeration], partials:[Partials.Reaction,Partials.Channel,Partials.Message,Partials.User,Partials.GuildMember] });
+const client = new Client({ makeCache:Options.cacheWithLimits({...Options.DefaultMakeCacheSettings,ReactionManager:0,ReactionUserManager:0,PresenceManager:0}), intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildMembers, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildModeration], partials:[Partials.Channel,Partials.Message,Partials.User,Partials.GuildMember] });
+const {monitor,timed}=require('./performance');
+const stopMonitor=process.env.KIANA_PERFORMANCE==='0'?()=>{}:monitor();
 const store = new Store();
 registerLogs(client,store);
 const activity = new Activity(undefined,Date.now,{config:id=>store.get(id),isEnabled:id=>xpEnabled(store.get(id)),onLevelUp:event=>announceLevel(client,store,event,rewards)});
@@ -56,7 +58,7 @@ client.on(Events.GuildDelete,guild=>activity.pauseGuild(guild.id));
 client.on(Events.GuildAvailable,guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady)void syncGuildCommands(guild,commandList(),process.env.DISCORD_GUILD_ID).catch(error=>console.error('Falha ao sincronizar comandos do servidor:',error.message));});
 client.on(Events.GuildCreate,async guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady){try{await syncGuildCommands(guild,commandList(),process.env.DISCORD_GUILD_ID);}catch(error){console.error('Falha ao sincronizar comandos do servidor:',error.message);}}});
 client.on(Events.VoiceStateUpdate,(_old,state)=>{if(activityReady&&!pausedShards.has(state.guild.shardId)){activity.voice(state);void checkReward(state.member);}});
-for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{clearInterval(activityTimer);stopPresence();flushActivity();client.destroy();process.exit(0);});
+for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{clearInterval(activityTimer);stopPresence();stopMonitor();flushActivity();try{activity.close();}catch(error){console.error("Falha ao fechar XP:",error.message);}client.destroy();process.exit(0);});
 const pending = new Set();
 const command = new SlashCommandBuilder().setName('bombas').setNameLocalizations(localizations('bombs','bombas','bombas')).setDescription('Configurar o sistema de bombas').setDescriptionLocalizations(localizations('Configure the bomb system','Configurar el sistema de bombas','Configurar o sistema de bombas')).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setDMPermission(false);
 client.once(Events.ClientReady, async ready => {
@@ -100,7 +102,7 @@ client.on(Events.MessageCreate, async message => {
   } catch (error) { console.error('Falha no sistema de bombas:', error.message); }
 });
 client.on(Events.InteractionCreate, async interaction => {
-  try { if (!await handleEmbed(interaction) && !await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store); }
+  try { await timed('interaction',async()=>{if (!await handleEmbed(interaction) && !await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store);}); }
   catch (error) {
     console.error('Falha no painel:', error.message);
     if (interaction.isRepliable() && interaction.deferred && !interaction.replied) {

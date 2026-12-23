@@ -6,10 +6,13 @@ const os=require('node:os');
 const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
 const {frames,unlocked}=require('./profile-frames');
-const {streamWebp}=require('./profile-webp');
+const {streamWebp,preparedPortrait}=require('./profile-webp');
 const run=promisify(execFile);
 const directory=path.join(__dirname,'..','assets','profile-backgrounds');
-let busy=false, warned=false, streamWarned=false, streamAvailable=true;
+const {WorkQueue}=require('./work-queue');
+const {timed,count}=require('./performance');
+const animationQueue=new WorkQueue({maxPending:3,waitMs:45000,onOverflow:()=>{count('animationFallbackBusy');return null;}});
+let warned=false, streamWarned=false, streamAvailable=true;
 function backgroundId(data){
   const frame=frames.find(f=>f[0]===(data.background||data.frame));
   return frame&&unlocked(frame,data)?frame[0]:'classica';
@@ -36,14 +39,19 @@ function isWebp(buffer){
 }
 // Portrait variants extend the scenery behind the original composition. All layouts use full bleed.
 // A single job at a time protects the low-memory Termux host.
-async function animateProfile(data,overlay,{format='webp'}={}){
-  if(busy||process.env.PROFILE_ANIMATED==='0')return null;
-  busy=true;
+function animateProfile(data,overlay,options={}){
+  if(process.env.PROFILE_ANIMATED==='0'||!Buffer.isBuffer(overlay))return Promise.resolve(null);
+  return animationQueue.run(()=>timed('animation',()=>composeProfile(data,overlay,options)));
+}
+async function composeProfile(data,overlay,{format='webp'}={}){
   let temp;
   try{
     const id=backgroundId(data);
-    const src=assetPath(id);
+    const original=assetPath(id);
     const portrait=portraitLayout(data.layout);
+    const prepared=portrait&&process.env.PROFILE_PREPARED==="1"?await preparedPortrait(original,path.join(__dirname,'..','data','profile-prepared',id+'.webp')):null;
+    const src=prepared||original;
+    const extendPortrait=portrait&&!prepared;
     await fs.access(src);
     temp=await fs.mkdtemp(path.join(os.tmpdir(),'kiana-profile-'));
     const png=path.join(temp,'overlay.png'),output=path.join(temp,format==='gif'?'profile.gif':'profile.webp');
@@ -69,8 +77,12 @@ async function animateProfile(data,overlay,{format='webp'}={}){
         try{
           const remaining=90000-(Date.now()-started);
           if(remaining<=0)return null;
-          const result=await streamWebp(src,png,output,width,height,env,remaining,{portrait,format});
+          const result=await streamWebp(src,png,output,width,height,env,remaining,{portrait:extendPortrait,format});
           if(result.length<=8*1024*1024)return accepted(result,limit);
+          if(format==='webp'&&result.length<=10*1024*1024&&Date.now()-started<45000){
+            const smaller=await streamWebp(src,png,output,width,height,env,90000-(Date.now()-started),{portrait:extendPortrait,format,quality:84});
+            if(smaller.length<=8*1024*1024)return accepted(smaller,limit);
+          }
           continue;
         }catch(error){
           if(error.code==='ENOENT')streamAvailable=false;
@@ -78,7 +90,7 @@ async function animateProfile(data,overlay,{format='webp'}={}){
           if(Date.now()-started>30000)return null;
         }
       }
-      if(portrait)return null; // Do not silently replace the full-speed portrait with the reduced preview.
+      if(extendPortrait)return null; // Do not silently replace the full-speed portrait with the reduced preview.
       await run('magick',[
         '-limit','thread','2','-limit','memory','128MiB','-limit','map','256MiB','-limit','disk','2500MiB',
         src,'-coalesce','-resize',size+'^','-gravity','center','-extent',size,
@@ -96,7 +108,7 @@ async function animateProfile(data,overlay,{format='webp'}={}){
     return null;
   }finally{
     if(temp)await fs.rm(temp,{recursive:true,force:true}).catch(()=>{});
-    busy=false;
+
   }
 }
 module.exports={backgroundId,assetPath,portraitLayout,isWebp,isGif,stillBackground,animateProfile};

@@ -2,13 +2,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { defaults } = require('./bombs');
+const {trackStats}=require('./stats');
 class Store {
   constructor(file = path.join(__dirname, '..', 'data', 'guilds.json')) {
     this.file = file;
     this.data = new Map();
     if (fs.existsSync(file)) {
       const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-      this.data = new Map(Object.entries(parsed));
+      this.data = new Map(Object.entries(parsed).map(([id,c])=>[id,trackStats(c)]));
     }
   }
   global(){return this.data.get('__global')||{stats:{},profileCustom:{},profileRep:{},profileRepCooldown:{},marriages:{}};}
@@ -35,14 +36,17 @@ class Store {
     return config;
   }
   set(id, config) {
+    this.setMany([[id,config]]);
+    return config;
+  }
+  setMany(entries) {
     const next = new Map(this.data);
-    next.set(id, config);
+    for(const [id,config] of entries)next.set(id,trackStats(config));
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const temp = this.file + '.tmp';
     fs.writeFileSync(temp, JSON.stringify(Object.fromEntries(next), null, 2), { mode: 0o600 });
     fs.renameSync(temp, this.file);
     this.data = next;
-    return config;
   }
 }
 module.exports = { Store };

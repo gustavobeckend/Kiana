@@ -1,7 +1,7 @@
 'use strict';
 const { SlashCommandBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
 const { getStats, ranking, immunity } = require('./stats');
-const { activityStats, activityRanking, voiceTime } = require('./activity');
+const { activityStats, activityRanking, activityRank, voiceTime } = require('./activity');
 const { progress } = require('./levels');
 const {xpEnabled}=require('./xp-system');
 const { renderLeaderboard,pageData } = require('./leaderboard-card');
@@ -34,8 +34,8 @@ function profileEmbed(member, config, activity = {}, guildActivity = {}) {
   const stats = getStats(config, member.id);
   const xp=activityStats(activity,member.id);
   const immune = immunity(member, config);
-  const place = activityRanking(guildActivity).findIndex(s => s.id === member.id) + 1;
-  const globalPlace = activityRanking(activity).findIndex(s => s.id === member.id) + 1;
+  const place = activityRank(guildActivity,member.id);
+  const globalPlace = activityRank(activity,member.id);
   const roleText = immune.roles.length ? immune.roles.map(id => '<@&' + id + '>').join(', ') : t("Não possui");
   return {
     color: /^#[0-9a-f]{6}$/i.test(config.profileCustom?.[member.id]?.color||'')?parseInt(config.profileCustom[member.id].color.slice(1),16):0x5865F2,

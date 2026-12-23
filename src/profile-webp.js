@@ -1,7 +1,9 @@
 'use strict';
 const {spawn}=require('node:child_process');
-const {readFile,writeFile,access}=require('node:fs/promises');
+const {readFile,writeFile,access,stat,rename,mkdir,mkdtemp,rm}=require('node:fs/promises');
 const path=require('node:path');
+const os=require('node:os');
+const {createHash}=require('node:crypto');
 const {constants}=require('node:fs');
 // Read the canvas and per-frame delays directly from the WebP RIFF container.
 function webpTimeline(bytes){
@@ -70,27 +72,85 @@ function restoreGifTimeline(encoded,source){
   frames.forEach((offset,i)=>encoded.writeUInt16LE(Math.max(1,Math.min(65535,Math.round(source.frames[i].duration/10))),offset));
   return encoded;
 }
+const timelines=new Map(),masks=new Map();
+async function sourceTimeline(src){
+  const info=await stat(src),key=src+'|'+info.mtimeMs+'|'+info.size;
+  if(timelines.has(key))return timelines.get(key);
+  const value=webpTimeline(await readFile(src));
+  if(timelines.size>=32)timelines.delete(timelines.keys().next().value);
+  timelines.set(key,value);return value;
+}
+function portraitMask(height){
+  if(masks.has(height))return masks.get(height);
+  const feather=Math.max(1,Math.floor(height/6)),pixels=Buffer.alloc(480*height);
+  for(let y=0;y<height;y++)pixels.fill(Math.min(255,Math.round(255*Math.min(y,height-1-y)/feather)),y*480,(y+1)*480);
+  const mask=Buffer.concat([Buffer.from('P5\n480 '+height+'\n255\n'),pixels]);
+  if(masks.size>=4)masks.delete(masks.keys().next().value);
+  masks.set(height,mask);return mask;
+}
 const nativeDecoder=path.join(__dirname,'..','tools','profile-webp-decode');
+// Keep portrait preprocessing outside the request path. Generate from the
+// original scene; never use the reduced-FPS web previews for Discord.
+function portraitFilter(height,maskInput){
+  return `[0:v]split[base][front];[base]scale=96:120:force_original_aspect_ratio=increase,crop=96:120,gblur=sigma=4.8,eq=brightness=-0.065,scale=480:600[back];[front]scale=480:${height},format=rgb24[fg];[${maskInput}:v]format=gray[mask];[fg][mask]alphamerge[sharp];[back][sharp]overlay=(W-w)/2:(H-h)/2[scene];`;
+}
+async function decoderFor(src){
+  try{await access(nativeDecoder,constants.X_OK);return {command:nativeDecoder,args:[src],pixel:'rgba'};}catch{}
+  return {command:'magick',args:['-limit','thread','2','-limit','memory','64MiB','-limit','map','128MiB','-limit','disk','2500MiB',src,'-coalesce','-depth','8','rgb:-'],pixel:'rgb24'};
+}
+const fingerprintCache=new Map();
+async function fingerprint(src){
+  const st=await stat(src),key=src+'|'+st.size+'|'+st.mtimeMs;
+  if(fingerprintCache.has(key))return fingerprintCache.get(key);
+  const hash=createHash('sha256').update(await readFile(src)).digest('hex');
+  if(fingerprintCache.size>=32)fingerprintCache.delete(fingerprintCache.keys().next().value);
+  fingerprintCache.set(key,hash);return hash;
+}
+async function preparedPortrait(src,output){
+  try{
+    const meta=JSON.parse(await readFile(output+'.json','utf8'));
+    if(meta.version!==1||meta.source!==await fingerprint(src))return null;
+    const [original,prepared]=await Promise.all([sourceTimeline(src),sourceTimeline(output)]);
+    if(prepared.width!==480||prepared.height!==600||prepared.frames.length!==original.frames.length||prepared.frames.some((f,i)=>f.duration!==original.frames[i].duration))return null;
+    return output;
+  }catch{return null;}
+}
+async function preparePortrait(src,output){
+  if(await preparedPortrait(src,output))return output;
+  const timeline=await sourceTimeline(src),decoder=await decoderFor(src);
+  const height=Math.max(2,Math.round(timeline.height*480/timeline.width/2)*2);
+  const dir=await mkdtemp(path.join(os.tmpdir(),'kiana-preprocess-'));
+  await mkdir(path.dirname(output),{recursive:true});
+  const tmp=output+'.tmp.webp',meta=output+'.tmp.json';
+  try{
+    const mask=path.join(dir,'mask.pgm');
+    await writeFile(mask,portraitMask(height));
+    const args=['-hide_banner','-loglevel','error','-nostdin','-y','-threads','2','-filter_complex_threads','2','-f','rawvideo','-pixel_format',decoder.pixel,'-video_size',timeline.width+'x'+timeline.height,'-framerate','10','-i','pipe:0','-i',mask,'-filter_complex',portraitFilter(height,1)+'[scene]format=bgra[out]','-map','[out]','-an','-frames:v',String(timeline.frames.length),'-c:v','libwebp_anim','-lossless','1','-compression_level','1','-threads','2','-loop','0',tmp];
+    await processPair(decoder.command,decoder.args,args,{...process.env,MAGICK_TEMPORARY_PATH:dir},300000);
+    const bytes=restoreTimeline(await readFile(tmp),timeline);
+    const prepared=webpTimeline(bytes);
+    if(bytes.length>64*1024*1024||prepared.frames.length!==timeline.frames.length||prepared.frames.some((f,i)=>f.duration!==timeline.frames[i].duration))throw Error('Pré-processamento não preservou todos os quadros');
+    await writeFile(tmp,bytes);
+    await writeFile(meta,JSON.stringify({version:1,source:await fingerprint(src)}));
+    await rename(tmp,output);await rename(meta,output+'.json');return output;
+  }finally{await Promise.all([rm(dir,{recursive:true,force:true}),rm(tmp,{force:true}),rm(meta,{force:true})]);}
+}
 async function streamWebp(src,png,output,w,h,env,timeout=90000,{portrait=false,format='webp',quality=88}={}){
-  const timeline=webpTimeline(await readFile(src));
-  let native=false;
-  try{await access(nativeDecoder,constants.X_OK);native=true;}catch{}
-  const decoder=native?[src]:['-limit','thread','2','-limit','memory','64MiB','-limit','map','128MiB','-limit','disk','2500MiB',src,'-coalesce','-depth','8','rgb:-'];
+  const timeline=await sourceTimeline(src);
+  const decoder=await decoderFor(src);
   let filter,extra=[];
   if(portrait){
     // Use the original composition, with a blurred extension above and below.
     // Blur at low resolution to avoid running a large Gaussian on every frame.
     const height=Math.max(2,Math.round(timeline.height*480/timeline.width/2)*2);
-    const feather=Math.max(1,Math.floor(height/6)),mask=path.join(path.dirname(output),'mask.pgm');
-    const pixels=Buffer.alloc(480*height);
-    for(let y=0;y<height;y++)pixels.fill(Math.min(255,Math.round(255*Math.min(y,height-1-y)/feather)),y*480,(y+1)*480);
-    await writeFile(mask,Buffer.concat([Buffer.from('P5\n480 '+height+'\n255\n'),pixels]));
+    const mask=path.join(path.dirname(output),'mask.pgm');
+    await writeFile(mask,portraitMask(height));
     extra=['-i',mask];
-    filter=`[0:v]split[base][front];[base]scale=96:120:force_original_aspect_ratio=increase,crop=96:120,gblur=sigma=4.8,eq=brightness=-0.065,scale=480:600[back];[front]scale=480:${height},format=rgb24[fg];[2:v]format=gray[mask];[fg][mask]alphamerge[sharp];[back][sharp]overlay=(W-w)/2:(H-h)/2[scene];[scene]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1[bg];`;
+    filter=portraitFilter(height,2)+`[scene]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1[bg];`;
   }else filter=`[0:v]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1[bg];`;
   filter+=`[1:v]scale=${w}:${h},format=rgba[card];[bg][card]overlay=0:0:format=auto`;
-  const input=['-hide_banner','-loglevel','error','-nostdin','-y','-threads','2','-filter_complex_threads','2','-f','rawvideo','-pixel_format',native?'rgba':'rgb24','-video_size',timeline.width+'x'+timeline.height,'-framerate','10','-i','pipe:0','-i',png,...extra];
-  const command=native?nativeDecoder:'magick';
+  const input=['-hide_banner','-loglevel','error','-nostdin','-y','-threads','2','-filter_complex_threads','2','-f','rawvideo','-pixel_format',decoder.pixel,'-video_size',timeline.width+'x'+timeline.height,'-framerate','10','-i','pipe:0','-i',png,...extra];
+  const command=decoder.command;
   const started=Date.now();
   if(format==='gif'){
     // One global palette, sampled across the whole animation. Per-frame palettes
@@ -98,14 +158,14 @@ async function streamWebp(src,png,output,w,h,env,timeout=90000,{portrait=false,f
     const palette=path.join(path.dirname(output),'palette.png');
     const step=Math.max(1,Math.floor(timeline.frames.length/24));
     const sampled=`[0:v]select='not(mod(n,${step}))'[sample];`+filter.replace('[0:v]','[sample]');
-    await processPair(command,decoder,[...input,'-filter_complex',sampled+',palettegen=stats_mode=full[out]','-map','[out]','-frames:v','1','-update','1',palette],env,timeout);
+    await processPair(command,decoder.args,[...input,'-filter_complex',sampled+',palettegen=stats_mode=full[out]','-map','[out]','-frames:v','1','-update','1',palette],env,timeout);
     const palIndex=portrait?3:2;
     filter+=`[sceneout];[sceneout][${palIndex}:v]paletteuse=dither=none[out]`;
     input.push('-i',palette);
   }else filter+=',format=yuv420p[out]';
   const encoder=[...input,'-filter_complex',filter,'-map','[out]','-an','-frames:v',String(timeline.frames.length),...(format==='gif'?['-c:v','gif','-loop','0']:['-c:v','libwebp_anim','-quality',String(quality),'-compression_level','1','-threads','2','-loop','0']),output];
-  await processPair(command,decoder,encoder,env,Math.max(1000,timeout-(Date.now()-started)));
+  await processPair(command,decoder.args,encoder,env,Math.max(1000,timeout-(Date.now()-started)));
   const bytes=await readFile(output);
   return format==='gif'?restoreGifTimeline(bytes,timeline):restoreTimeline(bytes,timeline);
 }
-module.exports={webpTimeline,restoreTimeline,restoreGifTimeline,streamWebp};
+module.exports={webpTimeline,restoreTimeline,restoreGifTimeline,streamWebp,preparePortrait,preparedPortrait};

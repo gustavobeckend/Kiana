@@ -6,6 +6,9 @@ const {LogImageCache}=require('./log-image-cache');
 const {enabledLog}=require('./log-options');
 const {auditChangeFields,categoryTitle}=require('./audit-changes');
 const {layoutLog}=require('./log-layout');
+const {WorkQueue}=require('./work-queue');
+const {count}=require('./performance');
+const logQueue=new WorkQueue({concurrency:2,maxPending:256,waitMs:0,onOverflow:()=>{count('logOverflow');console.error('Fila de logs lotada; evento não entregue');return false;}});
 const RED=0xed4245,GREEN=0x57f287,BLUE=0x5865f2;
 const limit=(v,n)=>Array.from(String(v??'')).slice(0,n).join('');
 const safe=v=>escapeMarkdown(limit(v,1000));
@@ -18,7 +21,12 @@ function logChannel(guild,id){
   if(!c.permissionsFor(me)?.has([P.ViewChannel,P.SendMessages,P.EmbedLinks,P.AttachFiles]))return null;
   return c;
 }
-async function sendLog(guild,store,payload,category){
+function sendLog(guild,store,payload,category){
+  const cfg=store.get(guild.id);
+  if(!enabledLog(cfg,category)||!logChannel(guild,cfg.logChannelId))return Promise.resolve(false);
+  return logQueue.run(()=>deliverLog(guild,store,payload,category),guild.id);
+}
+async function deliverLog(guild,store,payload,category){
   const cfg=store.get(guild.id);
   if(!enabledLog(cfg,category))return false;
   const channel=logChannel(guild,cfg.logChannelId);

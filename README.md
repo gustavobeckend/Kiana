@@ -112,12 +112,12 @@ nativo, o FFmpeg pode receber os quadros via ImageMagick (mais lento).
 O Discord recebe GIF por padrão (até 960 pixels no maior lado); use
 `PROFILE_DISCORD_FORMAT=webp` para WebP (até 1200 pixels, preferível).
 Os layouts clássico e minimalista estendem o fundo original com uma composição
-vertical desfocada; o horizontal mantém a composição panorâmica. Somente a
-resolução pode ser reduzida para respeitar 8 MiB; o número de quadros não é
-limitado. Uma tentativa que exceda o limite é lembrada por cinco minutos para
+vertical desfocada; o horizontal mantém a composição panorâmica. A qualidade WebP começa em 88; somente se exceder 8 MiB, pode tentar 84
+antes de reduzir a resolução. O número de quadros não é limitado. Uma tentativa que exceda o limite é lembrada por cinco minutos para
 evitar novas codificações desnecessárias.
-Se o compositor estiver ocupado, indisponível, ou o arquivo ainda exceder o
-limite, o PNG inclui um quadro do fundo equipado. O Duality continua usando as
+A fila de animações aceita três pedidos em espera, executando um por vez.
+Após 45 segundos de espera ou fila cheia, compositor indisponível ou arquivo
+ainda acima do limite, o PNG inclui um quadro do fundo equipado. O Duality continua usando as
 prévias adaptadas para o site. Para desativar a animação use `PROFILE_ANIMATED=0`;
 `PROFILE_STREAM_WEBP=0` desativa o fluxo FFmpeg.
 
@@ -126,6 +126,65 @@ minutos. A chave inclui o SVG efetivamente renderizado, o fundo e o formato:
 qualquer mudança visual no perfil exige uma nova renderização. Avatares são
 reutilizados por URL (até 6 MiB e 15 minutos). Pedidos iguais em andamento
 compartilham o mesmo trabalho; apenas uma animação é renderizada por vez.
+A camada estática do card é rasterizada num worker reutilizável e tem cache
+separado (8 MiB, 32 entradas), compartilhado entre fundos/formatos.
+Metadados de duração e máscaras verticais também são reutilizados.
+
+#### Pré-processamento opcional, sem reduzir FPS
+
+Para gerar a composição vertical em WebP lossless uma única vez, para fundos
+selecionados (ou todos, omitindo os IDs):
+
+```sh
+node tools/prepare-profile-backgrounds.js level10 level40 level90
+```
+
+Os arquivos ficam em `data/profile-prepared/` e são validados contra a origem,
+com a mesma quantidade de quadros e atrasos. Eles podem ocupar bastante espaço.
+Só use `PROFILE_PREPARED=1` após comparar o desempenho no aparelho; a leitura
+lossless pode custar mais que o redimensionamento original. Sem o ajuste, ou se
+o fundo não estiver preparado/válido, o bot mantém o compositor original.
+
+### Armazenamento e desempenho
+
+Requer Node.js 22.13+ (SQLite nativo, sem dependência npm adicional). O XP,
+mensagens e tempo em call migram automaticamente de `data/activity.json` para
+`data/activity.sqlite` na primeira inicialização, em uma transação. O JSON
+original não é alterado: mantenha-o como backup. O banco usa WAL, chave por
+servidor/usuário e índices de XP, mensagens e voz. Somente os registros
+modificados são gravados no lote de 30 segundos e no encerramento normal.
+As estatísticas globais e locais, XP personalizado/fracionário e resets
+mantêm a semântica anterior. As demais configurações permanecem em
+`data/guilds.json`; bombas locais e globais são persistidas juntas.
+
+Os rankings reutilizam resultados enquanto os dados não mudam. Para consultar
+uma posição individual sem ranking pronto, não é mais necessário ordenar toda
+a população. Os caches de reações e presença não utilizados foram desativados;
+caches de mensagens, membros e canais foram preservados para os logs.
+Os envios de logs usam uma fila por servidor, até dois servidores em paralelo.
+Acima de 256 pedidos pendentes há aviso explícito de sobrecarga e métrica
+`logOverflow` (o evento excedente não é entregue).
+
+A cada minuto o processo registra uma linha JSON `event: performance` com CPU
+do Node, RAM, atraso p95/máximo do event loop, uso do loop e contagem/tempo de
+interações, PNGs, animações e caches. CPU de subprocessos FFmpeg/ImageMagick
+não está incluída na medição do processo Node. Desative com `KIANA_PERFORMANCE=0`.
+
+Para limitar o tamanho dos logs do PM2 no Termux, configure uma vez:
+
+```sh
+pm2 install pm2-logrotate
+pm2 set pm2-logrotate:max_size 10M
+pm2 set pm2-logrotate:retain 7
+pm2 set pm2-logrotate:compress true
+pm2 save
+```
+
+Antes de atualizar: pare a Kiana, faça uma cópia da pasta `data/` e confira
+`node -v`. Para backup posterior à migração, pare o bot e copie o banco
+junto com os arquivos `-wal` e `-shm`, se existirem. Não faça rollback para o
+JSON antigo sem exportar os dados mais recentes do SQLite.
+
 
 Os 14 fundos gratuitos e de conquistas podem ser regenerados pelo script
 `tools/generate-profile-backgrounds.cjs` com Node.js, `@napi-rs/canvas` e
