@@ -100,19 +100,29 @@ Sem uma escolha explícita, o fundo acompanha a moldura equipada. Os requisitos 
 IDs existentes são mantidos. No Termux, instale o compositor uma única vez:
 
 ```sh
-pkg install imagemagick
+pkg install imagemagick ffmpeg
 ```
 
-O comando de perfil combina o fundo e o card com ImageMagick, sem esticar a
-animação. O Discord recebe GIF animado por padrão (até 960 pixels no maior lado,
+O comando de perfil combina o fundo e o card sem esticar a animação. Para WebP,
+ImageMagick decodifica os quadros no tamanho original e FFmpeg faz a composição
+e codificação por fluxo, preservando as durações. Se FFmpeg não estiver disponível,
+o compositor anterior continua funcionando. O GIF continua usando ImageMagick. O Discord recebe GIF animado por padrão (até 960 pixels no maior lado,
 até 8 MiB); use `PROFILE_DISCORD_FORMAT=webp` para preferir WebP animado (até 1200 pixels).
 Os layouts clássico e minimalista usam os fundos verticais em `portrait/`; o horizontal usa a composição panorâmica. Os quadros ocupam todo o card sem distorção, e a resolução baixa automaticamente somente se for necessário para respeitar o limite de arquivo.
 Se o compositor estiver ocupado, indisponível ou falhar, o PNG ainda inclui
 um quadro do fundo equipado. O Duality apresenta o WebP adaptado ao layout com a camada
 transparente do perfil por cima, sem depender do ImageMagick. Para desativar a animação, use
-`PROFILE_ANIMATED=0` no ambiente do bot.
+`PROFILE_ANIMATED=0` no ambiente do bot. Use `PROFILE_STREAM_WEBP=0` somente
+para forçar o compositor antigo.
+
+O cache de cards é limitado a 24 MiB e 24 entradas, com validade máxima de cinco
+minutos. A chave inclui o SVG efetivamente renderizado, o fundo e o formato:
+qualquer mudança visual no perfil exige uma nova renderização. Avatares são
+reutilizados por URL (até 6 MiB e 15 minutos). Pedidos iguais em andamento
+compartilham o mesmo trabalho; apenas uma animação é renderizada por vez.
 
 Os 14 fundos gratuitos e de conquistas podem ser regenerados pelo script
 `tools/generate-profile-backgrounds.cjs` com Node.js, `@napi-rs/canvas` e
-FFmpeg disponíveis no ambiente de desenvolvimento (não necessários no bot).
+FFmpeg disponíveis no ambiente de desenvolvimento (o FFmpeg também é usado
+opcionalmente pelo compositor rápido do bot).
 Para refazer as versões verticais, rode `bash tools/adapt-profile-backgrounds.sh assets/profile-backgrounds/runtime/*.webp` a partir da raiz do repositório.

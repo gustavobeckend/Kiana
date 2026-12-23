@@ -6,9 +6,10 @@ const os=require('node:os');
 const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
 const {frames,unlocked}=require('./profile-frames');
+const {streamWebp}=require('./profile-webp');
 const run=promisify(execFile);
 const directory=path.join(__dirname,'..','assets','profile-backgrounds');
-let busy=false, warned=false;
+let busy=false, warned=false, streamWarned=false, streamAvailable=true;
 function backgroundId(data){
   const frame=frames.find(f=>f[0]===(data.background||data.frame));
   return frame&&unlocked(frame,data)?frame[0]:'classica';
@@ -46,15 +47,30 @@ async function animateProfile(data,overlay,{format='webp'}={}){
     await fs.writeFile(png,overlay);
     const w=overlay.readUInt32BE(16), h=overlay.readUInt32BE(20);
     const max= format==='gif'?960:1200;
+    const started=Date.now(),env={...process.env,MAGICK_TEMPORARY_PATH:temp};
     for(const limit of [max,800,640]){
+      if(Date.now()-started>=90000)return null;
       const scale=Math.min(1,limit/Math.max(w,h));
-      const size=Math.round(w*scale)+'x'+Math.round(h*scale);
+      const width=Math.round(w*scale),height=Math.round(h*scale),size=width+'x'+height;
+      if(format==='webp'&&streamAvailable&&process.env.PROFILE_STREAM_WEBP!=='0'){
+        try{
+          const remaining=90000-(Date.now()-started);
+          if(remaining<=0)return null;
+          const result=await streamWebp(src,png,output,width,height,env,remaining);
+          if(result.length<=8*1024*1024)return result;
+          continue;
+        }catch(error){
+          if(error.code==='ENOENT'||/Unknown encoder|Encoder .* not found/i.test(error.message))streamAvailable=false;
+          if(!streamWarned){streamWarned=true;console.warn('Compositor rápido WebP indisponível; usando ImageMagick:',error.message);}
+          if(Date.now()-started>30000)return null;
+        }
+      }
       await run('magick',[
         '-limit','thread','2','-limit','memory','128MiB','-limit','map','256MiB','-limit','disk','2500MiB',
         src,'-coalesce','-resize',size+'^','-gravity','center','-extent',size,
         'null:',png,'-resize',size,'-gravity','center','-compose','over','-layers','Composite',
         ...(format==='gif'?['+dither','-treedepth','5','-colors','256','-layers','OptimizeTransparency']:['-define','webp:method=2','-quality','88']),'-loop','0',output
-      ],{timeout:120000,maxBuffer:1024*1024,env:{...process.env,MAGICK_TEMPORARY_PATH:temp}});
+      ],{timeout:Math.max(1000,90000-(Date.now()-started)),maxBuffer:1024*1024,env});
       const result=await fs.readFile(output);
       if(result.length<=8*1024*1024&&(format==='gif'?isGif(result):isWebp(result)&&result.includes(Buffer.from('ANMF'))))return result;
       if(result.length<=8*1024*1024)break;

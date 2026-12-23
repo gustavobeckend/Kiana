@@ -5,7 +5,12 @@ const { progress } = require('./levels');
 const { pngFromSvg } = require('./leaderboard-card');
 const { translator, locale, langOf } = require('./i18n');
 const {frames,unlocked,art}=require('./profile-frames');
-const {animateProfile,stillBackground}=require('./profile-backgrounds');
+const {animateProfile,stillBackground,backgroundId,isWebp,isGif}=require('./profile-backgrounds');
+const {ProfileCache}=require('./profile-cache');
+const {createHash}=require('node:crypto');
+const avatars=new ProfileCache(6*1024*1024,96,15*60000);
+const cards=new ProfileCache(24*1024*1024,24,5*60000);
+const partnerNames=new ProfileCache(64*1024,128,60000);
 // Advances (1/1000 em) of the regular/bold DejaVu Sans fonts used by the renderer.
 const advances=[
 [318,401,460,838,636,950,780,275,390,390,500,838,318,361,318,337,636,636,636,636,636,636,636,636,636,636,337,337,838,838,838,531,1000,684,686,698,770,632,575,775,752,295,295,656,557,863,748,787,603,787,695,635,611,732,684,989,685,611,685,390,337,390,838,500,500,613,635,550,635,615,352,635,634,278,278,579,278,974,634,612,635,635,411,521,392,634,592,818,592,592,525,636,337,636,838],
@@ -204,27 +209,46 @@ function profileSvg(data, {transparent=false,still=false}={}) {
   const backgroundLayer=transparent?rect(0,0,W,H,23,'#111424','fill-opacity=".27"'):stillUri?rect(0,0,W,H,23,'#151323')+`<image x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" xlink:href="${stillUri}"/>`+rect(0,0,W,H,23,'#111424','fill-opacity=".27"'):rect(0,0,W,H,23,'url(#body)')+rect(0,0,W,H,23,'url(#light)');
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W*2}" height="${H*2}" viewBox="0 0 ${W} ${H}" font-family="DejaVu Sans">${defs}<g clip-path="url(#card)">${backgroundLayer}${content}</g></svg>`;
 }
-async function renderProfile(member,config,activity={},options={}) {
-  const data=profileData(member,config,activity);
-  if(data.marriage){try{const partner=await member.guild.members.fetch(data.marriage.partner);data.partnerName=partner.displayName;}catch{try{const partner=await member.client.users.fetch(data.marriage.partner);data.partnerName=partner.globalName||partner.username;}catch{}}}
+async function avatarData(member){
   try{
     const url=member.displayAvatarURL({extension:'png',forceStatic:true,size:256});
-    if(new URL(url).hostname==='cdn.discordapp.com'){
-      const response=await fetch(url,{signal:AbortSignal.timeout(5000),redirect:'error'});
-      if(response.ok&&response.headers.get('content-type')?.startsWith('image/png')){
-        const bytes=Buffer.from(await response.arrayBuffer());
-        if(bytes.length<=1024000) data.avatar='data:image/png;base64,'+bytes.toString('base64');
-      }
-    }
-  }catch{}
-  if(options.overlayOnly)return pngFromSvg(profileSvg(data,{transparent:true}));
-  if(process.env.PROFILE_ANIMATED!=='0'&&!options.staticOnly){
-    try{
-      const animated=await animateProfile(data,await pngFromSvg(profileSvg(data,{transparent:true})),options);
-      if(animated)return animated;
-    }catch(error){console.warn('Falha na animação do perfil:',error.message);}
-  }
-  return pngFromSvg(profileSvg(data,{still:true}));
+    if(new URL(url).hostname!=='cdn.discordapp.com')return null;
+    return await avatars.load(url,async()=>{
+      try{
+        const response=await fetch(url,{signal:AbortSignal.timeout(5000),redirect:'error'});
+        if(!response.ok||!response.headers.get('content-type')?.startsWith('image/png'))return null;
+        if(Number(response.headers.get('content-length'))>1024000){await response.body?.cancel();return null;}
+        const chunks=[];let total=0;
+        for await(const chunk of response.body){total+=chunk.length;if(total>1024000)return null;chunks.push(chunk);}
+        return 'data:image/png;base64,'+Buffer.concat(chunks).toString('base64');
+      }catch{return null;}
+    });
+  }catch{return null;}
+}
+async function spouseName(member,id){
+  const cached=member.guild?.members?.cache?.get(id);
+  if(cached)return cached.displayName;
+  return partnerNames.load((member.guild?.id||'')+':'+id,async()=>{
+    try{return (await member.guild.members.fetch(id)).displayName;}
+    catch{try{const partner=await member.client.users.fetch(id);return partner.globalName||partner.username;}catch{return null;}}
+  });
+}
+async function renderProfile(member,config,activity={},options={}) {
+  const data=profileData(member,config,activity);
+  const [avatar,partner]=await Promise.all([avatarData(member),data.marriage?spouseName(member,data.marriage.partner):null]);
+  if(avatar)data.avatar=avatar;
+  if(partner)data.partnerName=partner;
+  const animated=process.env.PROFILE_ANIMATED!=='0'&&!options.staticOnly&&!options.overlayOnly;
+  const svg=profileSvg(data,{transparent:!!options.overlayOnly||animated,still:!options.overlayOnly&&!animated});
+  // The hash includes every visible datum (including marriage minutes), frame and avatar.
+  // Include background and format separately because the overlay itself is transparent.
+  const key=createHash('sha256').update(JSON.stringify([backgroundId(data),options.overlayOnly?'overlay':animated?(options.format||'webp'):'png'])).update(svg).digest('hex');
+  const result=await cards.load(key,async()=>{
+    if(!animated)return pngFromSvg(svg);
+    try{return await animateProfile(data,await pngFromSvg(svg),options);}
+    catch(error){console.warn('Falha na animação do perfil:',error.message);return null;}
+  },{cacheIf:value=>Buffer.isBuffer(value)&&(!animated||isGif(value)||isWebp(value)),maxPending:8});
+  // Do not cache a temporary PNG under the animated key when the compositor is busy.
+  return result||pngFromSvg(profileSvg(data,{transparent:!!options.overlayOnly,still:!options.overlayOnly}));
 }
 module.exports={profileData,profileSvg,renderProfile};
-

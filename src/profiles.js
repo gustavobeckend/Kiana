@@ -131,7 +131,7 @@ async function handleProfiles(i, store, activityTracker) {
   const user = i.options.getUser('usuario') || i.user;
   await i.deferReply();
   let member;
-  try { member = await i.guild.members.fetch({ user: user.id, force: true }); }
+  try { member = i.guild.members.cache?.get(user.id) || await i.guild.members.fetch({ user: user.id, force: true }); }
   catch (error) {
     if (error.code === 10007 || error.code === 10013) {
       await i.editReply({ content: t("Esse usuário não é membro deste servidor."), allowedMentions });
