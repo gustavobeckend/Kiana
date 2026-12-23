@@ -104,13 +104,15 @@ pkg install imagemagick
 ```
 
 O comando de perfil combina o fundo e o card com ImageMagick, sem esticar a
-animação. O Discord recebe GIF animado por padrão (640 pixels no maior lado,
-até 8 MiB); use `PROFILE_DISCORD_FORMAT=webp` para preferir WebP animado.
+animação. O Discord recebe GIF animado por padrão (até 960 pixels no maior lado,
+até 8 MiB); use `PROFILE_DISCORD_FORMAT=webp` para preferir WebP animado (até 1200 pixels).
+Os layouts clássico e minimalista usam os fundos verticais em `portrait/`; o horizontal usa a composição panorâmica. Os quadros ocupam todo o card sem distorção, e a resolução baixa automaticamente somente se for necessário para respeitar o limite de arquivo.
 Se o compositor estiver ocupado, indisponível ou falhar, o PNG ainda inclui
-um quadro do fundo equipado. O Duality apresenta o WebP original com a camada
+um quadro do fundo equipado. O Duality apresenta o WebP adaptado ao layout com a camada
 transparente do perfil por cima, sem depender do ImageMagick. Para desativar a animação, use
 `PROFILE_ANIMATED=0` no ambiente do bot.
 
 Os 14 fundos gratuitos e de conquistas podem ser regenerados pelo script
 `tools/generate-profile-backgrounds.cjs` com Node.js, `@napi-rs/canvas` e
 FFmpeg disponíveis no ambiente de desenvolvimento (não necessários no bot).
+Para refazer as versões verticais, rode `bash tools/adapt-profile-backgrounds.sh assets/profile-backgrounds/runtime/*.webp` a partir da raiz do repositório.

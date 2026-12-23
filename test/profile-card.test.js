@@ -123,3 +123,22 @@ test('fallback PNG mantém o background equipado nos três layouts sem ImageMagi
   const b=profileSvg({...fixture,background:'dupla'},{still:true});
   assert.notEqual(a,b);
 });
+
+test('variantes verticais dos 24 backgrounds e cobertura sem faixas',()=>{
+  const fs=require('node:fs');
+  const {assetPath,isWebp,stillBackground}=require('../src/profile-backgrounds');
+  const {frames}=require('../src/profile-frames');
+  for(const [id] of frames){
+    const original=assetPath(id,'horizontal'),portrait=assetPath(id,'classic');
+    assert.notEqual(original,portrait);
+    assert.equal(portrait,assetPath(id,'minimal'));
+    const buf=fs.readFileSync(portrait);
+    assert.ok(isWebp(buf),id);assert.ok(buf.includes(Buffer.from('ANMF')),id);
+    const d={...fixture,background:id,layout:'classic',activity:{xp:1e12,messages:100000,voiceMs:1e12},bombs:1000,rep:1000,marriageDays:1000};
+    assert.match(stillBackground(d),/^data:image\/jpeg;base64,/);
+  }
+  for(const layout of ['classic','horizontal','minimal']){
+    const svg=profileSvg({...fixture,layout,background:'neon'},{still:true});
+    assert.match(svg,/preserveAspectRatio="xMidYMid slice"/);
+  }
+});
