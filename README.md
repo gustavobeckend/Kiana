@@ -100,20 +100,26 @@ Sem uma escolha explícita, o fundo acompanha a moldura equipada. Os requisitos 
 IDs existentes são mantidos. No Termux, instale o compositor uma única vez:
 
 ```sh
-pkg install imagemagick ffmpeg
+pkg install imagemagick ffmpeg clang libwebp
+bash tools/build-profile-decoder.sh
 ```
 
-O comando de perfil combina o fundo e o card sem esticar a animação. Para WebP,
-ImageMagick decodifica os quadros no tamanho original e FFmpeg faz a composição
-e codificação por fluxo, preservando as durações. Se FFmpeg não estiver disponível,
-o compositor anterior continua funcionando. O GIF continua usando ImageMagick. O Discord recebe GIF animado por padrão (até 960 pixels no maior lado,
-até 8 MiB); use `PROFILE_DISCORD_FORMAT=webp` para preferir WebP animado (até 1200 pixels).
-Os layouts clássico e minimalista usam os fundos verticais em `portrait/`; o horizontal usa a composição panorâmica. Os quadros ocupam todo o card sem distorção, e a resolução baixa automaticamente somente se for necessário para respeitar o limite de arquivo.
-Se o compositor estiver ocupado, indisponível ou falhar, o PNG ainda inclui
-um quadro do fundo equipado. O Duality apresenta o WebP adaptado ao layout com a camada
-transparente do perfil por cima, sem depender do ImageMagick. Para desativar a animação, use
-`PROFILE_ANIMATED=0` no ambiente do bot. Use `PROFILE_STREAM_WEBP=0` somente
-para forçar o compositor antigo.
+O compositor lê os WebP **originais**, sem selecionar menos quadros. Um pequeno
+decodificador nativo libwebp envia um quadro de cada vez ao FFmpeg, que reutiliza
+a camada estática do perfil e restaura as durações originais no arquivo final.
+O GIF também preserva as durações, usando uma paleta global. Sem o executável
+nativo, o FFmpeg pode receber os quadros via ImageMagick (mais lento).
+O Discord recebe GIF por padrão (até 960 pixels no maior lado); use
+`PROFILE_DISCORD_FORMAT=webp` para WebP (até 1200 pixels, preferível).
+Os layouts clássico e minimalista estendem o fundo original com uma composição
+vertical desfocada; o horizontal mantém a composição panorâmica. Somente a
+resolução pode ser reduzida para respeitar 8 MiB; o número de quadros não é
+limitado. Uma tentativa que exceda o limite é lembrada por cinco minutos para
+evitar novas codificações desnecessárias.
+Se o compositor estiver ocupado, indisponível, ou o arquivo ainda exceder o
+limite, o PNG inclui um quadro do fundo equipado. O Duality continua usando as
+prévias adaptadas para o site. Para desativar a animação use `PROFILE_ANIMATED=0`;
+`PROFILE_STREAM_WEBP=0` desativa o fluxo FFmpeg.
 
 O cache de cards é limitado a 24 MiB e 24 entradas, com validade máxima de cinco
 minutos. A chave inclui o SVG efetivamente renderizado, o fundo e o formato:

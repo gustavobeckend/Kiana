@@ -20,6 +20,9 @@ function assetPath(id,layout){
   return portraitLayout(layout)?path.join(directory,'portrait',id+'.webp'):path.join(directory,id+'.webp');
 }
 const stillCache=new Map();
+// Remember oversized render attempts briefly; avoid re-encoding the same oversized
+// background/layout at every command. Expiration permits higher quality again.
+const sizeHints=new Map();
 function stillBackground(data){
   const id=backgroundId(data),folder=portraitLayout(data.layout)?'portrait-still':'still',key=folder+'/'+id;
   if(!stillCache.has(key)){
@@ -39,8 +42,8 @@ async function animateProfile(data,overlay,{format='webp'}={}){
   let temp;
   try{
     const id=backgroundId(data);
-    let src=portraitLayout(data.layout)?assetPath(id,data.layout):path.join(directory,'runtime',id+'.webp');
-    try{await fs.access(src);}catch{src=assetPath(id);}
+    const src=assetPath(id);
+    const portrait=portraitLayout(data.layout);
     await fs.access(src);
     temp=await fs.mkdtemp(path.join(os.tmpdir(),'kiana-profile-'));
     const png=path.join(temp,'overlay.png'),output=path.join(temp,format==='gif'?'profile.gif':'profile.webp');
@@ -48,23 +51,34 @@ async function animateProfile(data,overlay,{format='webp'}={}){
     const w=overlay.readUInt32BE(16), h=overlay.readUInt32BE(20);
     const max= format==='gif'?960:1200;
     const started=Date.now(),env={...process.env,MAGICK_TEMPORARY_PATH:temp};
-    for(const limit of [max,800,640]){
+    const hintKey=JSON.stringify([id,data.layout,w,h,format]);
+    const hint=sizeHints.get(hintKey);
+    const limits=(format==='gif'?[max,640,480,360]:[max,800,640]).filter(limit=>!hint||hint.until<=Date.now()||limit<=hint.limit);
+    function accepted(result,limit){
+      if(limit<max&&(!hint||hint.until<=Date.now()||limit<hint.limit)){
+        if(sizeHints.size>=64)sizeHints.delete(sizeHints.keys().next().value);
+        sizeHints.set(hintKey,{limit,until:Date.now()+300000});
+      }
+      return result;
+    }
+    for(const limit of limits){
       if(Date.now()-started>=90000)return null;
       const scale=Math.min(1,limit/Math.max(w,h));
       const width=Math.round(w*scale),height=Math.round(h*scale),size=width+'x'+height;
-      if(format==='webp'&&streamAvailable&&process.env.PROFILE_STREAM_WEBP!=='0'){
+      if(streamAvailable&&process.env.PROFILE_STREAM_WEBP!=='0'){
         try{
           const remaining=90000-(Date.now()-started);
           if(remaining<=0)return null;
-          const result=await streamWebp(src,png,output,width,height,env,remaining);
-          if(result.length<=8*1024*1024)return result;
+          const result=await streamWebp(src,png,output,width,height,env,remaining,{portrait,format});
+          if(result.length<=8*1024*1024)return accepted(result,limit);
           continue;
         }catch(error){
-          if(error.code==='ENOENT'||/Unknown encoder|Encoder .* not found/i.test(error.message))streamAvailable=false;
-          if(!streamWarned){streamWarned=true;console.warn('Compositor rápido WebP indisponível; usando ImageMagick:',error.message);}
+          if(error.code==='ENOENT')streamAvailable=false;
+          if(!streamWarned){streamWarned=true;console.warn('Compositor rápido indisponível:',error.message);}
           if(Date.now()-started>30000)return null;
         }
       }
+      if(portrait)return null; // Do not silently replace the full-speed portrait with the reduced preview.
       await run('magick',[
         '-limit','thread','2','-limit','memory','128MiB','-limit','map','256MiB','-limit','disk','2500MiB',
         src,'-coalesce','-resize',size+'^','-gravity','center','-extent',size,
@@ -72,7 +86,7 @@ async function animateProfile(data,overlay,{format='webp'}={}){
         ...(format==='gif'?['+dither','-treedepth','5','-colors','256','-layers','OptimizeTransparency']:['-define','webp:method=2','-quality','88']),'-loop','0',output
       ],{timeout:Math.max(1000,90000-(Date.now()-started)),maxBuffer:1024*1024,env});
       const result=await fs.readFile(output);
-      if(result.length<=8*1024*1024&&(format==='gif'?isGif(result):isWebp(result)&&result.includes(Buffer.from('ANMF'))))return result;
+      if(result.length<=8*1024*1024&&(format==='gif'?isGif(result):isWebp(result)&&result.includes(Buffer.from('ANMF'))))return accepted(result,limit);
       if(result.length<=8*1024*1024)break;
     }
     console.warn('Background do perfil excedeu o tamanho permitido ou não foi animado:',id);

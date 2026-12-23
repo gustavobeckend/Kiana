@@ -42,3 +42,29 @@ test('mux WebP preserva cada duração e total do loop',()=>{
   const restored=restoreTimeline(output,t);
   assert.deepEqual(webpTimeline(restored).frames.map(f=>f.duration),t.frames.map(f=>f.duration));
 });
+test('fundos originais preservam FPS e duração, sem limite de 96 quadros',()=>{
+  const asset=path.join(__dirname,'../assets/profile-backgrounds/level10.webp');
+  const timeline=webpTimeline(fs.readFileSync(asset));
+  assert.equal(timeline.frames.length,300);
+  assert.equal(timeline.frames.reduce((sum,f)=>sum+f.duration,0),12000);
+  assert.ok(timeline.frames.every(f=>f.duration===40));
+});
+test('compositor usa a animação original em WebP e GIF, mesmo no layout vertical',async t=>{
+  const {spawnSync}=require('node:child_process'),os=require('node:os');
+  const {streamWebp}=require('../src/profile-webp');
+  if(spawnSync('ffmpeg',['-version']).status!==0||
+     (spawnSync('magick',['-version']).status!==0&&!fs.existsSync(path.join(__dirname,'../tools/profile-webp-decode'))))return t.skip('FFmpeg e decodificador não instalados');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kiana-fullfps-test-'));
+  try{
+    const asset=path.join(__dirname,'../assets/profile-backgrounds/level10.webp');
+    const png=path.join(dir,'overlay.png');
+    fs.writeFileSync(png,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIAAAUAAeImBZsAAAAASUVORK5CYII=','base64'));
+    const source=webpTimeline(fs.readFileSync(asset));
+    const result=await streamWebp(asset,png,path.join(dir,'card.webp'),160,200,process.env,30000,{portrait:true});
+    const timeline=webpTimeline(result);
+    assert.ok(timeline.frames.length>96);
+    assert.equal(timeline.frames.reduce((sum,f)=>sum+f.duration,0),source.frames.reduce((sum,f)=>sum+f.duration,0));
+    const gif=await streamWebp(asset,png,path.join(dir,'card.gif'),160,88,process.env,30000,{format:'gif'});
+    assert.match(gif.toString('ascii',0,6),/^GIF8[79]a$/);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
