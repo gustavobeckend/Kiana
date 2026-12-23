@@ -103,3 +103,23 @@ test('background é independente da moldura e respeita requisitos',()=>{
   const data=profileData(member(),{immuneRoles:[],profileCustom:{'1':{frame:'neon',background:'dupla'}}});
   assert.equal(data.frame,'neon');assert.equal(data.background,'dupla');
 });
+
+test('fallback PNG mantém o background equipado nos três layouts sem ImageMagick',async()=>{
+  const {stillBackground}=require('../src/profile-backgrounds');
+  const {frames}=require('../src/profile-frames');
+  for(const [id] of frames){
+    const data={...fixture,background:id,activity:{xp:1e12,messages:100000,voiceMs:1e12},bombs:1000,rep:1000,marriageDays:1000};
+    assert.match(stillBackground(data),/^data:image\/jpeg;base64,/);
+  }
+  for(const layout of ['classic','horizontal','minimal']){
+    const data={...fixture,layout,background:'neon'};
+    const svg=profileSvg(data,{still:true});
+    assert.ok(svg.includes(stillBackground(data)));
+    assert.doesNotMatch(svg,/fill="url\(#body\)"/);
+    const png=await pngFromSvg(svg);
+    assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  }
+  const a=profileSvg({...fixture,background:'neon'},{still:true});
+  const b=profileSvg({...fixture,background:'dupla'},{still:true});
+  assert.notEqual(a,b);
+});

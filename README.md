@@ -104,9 +104,11 @@ pkg install imagemagick
 ```
 
 O comando de perfil combina o fundo e o card com ImageMagick, sem esticar a
-animação. O resultado é um WebP animado, limitado a 800 pixels no maior lado
-e 8 MiB. Se o compositor não estiver disponível, estiver ocupado ou falhar,
-o perfil continua sendo enviado em PNG. Para desativar a animação, use
+animação. O Discord recebe GIF animado por padrão (640 pixels no maior lado,
+até 8 MiB); use `PROFILE_DISCORD_FORMAT=webp` para preferir WebP animado.
+Se o compositor estiver ocupado, indisponível ou falhar, o PNG ainda inclui
+um quadro do fundo equipado. O Duality apresenta o WebP original com a camada
+transparente do perfil por cima, sem depender do ImageMagick. Para desativar a animação, use
 `PROFILE_ANIMATED=0` no ambiente do bot.
 
 Os 14 fundos gratuitos e de conquistas podem ser regenerados pelo script

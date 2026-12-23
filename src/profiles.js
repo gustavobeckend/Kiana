@@ -143,8 +143,9 @@ async function handleProfiles(i, store, activityTracker) {
   activityTracker?.tick();
   const activity=activityTracker?.globalData()||{};
   try {
-    const png = await renderProfile(member, currentConfig, activity);
-    const name = require('./profile-backgrounds').isWebp(png) ? 'profile.webp' : 'profile.png';
+    const png = await renderProfile(member, currentConfig, activity,{format:process.env.PROFILE_DISCORD_FORMAT==='webp'?'webp':'gif'});
+    const {isWebp,isGif}=require('./profile-backgrounds');
+    const name = isGif(png)?'profile.gif':isWebp(png)?'profile.webp':'profile.png';
     await i.editReply({ files: [{ attachment: png, name, description: t('Perfil de bombas de')+' ' + member.displayName }], allowedMentions });
   } catch (error) {
     console.error('Falha ao renderizar profile:', error.message);

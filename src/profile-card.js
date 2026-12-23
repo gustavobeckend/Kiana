@@ -5,6 +5,7 @@ const { progress } = require('./levels');
 const { pngFromSvg } = require('./leaderboard-card');
 const { translator, locale, langOf } = require('./i18n');
 const {frames,unlocked,art}=require('./profile-frames');
+const {animateProfile,stillBackground}=require('./profile-backgrounds');
 // Advances (1/1000 em) of the regular/bold DejaVu Sans fonts used by the renderer.
 const advances=[
 [318,401,460,838,636,950,780,275,390,390,500,838,318,361,318,337,636,636,636,636,636,636,636,636,636,636,337,337,838,838,838,531,1000,684,686,698,770,632,575,775,752,295,295,656,557,863,748,787,603,787,695,635,611,732,684,989,685,611,685,390,337,390,838,500,500,613,635,550,635,615,352,635,634,278,278,579,278,974,634,612,635,635,411,521,392,634,592,818,592,592,525,636,337,636,838],
@@ -31,7 +32,7 @@ function profileData(member, config, activity={}) {
   return { globalRank:activityRanking(activity).findIndex(p=>p.id===member.id)+1, activity:activityStats(activity,member.id), lang:langOf(config), name:member.displayName, username:member.user.username, bombs:stats.bombs, points:stats.points, place,
     layout:config.profileCustom?.[member.id]?.layout||'classic',marriage:config.marriages?.[member.id],marriageDays:config.marriages?.[member.id]?Math.floor((Date.now()-config.marriages[member.id].since)/86400000):0,frame:config.profileCustom?.[member.id]?.frame||'classica',background:config.profileCustom?.[member.id]?.background||'',joined:member.joinedAt?.toLocaleDateString(locale(config))||'',status:config.profileCustom?.[member.id]?.status||'',rep:config.profileRep?.[member.id]||0,bio:config.profileCustom?.[member.id]?.bio||'',color:config.profileCustom?.[member.id]?.color||'',hasRole:roleNames.length>0, roleNames, automatic:immune.automatic };
 }
-function profileSvg(data, {transparent=false}={}) {
+function profileSvg(data, {transparent=false,still=false}={}) {
   const t=translator(data), fmt=n=>Number(n||0).toLocaleString(locale(data));
   const layout=['horizontal','minimal'].includes(data.layout)?data.layout:'classic';
   const horizontal=layout==='horizontal', minimal=layout==='minimal';
@@ -199,9 +200,11 @@ function profileSvg(data, {transparent=false}={}) {
   }
   // One full-card background, separate from the layout and compatible with a future animated compositor.
   const defs=`<defs><linearGradient id="body" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="${mid}"/><stop offset="1" stop-color="${deep}"/></linearGradient><radialGradient id="light" cx="38%" cy="9%" r="82%"><stop stop-color="${lit}" stop-opacity=".78"/><stop offset="1" stop-color="${mid}" stop-opacity="0"/></radialGradient><linearGradient id="xp" x1="0%" y1="0%" x2="100%" y2="0%"><stop stop-color="${color}"/><stop offset="1" stop-color="${accent}"/></linearGradient><clipPath id="card"><rect width="${W}" height="${H}" rx="23"/></clipPath><clipPath id="avatar"><circle cx="280" cy="190" r="78"/></clipPath></defs>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W*2}" height="${H*2}" viewBox="0 0 ${W} ${H}" font-family="DejaVu Sans">${defs}<g clip-path="url(#card)">${transparent?rect(0,0,W,H,23,'#111424','fill-opacity=".42"'):rect(0,0,W,H,23,'url(#body)')+rect(0,0,W,H,23,'url(#light)')}${content}</g></svg>`;
+  const stillUri=still&&!transparent?stillBackground(data):null;
+  const backgroundLayer=transparent?rect(0,0,W,H,23,'#111424','fill-opacity=".27"'):stillUri?rect(0,0,W,H,23,'#151323')+`<image x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" xlink:href="${stillUri}"/>`+rect(0,0,W,H,23,'#111424','fill-opacity=".27"'):rect(0,0,W,H,23,'url(#body)')+rect(0,0,W,H,23,'url(#light)');
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W*2}" height="${H*2}" viewBox="0 0 ${W} ${H}" font-family="DejaVu Sans">${defs}<g clip-path="url(#card)">${backgroundLayer}${content}</g></svg>`;
 }
-async function renderProfile(member,config,activity={}) {
+async function renderProfile(member,config,activity={},options={}) {
   const data=profileData(member,config,activity);
   if(data.marriage){try{const partner=await member.guild.members.fetch(data.marriage.partner);data.partnerName=partner.displayName;}catch{try{const partner=await member.client.users.fetch(data.marriage.partner);data.partnerName=partner.globalName||partner.username;}catch{}}}
   try{
@@ -214,14 +217,14 @@ async function renderProfile(member,config,activity={}) {
       }
     }
   }catch{}
-  if(process.env.PROFILE_ANIMATED!=='0'){
+  if(options.overlayOnly)return pngFromSvg(profileSvg(data,{transparent:true}));
+  if(process.env.PROFILE_ANIMATED!=='0'&&!options.staticOnly){
     try{
-      const {animateProfile}=require('./profile-backgrounds');
-      const animated=await animateProfile(data,await pngFromSvg(profileSvg(data,{transparent:true})));
+      const animated=await animateProfile(data,await pngFromSvg(profileSvg(data,{transparent:true})),options);
       if(animated)return animated;
     }catch(error){console.warn('Falha na animação do perfil:',error.message);}
   }
-  return pngFromSvg(profileSvg(data));
+  return pngFromSvg(profileSvg(data,{still:true}));
 }
 module.exports={profileData,profileSvg,renderProfile};
 
