@@ -1,5 +1,5 @@
 'use strict';
-const { Client, Options, Events, GatewayIntentBits, Partials, PermissionFlagsBits, SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { Client, Events, PermissionFlagsBits, SlashCommandBuilder, MessageFlags } = require('discord.js');
 const {command:embedCommand,handleEmbed}=require('./embed-manager');
 const { Store } = require('./store');
 const {startPresence}=require('./presence');
@@ -32,7 +32,7 @@ async function handleLanguage(i,store) {
 const { commands: profileCommands, handleProfiles } = require('./profiles');
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error('Defina DISCORD_TOKEN no arquivo .env.');
-const client = new Client({ makeCache:Options.cacheWithLimits({...Options.DefaultMakeCacheSettings,ReactionManager:0,ReactionUserManager:0,PresenceManager:0}), intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildMembers, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildModeration], partials:[Partials.Channel,Partials.Message,Partials.User,Partials.GuildMember] });
+const client = new Client(require('./client-options'));
 const {monitor,timed}=require('./performance');
 const {startCacheMaintenance}=require('./disk-cache');
 const {profilePrewarmer}=require('./profile-prewarm');
