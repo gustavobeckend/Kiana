@@ -1,6 +1,7 @@
 'use strict';
 const {SlashCommandBuilder,PermissionFlagsBits,MessageFlags,ChannelType}=require('discord.js');
 const {randomUUID}=require('node:crypto');
+const ownership=require('./embed-ownership');
 const fs=require('node:fs');
 const path=require('node:path');
 const command=new SlashCommandBuilder().setName('embed').setDescription('Gerenciar embeds e perfis de webhook').setDefaultMemberPermissions(PermissionFlagsBits.Administrator).setDMPermission(false);
@@ -59,11 +60,11 @@ function modal(s,kind){return {title:kind==='hex'?'Cor personalizada':'Personali
 async function hook(channel,client){const hooks=await channel.fetchWebhooks();return hooks.find(h=>h.owner?.id===client.user.id&&h.name==='Kiana Embed')||await channel.createWebhook({name:'Kiana Embed',reason:'Gerenciador de embeds'});}
 async function handleEmbed(i){
  if(i.isButton?.()&&i.customId?.startsWith('kea:')){
- const id=i.customId.slice(4),db=load(),g=db[i.guildId];const a=g?.actions?.[id];const record=g?.messages?.[i.message.id];
+ const id=i.customId.slice(4),db=load(),g=db[i.guildId];const record=g?.messages?.[i.message.id];const a=ownership.actionFor(g,record,id);
  if(!a||!record||!i.message.webhookId||record.hook!==i.message.webhookId){await i.reply({content:'Botão indisponível.',flags:64});return true;}
  try{
  if(a.action==='role'){const role=await i.guild.roles.fetch(a.destination);const me=i.guild.members.me;const member=await i.guild.members.fetch(i.user.id);if(!role||role.managed||role.id===i.guildId||!me.permissions.has(PermissionFlagsBits.ManageRoles)||role.position>=me.roles.highest.position||role.permissions.has(PermissionFlagsBits.Administrator)||role.permissions.has(PermissionFlagsBits.ManageGuild)||role.permissions.has(PermissionFlagsBits.ManageRoles)||role.permissions.has(PermissionFlagsBits.ManageWebhooks)||role.permissions.has(PermissionFlagsBits.BanMembers)||role.permissions.has(PermissionFlagsBits.KickMembers)||role.permissions.has(PermissionFlagsBits.ModerateMembers))throw Error('Cargo indisponível ou protegido.');const has=member.roles.cache.has(role.id);await (has?member.roles.remove(role):member.roles.add(role));await i.reply({content:has?'Cargo removido.':'Cargo adicionado.',flags:64});}
- else {const d=g.models[a.destination];if(!d)throw Error('Modelo indisponível.');const p=payload(d);if(process.env.DUALITY_PATH&&process.env.DUALITY_URL)require(path.resolve(process.env.DUALITY_PATH,'server.js')).prepareMedia?.(p);if(a.action==='private'){await i.reply({...p,components:[],flags:64});}else{await i.deferUpdate();const h=(await i.channel.fetchWebhooks()).get(record.hook);if(!h||h.owner?.id!==i.client.user.id)throw Error('Webhook indisponível.');await h.editMessage(i.message.id,{...p,attachments:[]});const latest=load(),current=latest[i.guildId];if(current?.messages?.[i.message.id]){current.messages[i.message.id].d={...d,name:record.d.name,avatar:record.d.avatar};current.actions??={};for(const l of d.links||[])if(l.action)current.actions[l.id]=l;save(latest);}}}
+ else {const d=ownership.targetModel(g,record,a.destination);if(!d)throw Error('Modelo indisponível.');const p=payload(d);if(process.env.DUALITY_PATH&&process.env.DUALITY_URL)require(path.resolve(process.env.DUALITY_PATH,'server.js')).prepareMedia?.(p);if(a.action==='private'){await i.reply({...p,components:[],flags:64});}else{await i.deferUpdate();const h=(await i.channel.fetchWebhooks()).get(record.hook);if(!h||h.owner?.id!==i.client.user.id)throw Error('Webhook indisponível.');await h.editMessage(i.message.id,{...p,attachments:[]});const latest=load(),current=latest[i.guildId];if(current?.messages?.[i.message.id]){current.messages[i.message.id].d={...d,name:record.d.name,avatar:record.d.avatar};current.actions??={};if(record.owner!=null)ownership.register(current,d,record.owner);else for(const l of d.links||[])if(l.action&&!current.actions[l.id]?.owner)current.actions[l.id]=l;save(latest);}}}
  }catch(e){const p={content:String(e.message).slice(0,200),flags:64};if(i.deferred||i.replied)await i.followUp(p).catch(()=>{});else await i.reply(p).catch(()=>{});}return true;
  }
  const slash=i.isChatInputCommand()&&i.commandName==='embed';
@@ -80,7 +81,7 @@ async function handleEmbed(i){
  if(a==='profile'){await i.showModal(modal(s,'profile'));return true;}
  if(a==='edit'&&i.values[0]==='colors'){await i.update({content:'**Selecionar cor**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':color',placeholder:'Escolher cor',options:[...colors.map(([label,value])=>({label,value,description:'#'+value})),{label:'HEX personalizado',value:'custom'}]}),row(button(s,'back','Voltar'),{type:2,style:5,label:'Color Picker',url:'https://htmlcolorcodes.com/color-picker/'})]});return true;}
  if(a==='edit'){if(i.values[0]==='link'){await i.update({content:'**Tipo de botão**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':linktype',options:[{label:'URL externa',value:'url'},{label:'Canal do Discord',value:'channel'},{label:'Mensagem do Discord',value:'message'},{label:'Alterar embed',value:'switch'},{label:'Próxima página',value:'next'},{label:'Página anterior',value:'previous'},{label:'Embed privado',value:'private'},{label:'Adicionar ou remover cargo',value:'role'}]}),row(button(s,'back','Voltar'))]});return true;}if(i.values[0]==='upload'){await i.update({content:'**Enviar imagem ou GIF**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':uploadpick',options:uploads.map((value,n)=>({value,label:uploadLabels[n]}))}),row(button(s,'back','Voltar'))]});return true;}await i.showModal(modal(s,i.values[0]));return true;}
- if(a==='linktype'){s.linkType=i.values[0];if(['switch','next','previous','private'].includes(s.linkType)){const models=Object.keys(load()[s.guild]?.models||{}).slice(-25);if(!models.length)throw Error('Salve um modelo de destino primeiro.');s.destinations=models;await i.update({content:'**Selecione o modelo de destino**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':linkmodel',options:models.map((label,n)=>({label:label.slice(0,100),value:String(n)}))}),row(button(s,'back','Voltar'))]});return true;}if(s.linkType==='role'){await i.update({content:'**Selecione o cargo**',embeds:[],components:[row({type:6,custom_id:'ke:'+s.id+':linkrole'}),row(button(s,'back','Voltar'))]});return true;}if(s.linkType==='channel'){await i.update({content:'**Selecione o canal de destino**',embeds:[],components:[row({type:8,custom_id:'ke:'+s.id+':linkchannel',placeholder:'Canal de destino'}),row(button(s,'back','Voltar'))]});return true;}await i.showModal(modal(s,'link'));return true;}
+ if(a==='linktype'){s.linkType=i.values[0];if(['switch','next','previous','private'].includes(s.linkType)){const models=Object.keys(ownership.modelsFor(load()[s.guild],s.owner)).slice(-25);if(!models.length)throw Error('Salve um modelo de destino primeiro.');s.destinations=models;await i.update({content:'**Selecione o modelo de destino**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':linkmodel',options:models.map((label,n)=>({label:label.slice(0,100),value:String(n)}))}),row(button(s,'back','Voltar'))]});return true;}if(s.linkType==='role'){await i.update({content:'**Selecione o cargo**',embeds:[],components:[row({type:6,custom_id:'ke:'+s.id+':linkrole'}),row(button(s,'back','Voltar'))]});return true;}if(s.linkType==='channel'){await i.update({content:'**Selecione o canal de destino**',embeds:[],components:[row({type:8,custom_id:'ke:'+s.id+':linkchannel',placeholder:'Canal de destino'}),row(button(s,'back','Voltar'))]});return true;}await i.showModal(modal(s,'link'));return true;}
  if(a==='linkmodel'||a==='linkrole'){s.linkDestination=a==='linkmodel'?s.destinations[Number(i.values[0])]:i.values[0];const m=modal(s,'link');m.components=m.components.filter(r=>r.components[0].custom_id!=='linkUrl');m.components.push(row({type:4,custom_id:'linkStyle',label:'Cor: azul, cinza, verde ou vermelho',style:1,required:false,max_length:8}));await i.showModal(m);return true;}
  if(a==='linkchannel'){s.linkDestination='https://discord.com/channels/'+s.guild+'/'+i.values[0];const m=modal(s,'link');m.components=m.components.filter(r=>r.components[0].custom_id!=='linkUrl');await i.showModal(m);return true;}
  if(a==='uploadpick'){const key=i.values[0];if(!uploads.includes(key))throw Error('Área inválida.');await i.showModal({title:'Enviar imagem ou GIF',custom_id:'ke:'+s.id+':upload-'+key,components:[{type:18,label:'Imagem ou GIF',component:{type:19,custom_id:'file',min_values:1,max_values:1,required:true}}]});return true;}
@@ -91,7 +92,7 @@ async function handleEmbed(i){
  if(kind==='hex'){const h=v.hex.replace(/^#/,'');if(!/^[0-9a-f]{6}$/i.test(h))throw Error('HEX inválido.');next.hex=h.toUpperCase();}
  else if(kind==='field'){if(!v.fieldName||!v.fieldValue)throw Error('Preencha título e conteúdo.');next.fields??=[];if(next.fields.length>=25)throw Error('Limite de 25 campos.');next.fields.push({name:v.fieldName,value:v.fieldValue,inline:v.inline.toLowerCase()==='sim'});}
  else if(kind==='link'){if(!v.linkLabel||!v.linkUrl)throw Error('Preencha texto e URL.');const internal=['switch','next','previous','private','role'].includes(s.linkType);if(!internal)url(v.linkUrl);if(s.linkType==='message'&&!/^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(v.linkUrl))throw Error('Informe o link de uma mensagem do Discord.');next.links??=[];if(next.links.length>=25)throw Error('Limite de 25 botões.');if(internal){const style={azul:1,cinza:2,verde:3,vermelho:4}[i.fields.getTextInputValue('linkStyle').trim().toLowerCase()]||2;next.links.push({label:v.linkLabel,emoji:v.linkEmoji,action:s.linkType,destination:v.linkUrl,id:randomUUID(),style});}else next.links.push({label:v.linkLabel,url:v.linkUrl,emoji:v.linkEmoji});}
- else if(kind==='model'){if(!v.modelName)throw Error('Informe o nome do modelo.');const db=load();const g=db[s.guild]??={models:{},messages:{}};g.models[v.modelName]=next;save(db);}
+ else if(kind==='model'){const name=ownership.modelName(v.modelName);payload(next);const db=load(),g=db[s.guild]??={models:{},messages:{},actions:{}};ownership.validateTargets(g,s.owner,next);ownership.register(g,next,s.owner);ownership.modelsFor(g,s.owner,true)[name]=next;save(db);}
  else {for(const [k,val] of Object.entries(v)){if(/url|icon|avatar|thumbnail|^image$/i.test(k)&&val)url(val);next[k]=val;}}
  payload(next);s.d=next;
  }else if(a==='color'){if(i.values[0]==='custom'){await i.showModal(modal(s,'hex'));return true;}s.d.hex=i.values[0];}
@@ -100,10 +101,10 @@ async function handleEmbed(i){
  else if(a==='clearlink')s.d.links?.pop();
  else if(a==='new'){s.d={hex:'5865F2',name:s.d.name,avatar:s.d.avatar};s.target=null;}
  else if(a==='manage'||a==='models'){
- const g=load()[s.guild]||{models:{},messages:{}};const entries=Object.entries(a==='manage'?g.messages:g.models).slice(-25);
+ const g=load()[s.guild]||{models:{},messages:{}};const entries=Object.entries(a==='manage'?ownership.messagesFor(g,s.owner):ownership.modelsFor(g,s.owner)).slice(-25);
  if(!entries.length)throw Error('Nenhum registro encontrado.');
  await i.update({content:a==='manage'?'**Embeds publicados**':'**Modelos salvos**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':'+(a==='manage'?'pickmsg':'pickmodel'),options:entries.map(([k,v],n)=>({label:(a==='manage'?(v.d.title||v.d.name||'Embed')+' '+k:k).slice(0,100),value:String(n)}))}),row(button(s,'back','Voltar'))]});s.choices=entries;return true;
- }else if(a==='pickmsg'||a==='pickmodel'){const [k,v]=s.choices[Number(i.values[0])];s.d=structuredClone(a==='pickmsg'?v.d:v);s.target=a==='pickmsg'?k:null;if(s.target)s.channel=v.channel;}
+ }else if(a==='pickmsg'||a==='pickmodel'){const choice=s.choices?.[Number(i.values[0])];if(!choice)throw Error('Registro indisponível.');const [k]=choice,g=load()[s.guild];const v=a==='pickmsg'?ownership.messageFor(g,s.owner,k):ownership.modelFor(g,s.owner,k);if(!v)throw Error('Registro indisponível.');s.d=structuredClone(a==='pickmsg'?v.d:v);s.target=a==='pickmsg'?k:null;if(s.target)s.channel=v.channel;}
  else if(a==='publish'||a==='delete'){
  if(!s.channel)throw Error('Escolha o canal de publicação.');
  await i.deferUpdate();
@@ -111,10 +112,24 @@ async function handleEmbed(i){
  try{
  const channel=await i.guild.channels.fetch(s.channel);if(!channel||![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(channel.type))throw Error('Selecione um canal de texto.');
  if(!channel.permissionsFor(i.guild.members.me)?.has([PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ManageWebhooks,PermissionFlagsBits.SendMessages]))throw Error('Kiana precisa de acesso ao canal e Gerenciar Webhooks.');
- const db=load(),g=db[s.guild]??={models:{},messages:{}};
- if(a==='delete'){if(!s.target||!g.messages[s.target])throw Error('Selecione um embed publicado.');const old=g.messages[s.target];const hooks=await channel.fetchWebhooks();const h=hooks.get(old.hook);if(!h||h.owner?.id!==i.client.user.id)throw Error('Webhook indisponível.');await h.deleteMessage(s.target);delete g.messages[s.target];s.target=null;s.d={hex:'5865F2'};}
- else {const p=payload(s.d);if(!p.content&&!p.embeds.length)throw Error('Adicione conteúdo antes de publicar.');const old=s.target&&g.messages[s.target];let h;if(old){h=(await channel.fetchWebhooks()).get(old.hook);if(!h||h.owner?.id!==i.client.user.id)throw Error('Webhook indisponível.');if((old.d.name||'')!==(s.d.name||'')||(old.d.avatar||'')!==(s.d.avatar||''))throw Error('Para alterar o perfil de uma mensagem publicada, crie uma nova publicação.');await h.editMessage(s.target,p);}else{h=await hook(channel,i.client);const m=await h.send({...p,username:s.d.name||'Kiana',avatarURL:url(s.d.avatar)||i.client.user.displayAvatarURL()});s.target=m.id;}g.messages[s.target]={channel:channel.id,hook:h.id,d:s.d};}
- g.actions??={};for(const d of [s.d,...Object.values(g.models)])for(const l of d.links||[])if(l.action)g.actions[l.id]=l;save(db);await i.editReply(panel(s));return true;
+ const g=load()[s.guild],old=s.target&&ownership.messageFor(g,s.owner,s.target);
+ if(s.target&&!old)throw Error('Mensagem indisponível.');
+ if(old&&old.channel!==channel.id)throw Error('Canal indisponível.');
+ if(a==='delete'){
+   if(!old)throw Error('Selecione um embed publicado.');
+   const hooks=await channel.fetchWebhooks();const h=hooks.get(old.hook);if(!h||h.owner?.id!==i.client.user.id)throw Error('Webhook indisponível.');
+   await h.deleteMessage(s.target);
+   const latest=load(),current=latest[s.guild];if(ownership.messageFor(current,s.owner,s.target)){delete current.messages[s.target];save(latest);}
+   s.target=null;s.d={hex:'5865F2'};
+ }else{
+   ownership.validateTargets(g,s.owner,s.d);
+   const p=payload(s.d);if(!p.content&&!p.embeds.length)throw Error('Adicione conteúdo antes de publicar.');
+   let h;if(old){h=(await channel.fetchWebhooks()).get(old.hook);if(!h||h.owner?.id!==i.client.user.id)throw Error('Webhook indisponível.');if((old.d.name||'')!==(s.d.name||'')||(old.d.avatar||'')!==(s.d.avatar||''))throw Error('Para alterar o perfil de uma mensagem publicada, crie uma nova publicação.');await h.editMessage(s.target,p);}
+   else{h=await hook(channel,i.client);const m=await h.send({...p,username:s.d.name||'Kiana',avatarURL:url(s.d.avatar)||i.client.user.displayAvatarURL()});s.target=m.id;}
+   const latest=load(),current=latest[s.guild]??={models:{},messages:{},actions:{}};current.messages??={};
+   ownership.register(current,s.d,s.owner);current.messages[s.target]={channel:channel.id,hook:h.id,d:s.d,owner:s.owner};save(latest);
+ }
+ await i.editReply(panel(s));return true;
  }finally{release();if(locks.get(s.channel)===queued)locks.delete(s.channel);}
  }
  await i.update(panel(s));return true;

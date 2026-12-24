@@ -257,3 +257,6 @@ Os 14 fundos gratuitos e de conquistas podem ser regenerados pelo script
 FFmpeg disponíveis no ambiente de desenvolvimento (o FFmpeg também é usado
 opcionalmente pelo compositor rápido do bot).
 Para refazer as versões verticais, rode `bash tools/adapt-profile-backgrounds.sh assets/profile-backgrounds/runtime/*.webp` a partir da raiz do repositório.
+
+### Privacidade dos embeds
+Modelos e publicações do editor de embeds são vinculados ao ID Discord do autor dentro do servidor, inclusive no editor legado. Registros antigos sem autor ficam preservados, mas ocultos dos editores até uma eventual migração verificável. Botões publicados usam os modelos do autor (ou o destino legado para registros antigos). Atualize o Duality junto com a Kiana.
