@@ -8,6 +8,7 @@ const {xpEnabled,announceLevel,announceReward}=require('./xp-system');
 const { command:xpCommand,handleXp,Rewards } = require('./xp-roles');
 const { syncCommands,syncGuildCommands } = require('./commands');
 const { command:helpCommand,handleHelp }=require('./help');
+const { command:siteCommand,handleSite }=require('./site');
 const { commands:adminCommands,handleAdmin }=require('./admin');
 const { registerLogs }=require('./logs');
 const { eligible, drawBomb, duration } = require('./bombs');
@@ -44,7 +45,7 @@ const activity = new Activity(undefined,Date.now,{config:id=>store.get(id),isEna
 store.migrateGlobal(activity);
 const rewards=new Rewards(store,activity);
 const checkReward=(member,channelId)=>rewards.check(member).then(ids=>ids.length?announceReward(store,member,ids,channelId):false).catch(error=>console.error('Falha no XP:',error.message));
-const commandList = () => [command, languageCommand, xpCommand, helpCommand, embedCommand, ...profileCommands, ...adminCommands];
+const commandList = () => [command, languageCommand, xpCommand, helpCommand, siteCommand, embedCommand, ...profileCommands, ...adminCommands];
 let activityReady=false;
 let stopPresence=()=>{};
 const pausedShards=new Set();
@@ -105,7 +106,7 @@ client.on(Events.MessageCreate, async message => {
   } catch (error) { console.error('Falha no sistema de bombas:', error.message); }
 });
 client.on(Events.InteractionCreate, async interaction => {
-  try { await timed('interaction',async()=>{if (!await handleEmbed(interaction) && !await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store);}); }
+  try { await timed('interaction',async()=>{if (!await handleEmbed(interaction) && !await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleSite(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store);}); }
   catch (error) {
     console.error('Falha no painel:', error.message);
     if (interaction.isRepliable() && interaction.deferred && !interaction.replied) {
