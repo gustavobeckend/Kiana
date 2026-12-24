@@ -42,7 +42,9 @@ O sistema começa desativado para evitar punições inesperadas. As bombas só s
 
 - `/profile`: card animado WebP (PNG se necessário) com avatar circular, nome, usuário, bombas recebidas, pontos, posição no ranking, cargos imunes e imunidade automática.
 - `/profile usuario:@membro`: consulta outro membro do servidor.
+- No próprio perfil, o botão **Editar perfil** abre Meu Perfil no Duality.
 - `/background`: abre a seleção de fundos animados no Duality.
+- `/site`: envia o link da página inicial do Duality, onde se escolhe Kiana ou Nyvora.
 - `/leaderboard-bomb`: card PNG horizontal, com o primeiro colocado em destaque à esquerda e a classificação à direita. Ordena por pontos, com desempate por número de bombas e depois ID.
 - `/leaderboard-bomb pagina:2`: consulta as páginas seguintes (10 posições por página; o líder global fica em destaque em todas as páginas).
 

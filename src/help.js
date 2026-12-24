@@ -37,7 +37,8 @@ const categories=[
   ]},
   {name:'Embeds',items:[['embed','Cria e gerencia embeds publicados por webhook.','embed','embed','embed']]},
   {name:'Ajuda',items:[
-    ['help','Exibe este painel de comandos.','help','help','help']
+    ['help','Exibe este painel de comandos.','help','help','help'],
+    ['site','Envia o link do site da Kiana e da Nyvora.','site','site','site']
   ]}
 ];
 function commandSyntax(item,clientLocale){

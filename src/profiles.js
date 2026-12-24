@@ -9,6 +9,7 @@ const { renderProfile,prewarmProfile } = require('./profile-card');
 const {profilePrewarmer}=require('./profile-prewarm');
 const { translator, locale, localizations } = require('./i18n');
 const {frames,unlocked}=require('./profile-frames');
+const {editProfileRow}=require('./site');
 const {profileData}=require('./profile-card');
 const commands = [
 ...['xp','bomb'].map(mode=>new SlashCommandBuilder().setName('leaderboard-global-'+mode).setDescription('Ranking global de '+mode).setDescriptionLocalizations(localizations('Global '+mode+' leaderboard','Clasificación global de '+mode,'Ranking global de '+mode)).setDMPermission(false).addIntegerOption(o=>o.setName('pagina').setDescription('Página').setMinValue(1))),
@@ -146,11 +147,13 @@ async function handleProfiles(i, store, activityTracker) {
   activityTracker?.tick();
   const activity=activityTracker?.globalData()||{};
   const guildActivity=activityTracker?.guildData(i.guildId)||{};
+  // The site only edits the profile of whoever opens it.
+  const components=member.id===i.user.id?editProfileRow(currentConfig):[];
   try {
     const png = await renderProfile(member, currentConfig, activity,{guildActivity,format:process.env.PROFILE_DISCORD_FORMAT==='webp'?'webp':'gif'});
     const {isWebp,isGif}=require('./profile-backgrounds');
     const name = isGif(png)?'profile.gif':isWebp(png)?'profile.webp':'profile.png';
-    await i.editReply({ files: [{ attachment: png, name, description: t('Perfil de bombas de')+' ' + member.displayName }], allowedMentions });
+    await i.editReply({ files: [{ attachment: png, name, description: t('Perfil de bombas de')+' ' + member.displayName }], components, allowedMentions });
     if(activityTracker&&process.env.PROFILE_ANIMATED!=='0'){
       const guild=i.guild,memberId=member.id,format=process.env.PROFILE_DISCORD_FORMAT==='webp'?'webp':'gif';
       profilePrewarmer.note(guild.id+':'+memberId+':'+format,async mode=>{
@@ -165,7 +168,7 @@ async function handleProfiles(i, store, activityTracker) {
 
   } catch (error) {
     console.error('Falha ao renderizar profile:', error.message);
-    await i.editReply({ embeds: [profileEmbed(member, currentConfig, activity,guildActivity)], allowedMentions });
+    await i.editReply({ embeds: [profileEmbed(member, currentConfig, activity,guildActivity)], components, allowedMentions });
   }
   return true;
 }
