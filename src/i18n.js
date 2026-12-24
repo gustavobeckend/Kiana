@@ -1,6 +1,8 @@
 'use strict';
 const dict = {
   "Escolhe o background do perfil pelo Duality.": {"en":"Choose your profile background on Duality.","es":"Elige el fondo de perfil en Duality."},
+  "Editar perfil": {"en":"Edit profile","es":"Editar perfil"},
+  "Envia o link do site da Kiana e da Nyvora.": {"en":"Sends the link to the Kiana and Nyvora website.","es":"Envía el enlace del sitio de Kiana y Nyvora."},
   "Escolher background": {"en":"Choose background","es":"Elegir fondo"},
   "Site indisponível.": {"en":"Website unavailable.","es":"Sitio no disponible."},
   "Imagem excluída": {"en":"Image deleted","es":"Imagen eliminada"},
