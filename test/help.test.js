@@ -27,7 +27,7 @@ test('help rejeita interação sem sessão sem enviar aviso',async()=>{
 
 test('ajuda lista todos os comandos, permissões e informações atuais',()=>{
   const names=categories.flatMap(c=>c.items.map(i=>commandSyntax(i,'pt-BR').name));
-  assert.deepEqual([...new Set(names)].sort(),['bombas','leaderboard-bomb','perfil','leaderboard-xp','leaderboard-call','leaderboard-messages','leaderboard-global-xp','leaderboard-global-bomb','background','moldura','layout','rep','casar','divorciar','xp','lang','reset-user','reset-server','log','help','embed'].sort());
+  assert.deepEqual([...new Set(names)].sort(),['bombas','leaderboard-bomb','perfil','leaderboard-xp','leaderboard-call','leaderboard-messages','leaderboard-global-xp','leaderboard-global-bomb','background','moldura','layout','rep','casar','divorciar','xp','lang','reset-user','reset-server','log','help','site','embed'].sort());
   const page=n=>helpComponents({lang:'pt-br'},'123','abc',n,'pt-BR',1000000)[0].components.map(x=>x.content||'').join('\n');
   assert.match(page(2),/\/background/);assert.match(page(2),/Duality/);
   assert.match(page(3),/Gerenciar Servidor e Gerenciar Cargos/);
