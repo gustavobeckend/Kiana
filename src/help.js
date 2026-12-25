@@ -5,13 +5,20 @@ const { translator,localizations }=require('./i18n');
 const HELP_IDLE_MS=300000;
 const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o painel de comandos da Kiana').setDescriptionLocalizations(localizations('Show Kiana command panel','Muestra el panel de comandos de Kiana','Exibe o painel de comandos da Kiana')).setDMPermission(false);
 const categories=[
+  // Novidade: título, descrição e comandos onde ela aparece.
+  {name:'Novidades',items:[],news:[
+    ['Editar perfil','Botão no seu próprio perfil que abre a personalização no site.',['profile']],
+    ['Link do site','Envia o endereço do site para todos no canal.',['site']],
+    ['Cargos por reação','Quem reage a um embed recebe o cargo escolhido. Configure ao montar o embed no Duality.',['embed']],
+    ['Criar cargo por nível','Ao configurar uma recompensa de nível no Duality, a Kiana pode criar o cargo na hora.',['xp']]
+  ]},
   {name:'Bombas',items:[
     ['bombs','Ativa, desativa e configura bombas, durações, chances, canais e cargos imunes.','bombas','bombas','bombs'],
     ['leaderboard-bomb','Exibe a classificação de pontos de bombas do servidor.','leaderboard-bomb','leaderboard-bomb','leaderboard-bomb','page'],
     ['leaderboard-global-bomb','Exibe a classificação global de pontos de bombas.','leaderboard-global-bomb','leaderboard-global-bomb','leaderboard-global-bomb','page']
   ]},
   {name:'Atividade e XP',items:[
-    ['profile','Exibe o perfil com bombas, pontos, XP, nível, mensagens e tempo em call.','perfil','perfil','profile','user'],
+    ['profile','Exibe o perfil com bombas, pontos, XP, nível, mensagens e tempo em call. No seu, o botão Editar perfil abre o site.','perfil','perfil','profile','user'],
     ['leaderboard-xp','Exibe o ranking de XP do servidor.','leaderboard-xp','leaderboard-xp','leaderboard-xp','page'],
     ['leaderboard-global-xp','Exibe o ranking global de XP.','leaderboard-global-xp','leaderboard-global-xp','leaderboard-global-xp','page'],
     ['leaderboard-call','Exibe o ranking por tempo em call.','leaderboard-call','leaderboard-call','leaderboard-call','page'],
@@ -35,7 +42,7 @@ const categories=[
     ['reset-server','Zera XP, bombas ou ambos.','reset-server','reset-server','reset-server','reset-server'],
     ['log','Configura os logs pelo Duality.','log','log','log','log']
   ]},
-  {name:'Embeds',items:[['embed','Cria e gerencia embeds publicados por webhook.','embed','embed','embed']]},
+  {name:'Embeds',items:[['embed','Cria e gerencia embeds publicados por webhook, com botões e cargos por reação.','embed','embed','embed']]},
   {name:'Ajuda',items:[
     ['help','Exibe este painel de comandos.','help','help','help'],
     ['site','Envia o link do site, onde ficam Level, Entrada e Saída, Auto-role, Logs, Bombas, Embeds, Perfil e as páginas da Nyvora.','site','site','site']
@@ -63,6 +70,10 @@ function helpComponents(config,owner,id,page=0,clientLocale='pt-BR',expires=Date
   const t=translator(config),category=categories[page];
   const custom=action=>'kh:'+owner+':'+id+':'+action+':'+expires;
   const components=[display('# '+t(category.name)),separator()];
+  for(const [title,text,keys] of category.news||[]){
+    const commands=keys.map(key=>'`/'+commandSyntax(categories.flatMap(c=>c.items).find(item=>item[0]===key),clientLocale).name+'`');
+    components.push(display(['## '+t(title),t(text),commands.join(' ')].join('\n')));
+  }
   for(const item of category.items){
     const {name,syntax,example}=commandSyntax(item,clientLocale);
     const lines=['## /'+name,t(item[1]),'**'+t('Sintaxe')+':** `'+syntax+'`'];
