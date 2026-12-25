@@ -22,8 +22,8 @@ const categories=[
     ['background','Escolhe o background do perfil pelo Duality.','background','background','background'],
     ['moldura','Exibe ou equipa molduras disponíveis.','moldura','marco','frame','frame'],
     ['layout','Altera o layout do perfil.','layout','diseno','layout','layout'],
-    ['rep','Dá reputação a outro membro.','rep','rep','rep','user'],
-    ['casar','Envia um pedido de casamento.','casar','casarse','marry','user'],
+    ['rep','Dá reputação a outro membro, uma vez a cada 24 horas.','rep','rep','rep','member'],
+    ['casar','Envia um pedido de casamento.','casar','casarse','marry','member'],
     ['divorciar','Encerra o casamento.','divorciar','divorciarse','divorce','confirm']
   ]},
   {name:'Configuração',items:[
@@ -38,7 +38,7 @@ const categories=[
   {name:'Embeds',items:[['embed','Cria e gerencia embeds publicados por webhook.','embed','embed','embed']]},
   {name:'Ajuda',items:[
     ['help','Exibe este painel de comandos.','help','help','help'],
-    ['site','Envia o link do site da Kiana e da Nyvora.','site','site','site']
+    ['site','Envia o link do site, onde ficam Level, Entrada e Saída, Auto-role, Logs, Bombas, Embeds, Perfil e as páginas da Nyvora.','site','site','site']
   ]}
 ];
 function commandSyntax(item,clientLocale){
@@ -47,7 +47,7 @@ function commandSyntax(item,clientLocale){
   const option=item[5];
   const kind=lang==='en'?'type':'tipo',user=lang==='en'?'user':'usuario',channel=lang==='en'?'channel':'canal';
   if(option==='reset-user'||option==='reset-server'){const target=option==='reset-user'?user+':@user ':'';return {name,syntax:'/'+name+' '+target+kind+':<xp|bomb|all>',example:'/'+name+' '+target+kind+':xp'};}
-  const extra={config:['config:<site|disc|cancel>','config:disc'],frame:[lang==='en'?'[name]':lang==='es'?'[nombre]':'[nome]',(lang==='en'?'name':lang==='es'?'nombre':'nome')+':Glacial'],layout:[kind+':<classic|horizontal|minimal>',kind+':horizontal'],confirm:[(lang==='en'?'confirm':'confirmar')+':True',(lang==='en'?'confirm':'confirmar')+':True']};if(extra[option])return {name,syntax:'/'+name+' '+extra[option][0],example:'/'+name+' '+extra[option][1]};
+  const extra={config:['config:<site|disc|cancel>','config:disc'],frame:[lang==='en'?'[name]':lang==='es'?'[nombre]':'[nome]',(lang==='en'?'name':lang==='es'?'nombre':'nome')+':Glacial'],layout:[kind+':<classic|horizontal|minimal>',kind+':horizontal'],member:['<'+user+'>',user+':@user'],confirm:[(lang==='en'?'confirm':'confirmar')+':True',(lang==='en'?'confirm':'confirmar')+':True']};if(extra[option])return {name,syntax:'/'+name+' '+extra[option][0],example:'/'+name+' '+extra[option][1]};
   if(option==='log')return {name,syntax:'/'+name,example:'/'+name};
   const optionName=option==='page'?(lang==='en'?'page':'pagina'):option==='user'?(lang==='en'?'user':'usuario'):option==='language'?(lang==='en'?'language':'idioma'):'';
   const syntax='/'+name+(optionName?' '+(option==='language'?optionName+':<pt-br|en|es>':'['+optionName+']'):'');

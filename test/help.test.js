@@ -36,3 +36,10 @@ test('ajuda lista todos os comandos, permissões e informações atuais',()=>{
   assert.match(page(5),/\/embed/);assert.match(page(5),/Administrador/);
   assert.doesNotMatch(page(6),/Os status de jogos|2 horas/);
 });
+
+test('ajuda marca o membro como obrigatório em rep e casar',()=>{
+  const syntax=name=>commandSyntax(categories.flatMap(c=>c.items).find(i=>i[0]===name),'pt-BR');
+  assert.deepEqual(syntax('rep'),{name:'rep',syntax:'/rep <usuario>',example:'/rep usuario:@user'});
+  assert.equal(syntax('casar').syntax,'/casar <usuario>');
+  for(const lang of ['en','es'])for(let n=0;n<categories.length;n++)assert.doesNotMatch(helpComponents({lang},'1','a',n,'en-US',1)[0].components.map(x=>x.content||'').join(''),/uma vez a cada|onde ficam/);
+});
