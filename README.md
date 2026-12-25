@@ -52,6 +52,10 @@ A pontuação é calculada pela fórmula `max(1, round(10 * sqrt(0.1 / chancePer
 
 Os cards são produzidos localmente usando SVG, `@resvg/resvg-wasm` e fontes DejaVu instaladas pelo npm. Não depende de canvas nativo nem de serviço externo de renderização. Os avatares são consultados no CDN do Discord, com fallback para iniciais. Se a renderização falhar, o bot envia o perfil ou ranking em embed. Após atualizar, execute `npm install` para instalar as novas dependências.
 
+Os botões **Anterior** e **Próxima** trocam a página de qualquer leaderboard. As setas mostram quantas posições cada pessoa subiu ou desceu na última mudança e somem depois de 7 dias; as posições (até a 500ª) ficam em `data/leaderboards.json` e são conferidas a cada 10 minutos.
+
+`/placar tipo canal` (Gerenciar Servidor) fixa num canal um leaderboard que se atualiza sozinho a cada 10 minutos. Vem desligado, e há um por tipo: bombas, XP, call, mensagens, XP global e bombas globais. Sem canal, desliga e apaga a mensagem. A Kiana precisa ver o canal, enviar mensagens e anexar arquivos. Também dá para configurar no Duality, em Sistema de Level.
+
 ## Testes
 
 `npm test` testa sorteio, validação, imunidade e persistência. `npm run check` verifica a sintaxe dos módulos. O funcionamento ao vivo depende de token, permissões e teste em servidor Discord.
