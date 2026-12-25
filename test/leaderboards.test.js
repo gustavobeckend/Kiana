@@ -31,9 +31,9 @@ test('setas: somam na mesma direção, viram quando a pessoa volta e somem em 7 
   assert.equal(moveOf(p.c,4+7*DAY),0);
   assert.equal(Object.keys(updatePositions({},Array.from({length:900},(_,i)=>({id:'x'+i})),0)).length,500);
   for(const mode of ['xp','call','messages','bomb']){
-    const person=(id,place,move)=>({id,place,move,name:id,xp:10,messages:1,voiceMs:60000,bombs:1,points:1}),data={mode,current:1,pages:1,champion:person('a',1,2),rows:[person('b',2,-1)]};
-    assert.match(svgCard(data),/Z" fill="#b8d89b"\/>/,mode);assert.match(svgCard(data),/Z" fill="#ffab9f"\/>/,mode);
-    assert.doesNotMatch(svgCard({...data,champion:person('a',1,0),rows:[]}),/Z" fill="#(b8d89b|ffab9f)"/,mode);
+    const person=(id,place,move)=>({id,place,move,name:id,xp:10,messages:1,voiceMs:60000,bombs:1,points:1}),data={mode,current:1,pages:1,podium:[person('a',1,2),person('b',2,-1)],rows:[]};
+    assert.match(svgCard(data),/Z" fill="#b8e89b"\/>/,mode);assert.match(svgCard(data),/Z" fill="#ffb199"\/>/,mode);
+    assert.doesNotMatch(svgCard({...data,podium:[person('a',1,0)],rows:[]}),/Z" fill="#(b8e89b|ffb199)"/,mode);
   }
 });
 test('todos os leaderboards têm botões de página',async()=>{
