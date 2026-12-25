@@ -1,5 +1,15 @@
 'use strict';
 const dict = {
+  "Novidades": {"en":"What's new","es":"Novedades"},
+  "Exibe o perfil com bombas, pontos, XP, nível, mensagens e tempo em call. No seu, o botão Editar perfil abre o site.": {"en":"Shows a profile with bombs, points, XP, level, messages and voice time. On yours, the Edit profile button opens the website.","es":"Muestra el perfil con bombas, puntos, XP, nivel, mensajes y tiempo en voz. En el tuyo, el botón Editar perfil abre el sitio."},
+  "Cria e gerencia embeds publicados por webhook, com botões e cargos por reação.": {"en":"Create and manage embeds published through webhooks, with buttons and reaction roles.","es":"Crea y gestiona embeds publicados por webhook, con botones y roles por reacción."},
+  "Botão no seu próprio perfil que abre a personalização no site.": {"en":"Button on your own profile that opens customization on the website.","es":"Botón en tu propio perfil que abre la personalización en el sitio."},
+  "Link do site": {"en":"Website link","es":"Enlace del sitio"},
+  "Envia o endereço do site para todos no canal.": {"en":"Sends the website address to everyone in the channel.","es":"Envía la dirección del sitio a todos en el canal."},
+  "Cargos por reação": {"en":"Reaction roles","es":"Roles por reacción"},
+  "Quem reage a um embed recebe o cargo escolhido. Configure ao montar o embed no Duality.": {"en":"Whoever reacts to an embed gets the chosen role. Set it up while building the embed on Duality.","es":"Quien reacciona a un embed recibe el rol elegido. Configúralo al crear el embed en Duality."},
+  "Criar cargo por nível": {"en":"Create level roles","es":"Crear rol por nivel"},
+  "Ao configurar uma recompensa de nível no Duality, a Kiana pode criar o cargo na hora.": {"en":"When you set up a level reward on Duality, Kiana can create the role on the spot.","es":"Al configurar una recompensa de nivel en Duality, Kiana puede crear el rol al instante."},
   "Escolhe o background do perfil pelo Duality.": {"en":"Choose your profile background on Duality.","es":"Elige el fondo de perfil en Duality."},
   "Editar perfil": {"en":"Edit profile","es":"Editar perfil"},
   "Envia o link do site, onde ficam Level, Entrada e Saída, Auto-role, Logs, Bombas, Embeds, Perfil e as páginas da Nyvora.": {"en":"Sends the link to the website, home to Level, Welcome and Farewell, Auto-role, Logs, Bombs, Embeds, Profile and Nyvora's pages.","es":"Envía el enlace del sitio, donde están Nivel, Entrada y Salida, Auto-role, Registros, Bombas, Embeds, Perfil y las páginas de Nyvora."},
