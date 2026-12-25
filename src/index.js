@@ -30,6 +30,7 @@ async function handleLanguage(i,store) {
   await i.reply({content:({'pt-br':'Idioma alterado para Português (Brasil).',en:'Language changed to English.',es:'Idioma cambiado a Español.'})[lang],flags:MessageFlags.Ephemeral});
   return true;
 }
+const { Leaderboards,command:boardCommand }=require('./leaderboards');
 const { commands: profileCommands, handleProfiles } = require('./profiles');
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error('Defina DISCORD_TOKEN no arquivo .env.');
@@ -44,8 +45,9 @@ registerLogs(client,store);
 const activity = new Activity(undefined,Date.now,{config:id=>store.get(id),isEnabled:id=>xpEnabled(store.get(id)),onLevelUp:event=>announceLevel(client,store,event,rewards)});
 store.migrateGlobal(activity);
 const rewards=new Rewards(store,activity);
+const leaderboards=new Leaderboards(client,store,activity);
 const checkReward=(member,channelId)=>rewards.check(member).then(ids=>ids.length?announceReward(store,member,ids,channelId):false).catch(error=>console.error('Falha no XP:',error.message));
-const commandList = () => [command, languageCommand, xpCommand, helpCommand, siteCommand, embedCommand, ...profileCommands, ...adminCommands];
+const commandList = () => [command, languageCommand, xpCommand, boardCommand, helpCommand, siteCommand, embedCommand, ...profileCommands, ...adminCommands];
 let activityReady=false;
 let stopPresence=()=>{};
 const pausedShards=new Set();
@@ -62,16 +64,17 @@ client.on(Events.GuildDelete,guild=>activity.pauseGuild(guild.id));
 client.on(Events.GuildAvailable,guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady)void syncGuildCommands(guild,commandList(),process.env.DISCORD_GUILD_ID).catch(error=>console.error('Falha ao sincronizar comandos do servidor:',error.message));});
 client.on(Events.GuildCreate,async guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady){try{await syncGuildCommands(guild,commandList(),process.env.DISCORD_GUILD_ID);}catch(error){console.error('Falha ao sincronizar comandos do servidor:',error.message);}}});
 client.on(Events.VoiceStateUpdate,(_old,state)=>{if(activityReady&&!pausedShards.has(state.guild.shardId)){activity.voice(state);void checkReward(state.member);}});
-for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{clearInterval(activityTimer);stopPresence();stopMonitor();stopCacheMaintenance();stopPrewarm();flushActivity();try{activity.close();}catch(error){console.error("Falha ao fechar XP:",error.message);}client.destroy();process.exit(0);});
+for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{clearInterval(activityTimer);stopPresence();stopMonitor();stopCacheMaintenance();stopPrewarm();flushActivity();leaderboards.stop();try{activity.close();}catch(error){console.error("Falha ao fechar XP:",error.message);}client.destroy();process.exit(0);});
 const pending = new Set();
 const command = new SlashCommandBuilder().setName('bombas').setNameLocalizations(localizations('bombs','bombas','bombas')).setDescription('Configurar o sistema de bombas').setDescriptionLocalizations(localizations('Configure the bomb system','Configurar el sistema de bombas','Configurar o sistema de bombas')).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setDMPermission(false);
 client.once(Events.ClientReady, async ready => {
   activityReady=true;
   if(process.env.DUALITY_URL && process.env.DUALITY_CLIENT_SECRET && process.env.DUALITY_PATH){
-    try { require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js')).start(ready,require('./embed-manager'),{store,activity,xp:require('./xp-system'),safeRole:require('./xp-roles').safeRole,logs:require('./log-options'),logChannel:require('./logs').logChannel,profileCard:require('./profile-card'),profileFrames:require('./profile-frames'),profileBackgrounds:require('./profile-backgrounds'),bombs:require('./bombs'),announceActivation:require('./bomb-notices').announceActivation}); }
+    try { require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js')).start(ready,require('./embed-manager'),{store,activity,leaderboards,xp:require('./xp-system'),safeRole:require('./xp-roles').safeRole,logs:require('./log-options'),logChannel:require('./logs').logChannel,profileCard:require('./profile-card'),profileFrames:require('./profile-frames'),profileBackgrounds:require('./profile-backgrounds'),bombs:require('./bombs'),announceActivation:require('./bomb-notices').announceActivation}); }
     catch(e){console.error('Duality indisponível:',e.message);}
   }
   stopPresence=startPresence(ready);
+  leaderboards.start();
   for(const guild of ready.guilds.cache.values())if(!pausedShards.has(guild.shardId))activity.syncGuild(guild);
   try {
     await syncCommands(ready, commandList(), process.env.DISCORD_GUILD_ID);
@@ -106,7 +109,7 @@ client.on(Events.MessageCreate, async message => {
   } catch (error) { console.error('Falha no sistema de bombas:', error.message); }
 });
 client.on(Events.InteractionCreate, async interaction => {
-  try { await timed('interaction',async()=>{if (!await handleEmbed(interaction) && !await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleSite(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store);}); }
+  try { await timed('interaction',async()=>{if (!await handleEmbed(interaction) && !await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleSite(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await leaderboards.handle(interaction) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store);}); }
   catch (error) {
     console.error('Falha no painel:', error.message);
     if (interaction.isRepliable() && interaction.deferred && !interaction.replied) {

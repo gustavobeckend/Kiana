@@ -1,5 +1,15 @@
 'use strict';
 const dict = {
+  "Anterior": {"en":"Previous","es":"Anterior"},
+  "Próxima": {"en":"Next","es":"Siguiente"},
+  "Placar fixo": {"en":"Live leaderboard","es":"Marcador fijo"},
+  "Deixa um leaderboard num canal, que se atualiza sozinho.": {"en":"Keeps a leaderboard in a channel that updates itself.","es":"Deja una clasificación en un canal que se actualiza sola."},
+  "Setas e páginas nos leaderboards": {"en":"Arrows and pages on leaderboards","es":"Flechas y páginas en las clasificaciones"},
+  "Setas mostram quem subiu ou desceu, e botões trocam a página.": {"en":"Arrows show who went up or down, and buttons change the page.","es":"Las flechas muestran quién subió o bajó, y los botones cambian la página."},
+  "Fixa num canal um leaderboard que se atualiza sozinho. Sem canal, desliga.": {"en":"Keeps a leaderboard in a channel that updates itself. Without a channel, turns it off.","es":"Fija en un canal una clasificación que se actualiza sola. Sin canal, la desactiva."},
+  "Placar fixo desligado.": {"en":"Live leaderboard turned off.","es":"Marcador fijo desactivado."},
+  "Placar fixo publicado em": {"en":"Live leaderboard posted in","es":"Marcador fijo publicado en"},
+  "Escolha um canal de texto em que eu possa ver, enviar mensagens e anexar arquivos.": {"en":"Choose a text channel where I can view, send messages and attach files.","es":"Elige un canal de texto donde pueda ver, enviar mensajes y adjuntar archivos."},
   "Novidades": {"en":"What's new","es":"Novedades"},
   "Exibe o perfil com bombas, pontos, XP, nível, mensagens e tempo em call. No seu, o botão Editar perfil abre o site.": {"en":"Shows a profile with bombs, points, XP, level, messages and voice time. On yours, the Edit profile button opens the website.","es":"Muestra el perfil con bombas, puntos, XP, nivel, mensajes y tiempo en voz. En el tuyo, el botón Editar perfil abre el sitio."},
   "Cria e gerencia embeds publicados por webhook, com botões e cargos por reação.": {"en":"Create and manage embeds published through webhooks, with buttons and reaction roles.","es":"Crea y gestiona embeds publicados por webhook, con botones y roles por reacción."},
