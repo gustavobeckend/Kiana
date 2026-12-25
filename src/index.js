@@ -14,7 +14,7 @@ const { registerLogs }=require('./logs');
 const { eligible, drawBomb, duration } = require('./bombs');
 const { handlePanel } = require('./panel');
 const { recordBomb } = require('./stats');
-const { translator, langOf, languages, announcement, localizations } = require('./i18n');
+const { translator, locale, langOf, languages, announcement, localizations } = require('./i18n');
 const { explosionFile } = require('./explosions');
 const languageCommand = new SlashCommandBuilder().setName('lang').setDescription('Alterar o idioma do bot neste servidor').setDescriptionLocalizations(localizations('Change the bot language in this server','Cambiar el idioma del bot en este servidor','Alterar o idioma do bot neste servidor')).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setDMPermission(false)
   .addStringOption(o=>o.setName('idioma').setNameLocalizations(localizations('language','idioma','idioma')).setDescription('Idioma do servidor').setDescriptionLocalizations(localizations('Server language','Idioma del servidor','Idioma do servidor')).setRequired(true).addChoices({name:'Português (Brasil)',value:'pt-br'},{name:'English',value:'en'},{name:'Español',value:'es'}));
@@ -30,6 +30,8 @@ async function handleLanguage(i,store) {
   await i.reply({content:({'pt-br':'Idioma alterado para Português (Brasil).',en:'Language changed to English.',es:'Idioma cambiado a Español.'})[lang],flags:MessageFlags.Ephemeral});
   return true;
 }
+const { Economy }=require('./economy');
+const { EconomyUI,commands:economyCommands,loadCoin,coin }=require('./economy-ui');
 const { Leaderboards,command:boardCommand }=require('./leaderboards');
 const { commands: profileCommands, handleProfiles } = require('./profiles');
 const token = process.env.DISCORD_TOKEN;
@@ -42,12 +44,17 @@ const stopCacheMaintenance=startCacheMaintenance(),stopPrewarm=profilePrewarmer.
 const stopMonitor=process.env.KIANA_PERFORMANCE==='0'?()=>{}:monitor();
 const store = new Store();
 registerLogs(client,store);
-const activity = new Activity(undefined,Date.now,{config:id=>store.get(id),isEnabled:id=>xpEnabled(store.get(id)),onLevelUp:event=>announceLevel(client,store,event,rewards)});
+const economy=new Economy(store),economyUI=new EconomyUI(economy,store);
+const activity = new Activity(undefined,Date.now,{config:id=>store.get(id),isEnabled:id=>xpEnabled(store.get(id)),onLevelUp:event=>{
+  let coins=0;
+  try{coins=economy.levelUp(event.guildId,event.userId,event.before.progress.level,event.after.progress.level);}catch(error){console.error('Falha nos mimos por nível:',error.message);}
+  return announceLevel(client,store,{...event,coins:coins?'+'+coins+' '+coin():''},rewards);
+},boost:(guildId,userId)=>economy.hasPower(guildId,userId,'xp')?2:1});
 store.migrateGlobal(activity);
 const rewards=new Rewards(store,activity);
 const leaderboards=new Leaderboards(client,store,activity);
 const checkReward=(member,channelId)=>rewards.check(member).then(ids=>ids.length?announceReward(store,member,ids,channelId):false).catch(error=>console.error('Falha no XP:',error.message));
-const commandList = () => [command, languageCommand, xpCommand, boardCommand, helpCommand, siteCommand, embedCommand, ...profileCommands, ...adminCommands];
+const commandList = () => [command, languageCommand, xpCommand, boardCommand, helpCommand, siteCommand, embedCommand, ...profileCommands, ...economyCommands, ...adminCommands];
 let activityReady=false;
 let stopPresence=()=>{};
 const pausedShards=new Set();
@@ -64,17 +71,19 @@ client.on(Events.GuildDelete,guild=>activity.pauseGuild(guild.id));
 client.on(Events.GuildAvailable,guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady)void syncGuildCommands(guild,commandList(),process.env.DISCORD_GUILD_ID).catch(error=>console.error('Falha ao sincronizar comandos do servidor:',error.message));});
 client.on(Events.GuildCreate,async guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady){try{await syncGuildCommands(guild,commandList(),process.env.DISCORD_GUILD_ID);}catch(error){console.error('Falha ao sincronizar comandos do servidor:',error.message);}}});
 client.on(Events.VoiceStateUpdate,(_old,state)=>{if(activityReady&&!pausedShards.has(state.guild.shardId)){activity.voice(state);void checkReward(state.member);}});
-for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{clearInterval(activityTimer);stopPresence();stopMonitor();stopCacheMaintenance();stopPrewarm();flushActivity();leaderboards.stop();try{activity.close();}catch(error){console.error("Falha ao fechar XP:",error.message);}client.destroy();process.exit(0);});
+for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{clearInterval(activityTimer);stopPresence();stopMonitor();stopCacheMaintenance();stopPrewarm();flushActivity();leaderboards.stop();economy.stop();try{economy.close();}catch(error){console.error('Falha ao fechar a economia:',error.message);}try{activity.close();}catch(error){console.error("Falha ao fechar XP:",error.message);}client.destroy();process.exit(0);});
 const pending = new Set();
 const command = new SlashCommandBuilder().setName('bombas').setNameLocalizations(localizations('bombs','bombas','bombas')).setDescription('Configurar o sistema de bombas').setDescriptionLocalizations(localizations('Configure the bomb system','Configurar el sistema de bombas','Configurar o sistema de bombas')).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setDMPermission(false);
 client.once(Events.ClientReady, async ready => {
   activityReady=true;
   if(process.env.DUALITY_URL && process.env.DUALITY_CLIENT_SECRET && process.env.DUALITY_PATH){
-    try { require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js')).start(ready,require('./embed-manager'),{store,activity,leaderboards,xp:require('./xp-system'),safeRole:require('./xp-roles').safeRole,logs:require('./log-options'),logChannel:require('./logs').logChannel,profileCard:require('./profile-card'),profileFrames:require('./profile-frames'),profileBackgrounds:require('./profile-backgrounds'),bombs:require('./bombs'),announceActivation:require('./bomb-notices').announceActivation}); }
+    try { require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js')).start(ready,require('./embed-manager'),{store,activity,leaderboards,economy,xp:require('./xp-system'),safeRole:require('./xp-roles').safeRole,logs:require('./log-options'),logChannel:require('./logs').logChannel,profileCard:require('./profile-card'),profileFrames:require('./profile-frames'),profileBackgrounds:require('./profile-backgrounds'),bombs:require('./bombs'),announceActivation:require('./bomb-notices').announceActivation}); }
     catch(e){console.error('Duality indisponível:',e.message);}
   }
   stopPresence=startPresence(ready);
   leaderboards.start();
+  economy.start(ready);
+  loadCoin(ready).catch(error=>console.error('Emoji da moeda indisponível:',error.message));
   for(const guild of ready.guilds.cache.values())if(!pausedShards.has(guild.shardId))activity.syncGuild(guild);
   try {
     await syncCommands(ready, commandList(), process.env.DISCORD_GUILD_ID);
@@ -84,12 +93,13 @@ client.once(Events.ClientReady, async ready => {
 client.on(Events.MessageCreate, async message => {
   if (!message.guild || message.author.bot || message.webhookId || message.system) return;
   activity.message(message);
+  try{economy.message(message);}catch(error){console.error('Falha na economia:',error.message);}
   void checkReward(message.member,message.channelId);
   const key = message.guild.id + ':' + message.author.id;
   if (pending.has(key)) return;
   try {
     const config = store.get(message.guild.id);
-    if (!eligible(message, config)) return;
+    if (!eligible(message, config) || economy.hasPower(message.guild.id, message.author.id, 'bomb')) return;
     const bomb = drawBomb(config.bombs);
     if (!bomb) return;
     pending.add(key);
@@ -99,8 +109,11 @@ client.on(Events.MessageCreate, async message => {
       await message.member.timeout(bomb.minutes * 60_000, 'Perlica: bomba aleatória');
       const stats = recordBomb(store, message.guild.id, message.author.id, bomb);
       console.log(JSON.stringify({ event: 'bomb', earned: stats.earned, guild: message.guild.id, user: message.author.id, message: message.id, minutes: bomb.minutes, date: new Date().toISOString() }));
+      let lost=0;
+      try{lost=economy.bomb(message.guild.id,message.author.id);}catch(error){console.error('Falha nos mimos da bomba:',error.message);}
       try {
-        const payload = { content: announcement(message.author.id,bomb.minutes,store.get(message.guild.id)), allowedMentions: { parse: [], users: [message.author.id] } };
+        const config=store.get(message.guild.id);
+        const payload = { content: announcement(message.author.id,bomb.minutes,config)+(lost?'\n'+translator(config)('Mimos perdidos na explosão')+': **'+lost.toLocaleString(locale(config))+'** '+coin():''), allowedMentions: { parse: [], users: [message.author.id] } };
         const file = explosionFile();
         if(file) payload.files=[file];
         try { await message.channel.send(payload); } catch(error) { if(!file) throw error; delete payload.files; await message.channel.send(payload); }
@@ -109,7 +122,7 @@ client.on(Events.MessageCreate, async message => {
   } catch (error) { console.error('Falha no sistema de bombas:', error.message); }
 });
 client.on(Events.InteractionCreate, async interaction => {
-  try { await timed('interaction',async()=>{if (!await handleEmbed(interaction) && !await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleSite(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await leaderboards.handle(interaction) && !await handleProfiles(interaction, store, activity)) await handlePanel(interaction, store);}); }
+  try { await timed('interaction',async()=>{if (!await handleEmbed(interaction) && !await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleSite(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await leaderboards.handle(interaction) && !await economyUI.handle(interaction) && !await handleProfiles(interaction, store, activity, economy)) await handlePanel(interaction, store);}); }
   catch (error) {
     console.error('Falha no painel:', error.message);
     if (interaction.isRepliable() && interaction.deferred && !interaction.replied) {
