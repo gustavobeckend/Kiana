@@ -7,6 +7,8 @@ const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o 
 const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
+    ['Placar fixo','Deixa um leaderboard num canal, que se atualiza sozinho.',['placar']],
+    ['Setas e páginas nos leaderboards','Setas mostram quem subiu ou desceu, e botões trocam a página.',['leaderboard-xp','leaderboard-call','leaderboard-messages','leaderboard-bomb']],
     ['Perfil por servidor','No site, administradores tocam na foto da Kiana para mudar o apelido, a foto, o banner e a bio dela só no servidor escolhido.',['site']],
     ['Editar perfil','Botão no seu próprio perfil que abre a personalização no site.',['profile']],
     ['Botão do site','Envia no canal um botão que abre o site.',['site']],
@@ -36,6 +38,7 @@ const categories=[
   ]},
   {name:'Configuração',items:[
     ['xp','Ativa ou desativa o XP, configura cargos por nível e o canal de level-up. Novas patentes por mensagem são anunciadas no chat de origem.','xp','xp','xp'],
+    ['placar','Fixa num canal um leaderboard que se atualiza sozinho. Sem canal, desliga.','placar','marcador','scoreboard','board'],
     ['lang','Altera o idioma do bot no servidor.','lang','lang','lang','language']
   ]},
   {name:'Administração',items:[
@@ -55,14 +58,14 @@ function commandSyntax(item,clientLocale){
   const option=item[5];
   const kind=lang==='en'?'type':'tipo',user=lang==='en'?'user':'usuario',channel=lang==='en'?'channel':'canal';
   if(option==='reset-user'||option==='reset-server'){const target=option==='reset-user'?user+':@user ':'';return {name,syntax:'/'+name+' '+target+kind+':<xp|bomb|all>',example:'/'+name+' '+target+kind+':xp'};}
-  const extra={config:['config:<site|disc|cancel>','config:disc'],frame:[lang==='en'?'[name]':lang==='es'?'[nombre]':'[nome]',(lang==='en'?'name':lang==='es'?'nombre':'nome')+':Glacial'],layout:[kind+':<classic|horizontal|minimal>',kind+':horizontal'],member:['<'+user+'>',user+':@user'],confirm:[(lang==='en'?'confirm':'confirmar')+':True',(lang==='en'?'confirm':'confirmar')+':True']};if(extra[option])return {name,syntax:'/'+name+' '+extra[option][0],example:'/'+name+' '+extra[option][1]};
+  const extra={board:[kind+':<xp|call|...> ['+channel+']',kind+':xp '+channel+':#ranking'],config:['config:<site|disc|cancel>','config:disc'],frame:[lang==='en'?'[name]':lang==='es'?'[nombre]':'[nome]',(lang==='en'?'name':lang==='es'?'nombre':'nome')+':Glacial'],layout:[kind+':<classic|horizontal|minimal>',kind+':horizontal'],member:['<'+user+'>',user+':@user'],confirm:[(lang==='en'?'confirm':'confirmar')+':True',(lang==='en'?'confirm':'confirmar')+':True']};if(extra[option])return {name,syntax:'/'+name+' '+extra[option][0],example:'/'+name+' '+extra[option][1]};
   if(option==='log')return {name,syntax:'/'+name,example:'/'+name};
   const optionName=option==='page'?(lang==='en'?'page':'pagina'):option==='user'?(lang==='en'?'user':'usuario'):option==='language'?(lang==='en'?'language':'idioma'):'';
   const syntax='/'+name+(optionName?' '+(option==='language'?optionName+':<pt-br|en|es>':'['+optionName+']'):'');
   const example='/'+name+(optionName?' '+optionName+':'+(option==='page'?'2':option==='user'?'@user':'pt-br'):'');
   return {name,syntax,example};
 }
-const requirements={embed:'Administrador',bombs:'Gerenciar Servidor',lang:'Gerenciar Servidor',xp:'Gerenciar Servidor e Gerenciar Cargos','reset-user':'Administrador','reset-server':'Administrador','log':'Administrador'};
+const requirements={embed:'Administrador',bombs:'Gerenciar Servidor',lang:'Gerenciar Servidor',placar:'Gerenciar Servidor',xp:'Gerenciar Servidor e Gerenciar Cargos','reset-user':'Administrador','reset-server':'Administrador','log':'Administrador'};
 const sessions=new Map();
 const display=content=>({type:10,content});
 const separator=()=>({type:14,divider:true,spacing:1});

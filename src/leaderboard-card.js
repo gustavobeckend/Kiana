@@ -16,6 +16,13 @@ function pageData(config, page=1, mode='bomb',activity={}) {
   return { lang:langOf(config),mode,current,pages,total:ranked.length, champion:ranked[0] ? {...ranked[0],place:1}:null,
     rows:ranked.slice(start+(current===1?1:0),start+10).map((s,i)=>({...s,place:start+(current===1?2:1)+i})) };
 }
+// Seta de quem subiu ou desceu, com o número de posições.
+function moveMark(move,x,y){
+  if(!move)return '';
+  const up=move>0,color=up?'#b8d89b':'#ffab9f';
+  const arrow=up?[[x-7,y-2],[x,y-12],[x+7,y-2]]:[[x-7,y-12],[x,y-2],[x+7,y-12]];
+  return '<path d="M'+arrow.map(p=>p.join(' ')).join('L')+'Z" fill="'+color+'"/><text x="'+x+'" y="'+(y+13)+'" font-size="13" fill="'+color+'" font-weight="700" text-anchor="middle">'+Math.abs(move)+'</text>';
+}
 function simpleCard(data){
   const t=translator(data),fmt=n=>Number(n).toLocaleString(locale(data)),call=data.mode==='call';
   const title=t(call?'Leaderboard de call':'Leaderboard de mensagens');
@@ -29,7 +36,7 @@ function simpleCard(data){
     return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#403044"/>'+(url?'<clipPath id="av'+key+'"><circle cx="'+x+'" cy="'+y+'" r="'+r+'"/></clipPath><image x="'+(x-r)+'" y="'+(y-r)+'" width="'+2*r+'" height="'+2*r+'" clip-path="url(#av'+key+')" xlink:href="'+url+'"/>':txt(x,y+r*.29,Array.from(p.name||'?')[0]||'?',r*.9,'#e9bdd9',700,'middle'));
   };
   let out='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="DejaVu Sans">';
-  out+='<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#20151f"/><stop offset="1" stop-color="#100f1a"/></linearGradient><linearGradient id="pink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f16b9f"/><stop offset="1" stop-color="#a96af1"/></linearGradient><linearGradient id="header" x1="0%" y1="0%" x2="100%" y2="0%"><stop stop-color="#46253e"/><stop offset="0.5" stop-color="#713d62"/><stop offset="1" stop-color="#432b65"/></linearGradient><clipPath id="simpleChampName"><rect x="246" y="143" width="578" height="42"/></clipPath><clipPath id="simpleRowName"><rect x="175" y="270" width="650" height="'+(H-300)+'"/></clipPath></defs>';
+  out+='<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#20151f"/><stop offset="1" stop-color="#100f1a"/></linearGradient><linearGradient id="pink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f16b9f"/><stop offset="1" stop-color="#a96af1"/></linearGradient><linearGradient id="header" x1="0%" y1="0%" x2="100%" y2="0%"><stop stop-color="#46253e"/><stop offset="0.5" stop-color="#713d62"/><stop offset="1" stop-color="#432b65"/></linearGradient><clipPath id="simpleChampName"><rect x="246" y="143" width="578" height="42"/></clipPath><clipPath id="simpleRowName"><rect x="199" y="270" width="626" height="'+(H-300)+'"/></clipPath></defs>';
   out+=rect(0,0,W,H,24,'url(#bg)')+rect(28,18,1144,68,16,'url(#header)');
   out+=txt(600,40,'KIANA',14,'#f7bfdf',700,'middle','letter-spacing="3"')+txt(600,71,title,29,'#fff4fa',700,'middle');
   const champ=data.champion;
@@ -37,18 +44,18 @@ function simpleCard(data){
     out+=rect(28,100,1144,H-168,20,'#231d2b')+txt(600,100+(H-168)/2+10,t('Nenhuma atividade registrada.'),26,'#f4e4f1',700,'middle');
   }else{
     out+=rect(28,100,1144,126,22,'#261d2b','stroke="#71415e" stroke-width="1.5"');
-    out+=rect(48,146,68,32,16,'url(#pink)')+txt(82,168,'#1',19,'#241323',700,'middle');
+    out+=rect(48,146,68,32,16,'url(#pink)')+txt(82,168,'#1',19,'#241323',700,'middle')+moveMark(champ.move,82,200);
     out+='<circle cx="177" cy="173" r="39" fill="#f77bad"/>'+avatar(champ,177,173,36,'champ');
     out+='<path d="M154 125 L150 108 L165 116 L177 101 L189 116 L204 108 L200 125 Z" fill="url(#pink)"/><rect x="154" y="128" width="46" height="4" rx="2" fill="#ff91bd"/>';
     out+=txt(246,139,t('PRIMEIRO COLOCADO'),13,'#ff96c2',700)+txt(246,177,short(champ.name||t('Desconhecido'),38),25,'#fff0f9',700,'start','clip-path="url(#simpleChampName)"');
     out+=rect(850,124,294,78,14,'url(#pink)')+txt(997,149,label,13,'#241323',700,'middle')+txt(997,180,metric(champ),30,'#241323',700,'middle');
     out+=rect(28,242,1144,H-288,20,'#201c29')+rect(40,254,1120,39,12,'#9f4678');
-    out+=txt(80,279,'POS.',14,'#fff3f8',700,'middle')+txt(175,279,t('NOME'),14,'#fff3f8',700)+txt(1136,279,label,14,'#fff3f8',700,'end');
+    out+=txt(80,279,'POS.',14,'#fff3f8',700,'middle')+txt(199,279,t('NOME'),14,'#fff3f8',700)+txt(1136,279,label,14,'#fff3f8',700,'end');
     data.rows.forEach((p,i)=>{
       const y=301+i*step,color=palette[Math.min(p.place-1,palette.length-1)]||'#b8d89b';
       out+=rect(40,y,1120,step-6,10,i%2?'#262130':'#2e2635');
-      out+=rect(54,y+9,52,32,12,color)+txt(80,y+31,fmt(p.place),15,'#211a27',700,'middle')+avatar(p,141,y+25,19,'row'+i);
-      out+=txt(175,y+32,short(p.name||t('Desconhecido'),43),19,'#f5e9f4',700,'start','clip-path="url(#simpleRowName)"');
+      out+=rect(54,y+9,52,32,12,color)+txt(80,y+31,fmt(p.place),15,'#211a27',700,'middle')+moveMark(p.move,125,y+25)+avatar(p,165,y+25,19,'row'+i);
+      out+=txt(199,y+32,short(p.name||t('Desconhecido'),41),19,'#f5e9f4',700,'start','clip-path="url(#simpleRowName)"');
       out+=txt(1136,y+33,metric(p),22,color,700,'end');
     });
     if(!data.rows.length)out+=txt(600,340,t('Ainda não há outros classificados.'),20,'#c5b2c9',400,'middle');
@@ -82,14 +89,14 @@ function svgCard(data) {
   };
   const rankColor=n=>palette[Math.min(n-1,palette.length-1)]||'#b8d89b';
   let out='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="DejaVu Sans">';
-  out+='<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#20151f"/><stop offset="1" stop-color="#100f1a"/></linearGradient><linearGradient id="pink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f16b9f"/><stop offset="1" stop-color="#a96af1"/></linearGradient><linearGradient id="header" x1="0%" y1="0%" x2="100%" y2="0%"><stop stop-color="#46253e"/><stop offset="0.5" stop-color="#713d62"/><stop offset="1" stop-color="#432b65"/></linearGradient><clipPath id="champName"><rect x="42" y="277" width="286" height="40"/></clipPath><clipPath id="rowName"><rect x="478" y="118" width="312" height="'+(H-165)+'"/></clipPath></defs>';
+  out+='<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#20151f"/><stop offset="1" stop-color="#100f1a"/></linearGradient><linearGradient id="pink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f16b9f"/><stop offset="1" stop-color="#a96af1"/></linearGradient><linearGradient id="header" x1="0%" y1="0%" x2="100%" y2="0%"><stop stop-color="#46253e"/><stop offset="0.5" stop-color="#713d62"/><stop offset="1" stop-color="#432b65"/></linearGradient><clipPath id="champName"><rect x="42" y="277" width="286" height="40"/></clipPath><clipPath id="rowName"><rect x="502" y="118" width="288" height="'+(H-165)+'"/></clipPath></defs>';
   out+=rect(0,0,W,H,24,'url(#bg)')+rect(28,18,1144,68,16,'url(#header)');
   out+=txt(600,40,'KIANA',14,'#f7bfdf',700,'middle','letter-spacing="3"')+txt(600,71,t(xp?"Leaderboard de XP":"Leaderboard de bombas"),29,'#fff4fa',700,'middle');
   if(!champ) {
     out+=rect(28,100,1144,H-168,20,'#231d2b')+txt(600,100+(H-168)/2+10,t(xp?"Nenhuma atividade registrada.":"Ninguém recebeu uma bomba ainda."),28,'#f4e4f1',700,'middle');
   }else{
     out+=rect(28,100,314,bottom-100,22,'#261d2b','stroke="#71415e" stroke-width="1.5"');
-    out+=rect(44,117,68,32,16,'url(#pink)')+txt(78,139,'#1',19,'#241323',700,'middle');
+    out+=rect(44,117,68,32,16,'url(#pink)')+txt(78,139,'#1',19,'#241323',700,'middle')+moveMark(champ.move,292,136);
     out+='<path d="M146 155 L139 127 L168 142 L185 116 L202 142 L231 127 L224 155 Z" fill="url(#pink)"/><rect x="146" y="160" width="78" height="6" rx="3" fill="#ff91bd"/>';
     out+='<circle cx="185" cy="226" r="57" fill="#f77bad"/>'+avatar(champ,185,226,52,'champ');
     out+=txt(185,304,short(champ.name||t("Desconhecido"),22),22,'#fff0f9',700,'middle','clip-path="url(#champName)"');
@@ -111,16 +118,16 @@ function svgCard(data) {
       out+=rect(48,411,274,50,11,'url(#pink)')+txt(62,441,t("PONTOS"),13,'#241323',700)+txt(308,444,fmt(champ.points),25,'#241323',700,'end');
     }
     out+=rect(360,100,812,bottom-100,20,'#201c29');
-    out+=rect(372,112,788,39,12,'#9f4678')+txt(408,137,'POS.',14,'#fff3f8',700,'middle')+txt(478,137,t("NOME"),14,'#fff3f8',700)+(xp?txt(850,137,t("MENSAGENS"),12,'#fff3f8',700,'end')+txt(1000,137,t("CALL"),12,'#fff3f8',700,'end')+txt(1138,137,'XP',14,'#fff3f8',700,'end'):txt(907,137,t("BOMBAS"),14,'#fff3f8',700,'end')+txt(1138,137,t("PONTOS"),14,'#fff3f8',700,'end'));
+    out+=rect(372,112,788,39,12,'#9f4678')+txt(408,137,'POS.',14,'#fff3f8',700,'middle')+txt(506,137,t("NOME"),14,'#fff3f8',700)+(xp?txt(850,137,t("MENSAGENS"),12,'#fff3f8',700,'end')+txt(1000,137,t("CALL"),12,'#fff3f8',700,'end')+txt(1138,137,'XP',14,'#fff3f8',700,'end'):txt(907,137,t("BOMBAS"),14,'#fff3f8',700,'end')+txt(1138,137,t("PONTOS"),14,'#fff3f8',700,'end'));
     data.rows.forEach((p,i)=>{
       const y=158+i*step, color=rankColor(p.place),center=24;
       out+=rect(372,y,788,step-6,10,i%2?'#262130':'#2e2635');
       out+=rect(382,y+center-16,52,32,12,color)+txt(408,y+center+6,fmt(p.place),15,'#211a27',700,'middle');
-      out+=avatar(p,455,y+center,18,'row'+i);
-      out+=txt(482,y+(xp?20:30),short(p.name||t("Desconhecido"),xp?23:29),17,'#f5e9f4',700,'start','clip-path="url(#rowName)"');
+      out+=moveMark(p.move,447,y+center)+avatar(p,480,y+center,18,'row'+i);
+      out+=txt(506,y+(xp?20:30),short(p.name||t("Desconhecido"),xp?21:26),17,'#f5e9f4',700,'start','clip-path="url(#rowName)"');
       if(xp){
         const lv=progress(p.xp);
-        out+=txt(482,y+37,t('Nível')+' '+fmt(lv.level),12,'#f2acd1',700);
+        out+=txt(506,y+37,t('Nível')+' '+fmt(lv.level),12,'#f2acd1',700);
         out+=txt(850,y+30,fmt(p.messages),16,'#e4d2e5',400,'end')+txt(1000,y+30,voiceTime(p.voiceMs),15,'#e4d2e5',400,'end');
         out+=xpBar(1015,y+8,133,32,10,lv.ratio,'row'+i,[
           {x:1136,y:y+29,text:fmt(p.xp),size:18,weight:700,anchor:'end'}
@@ -146,9 +153,11 @@ async function enrich(guild, entry,config) {
   }catch{}
   return {...entry,name,avatar};
 }
-async function renderLeaderboard(guild,config,page,mode='bomb',activity={}) {
+// moves(id) diz quantas posições a pessoa ganhou ou perdeu.
+async function leaderboardSvg(guild,config,page,mode='bomb',activity={},moves=()=>0) {
   const data=pageData(config,page,mode,activity);
-  const entries=await Promise.all([data.champion?enrich(guild,data.champion,config):null,...data.rows.map(p=>enrich(guild,p,config))]);
-  return pngFromSvg(svgCard({...data,champion:entries[0],rows:entries.slice(1)}));
+  const complete=async p=>({...await enrich(guild,p,config),move:moves(p.id)});
+  const [champion,rows]=await Promise.all([data.champion?complete(data.champion):null,Promise.all(data.rows.map(complete))]);
+  return svgCard({...data,champion,rows});
 }
-module.exports={pageData,svgCard,pngFromSvg,renderLeaderboard};
+module.exports={pageData,svgCard,pngFromSvg,leaderboardSvg};

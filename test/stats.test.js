@@ -7,7 +7,8 @@ const path = require('node:path');
 const { Store } = require('../src/store');
 const { defaults } = require('../src/bombs');
 const { pointsForBomb, getStats, recordBomb, ranking, immunity } = require('../src/stats');
-const { profileEmbed, leaderboardEmbed } = require('../src/profiles');
+const { profileEmbed } = require('../src/profiles');
+const { leaderboardEmbed } = require('../src/leaderboard-embeds');
 
 test('bombas mais raras valem mais pontos', () => {
   const scores = defaults().bombs.map(pointsForBomb);
