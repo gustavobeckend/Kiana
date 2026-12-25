@@ -1,10 +1,8 @@
 'use strict';
 const { SlashCommandBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
-const { getStats, ranking, immunity } = require('./stats');
-const { activityStats, activityRanking, activityRank, voiceTime } = require('./activity');
+const { getStats, immunity } = require('./stats');
+const { activityStats, activityRank, voiceTime } = require('./activity');
 const { progress } = require('./levels');
-const {xpEnabled}=require('./xp-system');
-const { renderLeaderboard,pageData } = require('./leaderboard-card');
 const { renderProfile,prewarmProfile } = require('./profile-card');
 const {profilePrewarmer}=require('./profile-prewarm');
 const { translator, locale, localizations } = require('./i18n');
@@ -59,37 +57,6 @@ function profileEmbed(member, config, activity = {}, guildActivity = {}) {
     ]
   };
 }
-function leaderboardEmbed(config, page = 1) {
-  const t=translator(config),format=n=>n.toLocaleString(locale(config));
-  const ranked = ranking(config);
-  const size = 10, pages = Math.max(1, Math.ceil(ranked.length / size));
-  const current = Math.min(Math.max(1, page), pages);
-  const start = (current - 1) * size;
-  return {
-    title: t("Leaderboard de bombas"),
-    color: 0x5865F2,
-    description: ranked.length ? ranked.slice(start,start+size).map((s,i) =>
-      '**' + (start+i+1) + '.** <@' + s.id + '>\n' + format(s.points) + ' '+t('pontos')+' | ' + format(s.bombs) + (s.bombs === 1 ? ' '+t('bomba') : ' '+t('bombas'))
-    ).join('\n\n') : t("Ninguém recebeu uma bomba ainda."),
-    footer: { text: t('Página')+' ' + current + '/' + pages + ' | ' + format(ranked.length) + ' '+t('participantes') }
-  };
-}
-function xpEmbed(config, activity, page=1) {
-  const t=translator(config),fmt=n=>n.toLocaleString(locale(config));
-  const ranked=activityRanking(activity),pages=Math.max(1,Math.ceil(ranked.length/10));
-  const current=Math.min(Math.max(1,page),pages),start=(current-1)*10;
-  return {title:t('Leaderboard de XP'),color:0x5865F2,
-    description:ranked.length?ranked.slice(start,start+10).map((s,i)=>'**'+(start+i+1)+'.** <@'+s.id+'>\n'+t('Nível')+' '+progress(s.xp).level+'\n'+fmt(s.xp)+' XP\n'+fmt(s.messages)+' '+t('mensagens')+'\n'+voiceTime(s.voiceMs)+'\n'+fmt(progress(s.xp).current)+' / '+fmt(progress(s.xp).required)+' XP').join('\n\n'):t('Nenhuma atividade registrada.'),
-    footer:{text:t('Página')+' '+current+'/'+pages}};
-}
-function simpleEmbed(config,activity,page,mode){
-  const t=translator(config),fmt=n=>n.toLocaleString(locale(config)),data=pageData(config,page,mode,activity);
-  const metric=p=>mode==='call'?voiceTime(p.voiceMs):fmt(p.messages)+' '+t('mensagens');
-  const line=p=>'**#'+p.place+'** <@'+p.id+'>\n'+metric(p);
-  return {title:t(mode==='call'?'Leaderboard de call':'Leaderboard de mensagens'),color:0x9f4678,
-    description:data.champion?'**'+t('PRIMEIRO COLOCADO')+'**\n'+line(data.champion)+(data.rows.length?'\n\n'+data.rows.map(line).join('\n'):''):t('Nenhuma atividade registrada.'),
-    footer:{text:t('Página')+' '+data.current+'/'+data.pages}};
-}
 async function handleProfiles(i, store, activityTracker) {
   const tr=translator(i.guildId?store.get(i.guildId):{});
   if(i.isStringSelectMenu()&&i.customId.startsWith('profile:frame:')){if(!i.guildId||i.customId!=='profile:frame:'+i.user.id)return false;activityTracker?.tick();const cfg={...store.global(),lang:store.get(i.guildId).lang,immuneRoles:[]},d=profileData(i.member,cfg,activityTracker?.globalData()||{}),f=frames.find(f=>f[0]===i.values[0]);if(!f||!unlocked(f,d)){await i.reply({content:tr("Moldura indisponível."),flags:MessageFlags.Ephemeral});return true;}store.setGlobal({...cfg,profileCustom:{...cfg.profileCustom,[i.user.id]:{...cfg.profileCustom?.[i.user.id],frame:f[0]}}});await i.update({content:tr("Moldura equipada: ")+f[1],embeds:[],components:[]});return true;}
@@ -115,22 +82,6 @@ async function handleProfiles(i, store, activityTracker) {
   if(i.commandName==='divorciar'){const m={...config.marriages},p=m[i.user.id];if(!p||!i.options.getBoolean('confirmar')){await i.reply({content:tr("Nenhum divórcio confirmado."),flags:MessageFlags.Ephemeral});return true;}delete m[i.user.id];if(m[p.partner]?.partner===i.user.id)delete m[p.partner];store.setGlobal({...config,marriages:m});await i.reply({content:tr("Casamento encerrado."),flags:MessageFlags.Ephemeral});return true;}
   if(i.commandName==='moldura'){activityTracker?.tick();const d=profileData(i.member,config,activityTracker?.globalData()||{});const available=frames.filter(f=>unlocked(f,d));const nome=i.options.getString('nome');if(nome){const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();const aliases={'celestial':'level30','admirada':'admirada','inseparavel':'inseparavel','alianca eterna':'alianca'};const f=available.find(f=>norm(f[1])===norm(nome)||f[0]===aliases[norm(nome)]);if(!f){await i.reply({content:tr("Moldura indisponível."),flags:MessageFlags.Ephemeral});return true;}const cfg={...store.global(),lang:store.get(i.guildId).lang,immuneRoles:[]};store.setGlobal({...cfg,profileCustom:{...cfg.profileCustom,[i.user.id]:{...cfg.profileCustom?.[i.user.id],frame:f[0]}}});await i.reply({content:tr("Moldura equipada: ")+f[1],flags:MessageFlags.Ephemeral});return true;}await i.reply({embeds:[{title:tr("Minhas molduras"),description:available.map(f=>f[1]+(d.frame===f[0]?tr(' (Equipada)'):'')).join('\n'),color:0xF16B9F}],components:[{type:1,components:[{type:3,custom_id:'profile:frame:'+i.user.id,placeholder:tr("Escolher moldura"),options:available.map(f=>({label:f[1],value:f[0]}))}]}],flags:MessageFlags.Ephemeral});return true;}
   if(i.commandName==='rep'){const u=i.options.getUser('usuario');if(!u||u.bot||u.id===i.user.id||!await i.guild.members.fetch(u.id).catch(()=>null)){await i.reply({content:'Escolha outro membro humano deste servidor.',flags:MessageFlags.Ephemeral});return true;}const cfg={...store.global(),lang:store.get(i.guildId).lang,immuneRoles:[]},now=Date.now(),until=(cfg.profileRepCooldown?.[i.user.id]||0)+86400000;if(now<until){await i.reply({content:'Você poderá dar reputação novamente <t:'+Math.ceil(until/1000)+':R>.',flags:MessageFlags.Ephemeral});return true;}store.setGlobal({...cfg,profileRep:{...cfg.profileRep,[u.id]:(cfg.profileRep?.[u.id]||0)+1},profileRepCooldown:{...cfg.profileRepCooldown,[i.user.id]:now}});await i.reply({content:'Você deu 1 ponto de reputação para <@'+u.id+'>.',allowedMentions});return true;}
-  if (i.commandName.startsWith('leaderboard-')) {
-    const global=i.commandName.startsWith('leaderboard-global-'),mode=i.commandName.slice(global?'leaderboard-global-'.length:'leaderboard-'.length),xp=mode==='xp';
-    if(!global&&mode!=='bomb'&&!xpEnabled(config)){await i.reply({content:t('O sistema de XP está desativado neste servidor.'),flags:MessageFlags.Ephemeral,allowedMentions});return true;}
-    activityTracker?.tick();
-    const activity=(global?activityTracker?.globalData():activityTracker?.guildData(i.guildId))||{};
-    const page = i.options.getInteger('pagina') || 1;
-    await i.deferReply();
-    try {
-      const png = await renderLeaderboard(i.guild, config, page, mode,activity);
-      await i.editReply({ files: [{ attachment: png, name: 'leaderboard-'+mode+'.png', description: t(({xp:'Leaderboard de XP',bomb:'Ranking de bombas do servidor',call:'Leaderboard de call',messages:'Leaderboard de mensagens'})[mode]) }], allowedMentions });
-    } catch (error) {
-      console.error('Falha ao renderizar leaderboard:', error.message);
-      await i.editReply({ embeds: [xp?xpEmbed(config,activity,page):mode==='bomb'?leaderboardEmbed(config,page):simpleEmbed(config,activity,page,mode)], allowedMentions });
-    }
-    return true;
-  }
   const mode=i.options.getString('config');if(mode==='cancel'){await i.reply({content:({'en':'Cancelled.','es':'Cancelado.'})[config.lang]||'Cancelado.',flags:MessageFlags.Ephemeral});return true;}if(mode==='site'){let web;try{if(process.env.DUALITY_PATH&&process.env.DUALITY_URL)web=require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js'));}catch{}if(!web?.isReady()){await i.reply({content:({'en':'Website unavailable.','es':'Sitio no disponible.'})[config.lang]||'Site indisponível.',flags:MessageFlags.Ephemeral});return true;}await i.reply({components:[{type:1,components:[{type:2,style:5,label:({'en':'Customize profile','es':'Personalizar perfil'})[config.lang]||'Personalizar perfil',url:web.link(i,i.channelId,'profile')}]}],flags:MessageFlags.Ephemeral});return true;}if(mode==='disc'){const p=config.profileCustom?.[i.user.id]||{};const bio=new TextInputBuilder().setCustomId('bio').setLabel(tr("Sobre mim")).setStyle(TextInputStyle.Paragraph).setMaxLength(160).setRequired(false);const color=new TextInputBuilder().setCustomId('color').setLabel(tr("Cor do perfil (HEX)")).setStyle(TextInputStyle.Short).setMaxLength(7).setRequired(false).setPlaceholder('#F16B9F');const status=new TextInputBuilder().setCustomId('status').setLabel(tr("Status personalizado")).setStyle(TextInputStyle.Short).setMaxLength(48).setRequired(false);if(p.status)status.setValue(p.status);if(p.bio)bio.setValue(p.bio);if(p.color)color.setValue(p.color);await i.showModal(new ModalBuilder().setCustomId('profile:config').setTitle(tr("Personalizar perfil")).addComponents(new ActionRowBuilder().addComponents(bio),new ActionRowBuilder().addComponents(color),new ActionRowBuilder().addComponents(status)));return true;}
   const user = i.options.getUser('usuario') || i.user;
   await i.deferReply();
@@ -172,4 +123,4 @@ async function handleProfiles(i, store, activityTracker) {
   }
   return true;
 }
-module.exports = { commands, profileEmbed, leaderboardEmbed, xpEmbed, simpleEmbed, handleProfiles };
+module.exports = { commands, profileEmbed, handleProfiles };
