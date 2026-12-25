@@ -29,8 +29,8 @@ test('ranking de XP e card separados do ranking de bombas',()=>{
   const data={a:{messages:4,voiceMs:0},b:{messages:1,voiceMs:120000}};
   assert.equal(activityRanking(data)[0].id,'b');
   const cfg=defaults(),page=pageData(cfg,1,'xp',data);
-  assert.equal(page.champion.xp,13);assert.match(svgCard(page),/Leaderboard de XP/);
-  assert.equal(pageData(cfg).champion,null);
+  assert.equal(page.podium[0].xp,13);assert.match(svgCard(page),/>XP</);
+  assert.deepEqual(pageData(cfg).podium,[]);
 });
 test('sincronizacao substitui comandos antigos globais e locais',async()=>{
   const calls=[],manager=id=>{
