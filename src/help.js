@@ -7,6 +7,7 @@ const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o 
 const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
+    ['Perfil por servidor','No site, administradores tocam na foto da Kiana para mudar o apelido, a foto, o banner e a bio dela só no servidor escolhido.',['site']],
     ['Editar perfil','Botão no seu próprio perfil que abre a personalização no site.',['profile']],
     ['Botão do site','Envia no canal um botão que abre o site.',['site']],
     ['Cargos por reação','Quem reage a um embed recebe o cargo escolhido. Configure ao montar o embed no Duality.',['embed']],
