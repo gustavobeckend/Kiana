@@ -167,7 +167,6 @@ const dict = {
   "Level-up por mensagem aparece no próprio chat. Por call ou sem permissão no chat, usa o canal configurado.": {"en":"Message level-ups appear in the same chat. Voice level-ups or unavailable chats use the configured channel.","es":"Las subidas por mensajes aparecen en el mismo chat. Por voz o sin permisos en el chat, se usa el canal configurado."},
   "Leaderboard de call": {"en":"Voice leaderboard","es":"Clasificación de voz"},
   "Leaderboard de mensagens": {"en":"Messages leaderboard","es":"Clasificación de mensajes"},
-  "TEMPO EM CALL": {"en":"VOICE TIME","es":"TIEMPO EN VOZ"},
   "Exibe o ranking por tempo em call.": {"en":"Show the leaderboard by voice time.","es":"Muestra la clasificación por tiempo en voz."},
   "Exibe o ranking por quantidade de mensagens enviadas.": {"en":"Show the leaderboard by messages sent.","es":"Muestra la clasificación por mensajes enviados."},
   "Parabéns! Você subiu de nível!": {"en":"Congratulations! You leveled up!","es":"¡Felicidades! ¡Subiste de nivel!"},
@@ -342,11 +341,10 @@ const dict = {
   "Cargos por XP atualizados.": {"en":"XP roles updated.","es":"Roles por XP actualizados."},
   "Leaderboard de XP": {"en":"XP leaderboard","es":"Clasificación de XP"},
   "Nenhuma atividade registrada.": {"en":"No activity recorded yet.","es":"Aún no hay actividad registrada."},
+  "Call": {"en":"Voice","es":"Voz"},
   "Mensagens": {"en":"Messages","es":"Mensajes"},
   "mensagens": {"en":"messages","es":"mensajes"},
-  "MENSAGENS": {"en":"MESSAGES","es":"MENSAJES"},
   "Tempo em call": {"en":"Voice time","es":"Tiempo en voz"},
-  "CALL": {"en":"VOICE TIME","es":"TIEMPO EN VOZ"},
   "PERFIL DO SERVIDOR": {"en":"SERVER PROFILE","es":"PERFIL DEL SERVIDOR"},
   "Canais selecionados": {"en":"Selected channels","es":"Canales seleccionados"},
   "Nenhum canal selecionado.": {"en":"No channels selected.","es":"Ningún canal seleccionado."},
@@ -604,14 +602,6 @@ const dict = {
     "en": "BOMB PROFILE",
     "es": "PERFIL DE BOMBAS"
   },
-  "BOMBAS": {
-    "en": "BOMBS",
-    "es": "BOMBAS"
-  },
-  "PONTOS": {
-    "en": "POINTS",
-    "es": "PUNTOS"
-  },
   "POSIÇÃO": {
     "en": "POSITION",
     "es": "POSICIÓN"
@@ -655,18 +645,6 @@ const dict = {
   "Desconhecido": {
     "en": "Unknown",
     "es": "Desconocido"
-  },
-  "PRIMEIRO COLOCADO": {
-    "en": "FIRST PLACE",
-    "es": "PRIMER PUESTO"
-  },
-  "NOME": {
-    "en": "NAME",
-    "es": "NOMBRE"
-  },
-  "Ainda não há outros classificados.": {
-    "en": "No other ranked players yet.",
-    "es": "Aún no hay otros clasificados."
   },
   "Usuário": {
     "en": "User",
