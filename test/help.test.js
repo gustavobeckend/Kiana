@@ -8,7 +8,7 @@ test('ajuda usa Components V2, categorias e nomes localizados',()=>{
   assert.equal(c.components[0].content,'# Bombas');
   assert.ok(c.components.some(x=>x.content?.includes('/bombas')));
   const menu=c.components.at(-2).components[0];
-  assert.equal(menu.options.length,8);
+  assert.equal(menu.options.length,9);
   assert.equal(menu.options[1].default,true);
   assert.equal(c.components.at(-1).components[0].disabled,false);
   const [disabled]=helpComponents({lang:'en'},'123','abc',2,'en-US',1000000,true);
@@ -27,14 +27,14 @@ test('help rejeita interação sem sessão sem enviar aviso',async()=>{
 
 test('ajuda lista todos os comandos, permissões e informações atuais',()=>{
   const names=categories.flatMap(c=>c.items.map(i=>commandSyntax(i,'pt-BR').name));
-  assert.deepEqual([...new Set(names)].sort(),['bombas','leaderboard-bomb','perfil','leaderboard-xp','leaderboard-call','leaderboard-messages','leaderboard-global-xp','leaderboard-global-bomb','background','moldura','layout','rep','casar','divorciar','xp','placar','lang','reset-user','reset-server','log','help','site','embed'].sort());
+  assert.deepEqual([...new Set(names)].sort(),['bombas','leaderboard-bomb','perfil','leaderboard-xp','leaderboard-call','leaderboard-messages','leaderboard-global-xp','leaderboard-global-bomb','background','moldura','layout','rep','casar','divorciar','xp','placar','lang','reset-user','reset-server','log','help','site','embed','loja','banco','daily','missoes','emprego','pay','apostar','roubar','inventario','vender'].sort());
   const page=n=>helpComponents({lang:'pt-br'},'123','abc',n,'pt-BR',1000000)[0].components.map(x=>x.content||'').join('\n');
   assert.match(page(3),/\/background/);assert.match(page(3),/Duality/);
   assert.match(page(4),/Gerenciar Servidor e Gerenciar Cargos/);
   assert.match(page(5),/Configura os logs pelo Duality/);assert.match(page(5),/Administrador/);
   assert.doesNotMatch(page(2),/Os rankings de XP, call e mensagens exigem|3 XP por mensagem/);
   assert.match(page(6),/\/embed/);assert.match(page(6),/Administrador/);
-  assert.doesNotMatch(page(7),/Os status de jogos|2 horas/);
+  assert.match(page(7),/\/loja[^]*\/pay <usuario> <valor>[^]*Cargo de mercador/);assert.doesNotMatch(page(8),/Os status de jogos|2 horas/);
 });
 
 test('ajuda marca o membro como obrigatório em rep e casar',()=>{
@@ -48,7 +48,7 @@ test('ajuda abre nas novidades, com comandos e textos no idioma do servidor',()=
   const text=(lang,locale)=>helpComponents({lang},'1','a',0,locale,1)[0].components.map(x=>x.content||'').join('\n');
   const pt=text('pt-br','pt-BR');
   assert.match(pt,/^# Novidades/);
-  for(const name of ['perfil','site','embed','xp'])assert.ok(pt.includes('`/'+name+'`'),name);
+  for(const name of ['perfil','site','loja','banco','emprego'])assert.ok(pt.includes('`/'+name+'`'),name);
   assert.match(text('en','en-US'),/# What's new[^]*`\/profile`/);
   for(const lang of ['en','es'])for(const [title,description] of categories[0].news){
     if(title!=='Editar perfil'||lang==='en')assert.ok(!text(lang,'en-US').includes('## '+title+'\n'),lang+': '+title);

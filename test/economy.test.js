@@ -1,0 +1,236 @@
+'use strict';
+const {test,beforeEach,afterEach}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {PermissionFlagsBits:P,PermissionsBitField,Collection}=require('discord.js');
+const {Economy,EconomyError,RULES,POWERS,dayOf}=require('../src/economy');
+const {EconomyUI,commands,POWER_TEXT,MISSION_TEXT}=require('../src/economy-ui');
+const dict=require('../src/economy-i18n');
+const {Activity,activityStats}=require('../src/activity');
+const {Store}=require('../src/store');
+const HOUR=3600000,DAY=24*HOUR,START=1766700000000;
+let dir,now,rolls,store,eco,guild,members;
+function role(id,name,permissions=0n,editable=true){return {id,name,hexColor:'#000000',managed:false,editable,permissions:new PermissionsBitField(permissions),setName(n){this.name=n;return Promise.resolve(this);}};}
+function member(id,...roles){
+  const cache=new Collection(roles.map(r=>[r,guild.roles.cache.get(r)]));
+  const m={id,user:{id,bot:false},displayName:id,guild,roles:{cache,add:async r=>{if(m.refuse)throw Object.assign(Error('Missing Permissions'),{code:50013});cache.set(r,guild.roles.cache.get(r));},remove:async r=>{cache.delete(r);}}};
+  members.set(id,m);return m;
+}
+const setup=economy=>store.set('1',{...store.get('1'),economy:{...eco.config('1'),enabled:true,...economy}});
+const give=(user,cash,bank=0)=>eco.tx(()=>{const w=eco.wallet('1',user);w.cash=cash;w.bank=bank;eco.save(w);});
+const cash=user=>eco.wallet('1',user).cash;
+const job=(id,roleId,extra)=>({id,name:id,roleId,pay:'fixed',every:'hour',amount:10,canRob:false,open:false,...extra});
+beforeEach(()=>{
+  dir=fs.mkdtempSync(path.join(os.tmpdir(),'kiana-eco-'));now=START;rolls=[];members=new Collection();
+  store=new Store(path.join(dir,'guilds.json'));
+  eco=new Economy(store,path.join(dir,'economy.sqlite'),{clock:()=>now,random:(a,b)=>{const [low,high]=b===undefined?[0,a]:[a,b],v=rolls.length?rolls.shift():low;assert.ok(v>=low&&v<high,'sorteio '+v);return v;}});
+  const missing=()=>Promise.reject(Object.assign(Error('Unknown Member'),{code:10007}));
+  guild={id:'1',available:true,afkChannelId:'afk',channels:{cache:new Collection()},voiceStates:{cache:new Collection()},
+    members:{cache:members,me:{permissions:new PermissionsBitField(P.ManageRoles)},fetch:q=>{const m=members.get(q.user||q);return m?Promise.resolve(m):missing();}},
+    roles:{cache:new Collection(),fetch:async()=>{},create:async({name,permissions})=>{assert.deepEqual(permissions,[]);const r=role('new'+guild.roles.cache.size,name);guild.roles.cache.set(r.id,r);return r;}}};
+  for(const r of [role('vip','VIP'),role('merc','Mercador'),role('work','Padeiro'),role('thief','Ladrão'),role('adm','Admin',P.Administrator),role('mod','Mod',P.KickMembers),role('high','Alto',0n,false)])guild.roles.cache.set(r.id,r);
+  setup({merchantRoleId:'merc'});
+});
+afterEach(()=>{eco.close();fs.rmSync(dir,{recursive:true,force:true});});
+const refuses=(fn,pattern)=>assert.throws(fn,e=>e instanceof EconomyError&&pattern.test(e.message));
+
+test('mensagens dão mimos uma vez por minuto e nada com a economia desligada',()=>{
+  const send=(extra={})=>eco.message({guild,channelId:'c',author:{id:'a',bot:false},member:member('a'),...extra});
+  rolls=[3];send();assert.equal(cash('a'),3);
+  now+=30000;send();assert.equal(cash('a'),3);
+  now+=30000;rolls=[2];send();assert.equal(cash('a'),5);
+  now+=60000;send({author:{id:'b',bot:true}});send({webhookId:'w'});assert.equal(cash('b'),0);
+  setup({enabled:false});send();assert.equal(cash('a'),5);
+});
+test('call paga por minuto só com companhia, fora do AFK',()=>{
+  const state=(id,channelId,extra={})=>guild.voiceStates.cache.set(id,{channelId,member:member(id),deaf:false,...extra});
+  state('a','v1');eco.voiceMinute(guild);assert.equal(cash('a'),0);
+  state('b','v1');state('c','afk');state('d','afk');state('e','v2');state('f','v2',{deaf:true});eco.voiceMinute(guild);
+  assert.deepEqual(['a','b','c','d','e','f'].map(cash),[1,1,0,0,0,0]);
+});
+test('daily cresce com dias seguidos, vira à meia-noite de Brasília e recomeça depois de uma falta',()=>{
+  const claim=()=>eco.daily('1','a').amount;
+  assert.equal(claim(),100);refuses(claim,/já pegou/);
+  now+=DAY;assert.equal(claim(),110);
+  now+=2*DAY;assert.equal(claim(),100);
+  for(let i=0;i<15;i++){now+=DAY;claim();}
+  now+=DAY;assert.equal(claim(),RULES.daily.max);
+  assert.equal(dayOf(Date.parse('2026-01-02T02:59:59Z'))+1,dayOf(Date.parse('2026-01-02T03:00:00Z')));
+});
+test('banco: limite, cofre maior e rendimento por tempo exato',()=>{
+  give('a',9000);
+  assert.equal(eco.deposit('1','a','all'),5000);assert.equal(cash('a'),4000+(eco.missionsFor('1').some(m=>m.kind==='deposit')?60:0));
+  refuses(()=>eco.deposit('1','a',10),/cheio/);
+  give('a',2000,2000);eco.buyPower('1','a','vault',1500);assert.equal(eco.account('1','a').limit,10000);
+  now+=DAY;assert.equal(eco.account('1','a').bank,2010);
+  // Depositar logo antes da virada não rende o dia inteiro.
+  give('b',1000);now+=DAY-60000;eco.deposit('1','b',1000);now+=60000;assert.equal(eco.account('1','b').bank,1000);
+  refuses(()=>eco.withdraw('1','b',1001),/só tem 1000 no banco/);
+  for(const bad of [0,-5,1.5,NaN])refuses(()=>eco.withdraw('1','b',bad),/valor inteiro/);
+});
+test('pay move o valor exato e recusa saldo insuficiente',()=>{
+  give('a',100);eco.pay('1','a','b',40);assert.deepEqual([cash('a'),cash('b')],[60,40]);
+  refuses(()=>eco.pay('1','a','b',61),/só tem 60/);refuses(()=>eco.pay('1','a','b',-1),/valor inteiro/);refuses(()=>eco.pay('1','a','a',1),/outro membro/);
+  assert.deepEqual([cash('a'),cash('b')],[60,40]);
+});
+test('salário fixo, por porcentagem, ausência longa e troca de cargo',()=>{
+  setup({jobs:[job('p','work'),job('q','vip',{pay:'percent',every:'month',amount:30})]});
+  const a=member('a','work');const get=m=>eco.account('1',m.id,m).cash;
+  assert.equal(get(a),0);now+=2.5*HOUR;assert.equal(get(a),20);now+=0.5*HOUR;assert.equal(get(a),30);
+  now+=30*DAY;assert.equal(get(a),30+7*24*10);
+  a.roles.cache.delete('work');now+=5*HOUR;assert.equal(get(a),1710);
+  a.roles.cache.set('work',{});assert.equal(get(a),1710);now+=HOUR;assert.equal(get(a),1720);
+  const b=member('b','vip');give('b',1000);get(b);now+=DAY;assert.equal(get(b),1010); // 30% ao mês = 1% ao dia
+  const c=member('c','vip');give('c',50);get(c);now+=DAY;assert.equal(get(c),50);now+=DAY;assert.equal(get(c),51);
+  const d=member('d','vip');give('d',10000000);get(d);now+=DAY;assert.equal(get(d),10001000);
+});
+test('aposta paga o dobro, respeita o intervalo e o pé de coelho vale uma vez',()=>{
+  give('a',1000);rolls=[1];assert.equal(eco.bet('1','a',200,'heads').won,true);assert.equal(cash('a'),1200);
+  refuses(()=>eco.bet('1','a',200,'heads'),/segundos/);now+=5000;
+  eco.buyPower('1','a','luck',300);refuses(()=>eco.buyPower('1','a','luck',300),/já tem/);
+  rolls=[0];assert.equal(eco.bet('1','a',200,'heads').back,100);assert.equal(cash('a'),800);
+  now+=5000;rolls=[0];assert.equal(eco.bet('1','a',200,'heads').back,0);assert.equal(cash('a'),600);
+  now+=5000;refuses(()=>eco.bet('1','a',1001,'heads'),/1 a 1000/);refuses(()=>eco.bet('1','a',700,'heads'),/só tem/);
+});
+test('roubo: só profissão que rouba, nunca o banco, com escudo, espera e multa',()=>{
+  setup({jobs:[job('l','thief',{canRob:true,every:'day'}),job('p','work')]});
+  const t=member('t','thief'),v=member('v');give('v',1000,5000);
+  refuses(()=>eco.rob('1',member('x','work'),'v'),/profissão/);
+  rolls=[0,20];assert.deepEqual(eco.rob('1',t,'v'),{won:true,amount:200});
+  assert.deepEqual([cash('t'),cash('v'),eco.wallet('1','v').bank],[200,800,5000]);
+  refuses(()=>eco.rob('1',t,'v'),/escondendo/);now+=HOUR;refuses(()=>eco.rob('1',t,'v'),/há pouco tempo/);
+  now+=2*HOUR;eco.givePower('1','v','shield');refuses(()=>eco.rob('1',t,'v'),/Escudo/);
+  now+=13*HOUR;give('v',800,5000);give('t',10,2000);rolls=[99];assert.deepEqual(eco.rob('1',t,'v'),{won:false,amount:201});
+  assert.deepEqual([cash('t'),eco.wallet('1','t').bank,cash('v')],[0,1815,1001]);
+  give('v',10,5000);now+=4*HOUR;refuses(()=>eco.rob('1',t,'v'),/fora do banco/);
+});
+test('bomba leva 5% da carteira, até 500, e não toca no banco',()=>{
+  give('a',2450,5000);assert.equal(eco.bomb('1','a'),122);assert.equal(eco.wallet('1','a').bank,5000);
+  give('a',100000);assert.equal(eco.bomb('1','a'),500);assert.equal(eco.bomb('1','ninguem'),0);
+});
+test('poderes: preço conferido, tempo somado, desligados fora da loja',()=>{
+  give('a',2000);refuses(()=>eco.buyPower('1','a','xp',1),/preço mudou/);refuses(()=>eco.buyPower('1','a','constructor',1),/à venda/);
+  eco.buyPower('1','a','xp',500);eco.buyPower('1','a','xp',500);assert.equal(eco.powerUntil('1','a','xp'),now+2*HOUR);
+  now+=2*HOUR;assert.equal(eco.hasPower('1','a','xp'),false);
+  setup({powers:{xp:{on:false,price:500},bomb:{on:true,price:7}}});refuses(()=>eco.buyPower('1','a','xp',500),/à venda/);assert.equal(eco.buyPower('1','a','bomb',7).until,now+DAY);
+});
+test('caixa surpresa: nada, poder, prêmio grande e mimos, sempre abaixo do preço na média',()=>{
+  give('a',1000);const open=(...r)=>{rolls=r;return eco.buyPower('1','a','box',250);};
+  assert.equal(open(0).prize,'nothing');assert.deepEqual([open(30,2).power,eco.hasPower('1','a','shield')],['shield',true]);
+  assert.equal(open(50).coins,1000);assert.equal(open(99,77).coins,77);assert.equal(cash('a'),1077);
+  const B=RULES.box,rest=100-B.nothing-B.power-B.jackpot;
+  assert.ok((B.jackpot*B.jackpotPrize+rest*(B.min+B.max)/2+B.power*Math.max(300,500,400))/100<=POWERS.box.price+5);
+});
+test('XP em dobro vale só no servidor e termina',()=>{
+  const a=new Activity(path.join(dir,'activity.json'),()=>now,{boost:(g,u)=>eco.hasPower(g,u,'xp')?2:1}),m={guild:{id:'1'},author:{id:'a',bot:false}};
+  a.message(m);eco.givePower('1','a','xp');a.message(m);assert.equal(activityStats(a.guildData('1'),'a').xp,9);
+  assert.equal(activityStats(a.globalData(),'a').xp,6);now+=HOUR;a.message(m);assert.equal(activityStats(a.guildData('1'),'a').xp,12);a.close();
+});
+test('subir de nível paga cada nível atravessado',()=>{assert.equal(eco.levelUp('1','a',0,3),120);assert.equal(cash('a'),120);assert.equal(eco.levelUp('1','a',3,3),0);});
+test('missões pagam ao completar e o bônus só com as três',()=>{
+  const list=eco.missionsFor('1');assert.equal(new Set(list.map(m=>m.kind)).size,3);
+  const run=(kind,n)=>eco.tx(()=>{const w=eco.wallet('1','a');for(let i=0;i<n;i++)eco.advance(w,kind);eco.save(w);});
+  run(list[0].kind,list[0].goal+5);assert.equal(cash('a'),60);run(list[1].kind,list[1].goal);assert.equal(cash('a'),120);
+  run(list[2].kind,list[2].goal);assert.equal(cash('a'),280);run(list[2].kind,1);assert.equal(cash('a'),280);assert.equal(eco.missions('1','a').all,true);
+  now+=DAY;assert.equal(eco.missions('1','a').all,false);
+  const kinds=new Set();for(let d=0;d<6;d++)for(const m of eco.missionsFor('1',d))kinds.add(m.kind);assert.deepEqual([...kinds].sort(),Object.keys(MISSION_TEXT).sort());
+});
+test('mercador vende item próprio, recebe o valor, e o estoque acaba',async()=>{
+  const s=member('s','merc'),b=member('b'),c=member('c');give('b',500);give('c',500);
+  const id=eco.addItem(guild,s,{name:'Desenho',price:100,description:'Um\ndesenho',stock:1});
+  await assert.rejects(eco.buyItem(guild,s,id,100),/seu/);await assert.rejects(eco.buyItem(guild,b,id,1),/preço mudou/);
+  const [r1,r2]=await Promise.allSettled([eco.buyItem(guild,b,id,100),eco.buyItem(guild,c,id,100)]);
+  assert.deepEqual([r1.status,r2.status],['fulfilled','rejected']);assert.deepEqual(['s','b','c'].map(cash),[100,400,500]);
+  const [item]=eco.inventory('1','b');assert.equal(item.description,'Um desenho');eco.useItem('1','b',item.id);refuses(()=>eco.useItem('1','b',item.id),/não tem mais/);
+  const other=eco.addItem(guild,s,{name:'X',price:10});s.roles.cache.delete('merc');await assert.rejects(eco.buyItem(guild,b,other,10),/à venda/);assert.equal(eco.items('1').length,0);
+});
+test('cargo de administração, alto, de emprego, privado ou temporário não pode ser vendido por mercador',()=>{
+  setup({jobs:[job('p','work')]});const s=member('s','merc','vip','work','adm','mod','high'),sell=r=>eco.addItem(guild,s,{name:r,price:10,role:r});
+  for(const r of ['adm','mod','high'])refuses(()=>sell(r),/não pode ser vendido/);
+  refuses(()=>eco.addItem(guild,null,{name:'a',price:10,role:'adm'}),/não pode ser vendido/);
+  for(const r of ['merc','work'])refuses(()=>sell(r),/emprego/);refuses(()=>sell('thief'),/que você tem/);
+  guild.channels.cache.set('c',{permissionOverwrites:{cache:new Collection([['vip',{allow:new PermissionsBitField(P.ViewChannel)}]])},permissionsFor:()=>new PermissionsBitField(0n)});
+  refuses(()=>sell('vip'),/canais privados/);guild.channels.cache.clear();
+  eco.sql('INSERT INTO role_grant VALUES(?,?,?,?)').run('1','s','vip',now+DAY);refuses(()=>sell('vip'),/temporário/);
+  eco.sql('DELETE FROM role_grant').run();sell('vip');refuses(()=>sell('vip'),/já está à venda/);
+});
+test('cargo temporário: entrega, renova, sai no prazo, e falha devolve os mimos',async()=>{
+  const b=member('b');give('b',1000);const id=eco.addItem(guild,null,{name:'VIP',price:100,role:'vip',days:7,stock:5});
+  assert.equal((await eco.buyItem(guild,b,id,100)).until,now+7*DAY);assert.ok(b.roles.cache.has('vip'));
+  assert.equal((await eco.buyItem(guild,b,id,100)).until,now+14*DAY);
+  const client={guilds:{cache:new Collection([['1',guild]])}};
+  now+=13*DAY;await eco.sweep(client);assert.ok(b.roles.cache.has('vip'));now+=DAY;await eco.sweep(client);assert.ok(!b.roles.cache.has('vip'));
+  assert.equal(eco.sql('SELECT count(*) n FROM role_grant').get().n,0);
+  b.refuse=true;const before=cash('b'),error=console.error;console.error=()=>{};try{await assert.rejects(eco.buyItem(guild,b,id,100),/devolvidos/);}finally{console.error=error;}
+  assert.equal(cash('b'),before);assert.equal(eco.items('1')[0].stock,3);
+  b.refuse=false;b.roles.cache.set('vip',{});await assert.rejects(eco.buyItem(guild,b,id,100),/já tem/);
+});
+test('empregos abertos: um por vez, e os fechados não são escolhidos',async()=>{
+  setup({jobs:[job('p','work',{open:true}),job('l','thief',{open:true,canRob:true}),job('f','vip')]});const a=member('a');
+  await eco.takeJob(guild,a,'p');await eco.takeJob(guild,a,'l');assert.deepEqual([...a.roles.cache.keys()],['thief']);
+  await assert.rejects(eco.takeJob(guild,a,'f'),/não existe/);await eco.takeJob(guild,a,null);assert.equal(a.roles.cache.size,0);
+});
+test('configurar cria o mercador ao ligar, renomeia, e recusa dados ruins',async()=>{
+  const base=()=>{const {config}=eco.describe(guild);return structuredClone(config);};
+  setup({enabled:false,merchantRoleId:null});let b=base();b.merchantName='Feirante';await eco.configure(guild,b);assert.equal(eco.config('1').merchantRoleId,null);
+  b.enabled=true;await eco.configure(guild,b);const id=eco.config('1').merchantRoleId;assert.equal(guild.roles.cache.get(id).name,'Feirante');
+  // Nome mudado direto no servidor aparece no site e é mantido.
+  guild.roles.cache.get(id).name='Vendedor';b=base();assert.equal(b.merchantName,'Vendedor');await eco.configure(guild,b);assert.equal(eco.config('1').merchantRoleId,id);
+  b.jobs=[{name:'Padeiro',roleId:'work',pay:'fixed',every:'day',amount:50,open:true}];await eco.configure(guild,b);const saved=eco.config('1').jobs[0];assert.equal(saved.canRob,false);
+  b=base();b.jobs[0].amount=60;await eco.configure(guild,b);assert.equal(eco.config('1').jobs[0].id,saved.id);
+  const bad=async(change,pattern)=>{const x=base();change(x);await assert.rejects(eco.configure(guild,x),pattern);};
+  await bad(x=>x.jobs[0].roleId='adm',/administração/);await bad(x=>x.jobs[0].every='year',/salário/);await bad(x=>x.jobs[0].amount=0,/salário/);await bad(x=>x.jobs.push({...x.jobs[0]}),/diferente|repetido/);
+  await bad(x=>x.interest=50,/Rendimento/);await bad(x=>x.powers.xp.price=0,/Preço/);await bad(x=>x.jobs[0].roleId=id,/diferente/);await bad(x=>x.merchantName=' ',/mercador/);
+});
+
+// Discord
+const flat=c=>[c,...(c.components||[]).flatMap(flat),...(c.accessory?flat(c.accessory):[])];
+function validate(components){
+  const all=components.flatMap(flat);assert.ok(all.length<=40,'componentes: '+all.length);
+  const ids=all.map(c=>c.custom_id).filter(Boolean);assert.equal(new Set(ids).size,ids.length,'custom_id repetido: '+ids);assert.ok(ids.every(id=>id.length<=100));
+  assert.ok(all.filter(c=>c.type===10).every(c=>c.content.length));assert.ok(all.filter(c=>c.type===10).reduce((n,c)=>n+c.content.length,0)<=4000,'texto');
+  assert.ok(all.filter(c=>c.type===1).every(c=>c.components.length>=1&&c.components.length<=5));return all.filter(c=>c.type===10).map(c=>c.content).join('\n');
+}
+function interaction(kind,m,data={}){
+  const sent=[],i={guild,guildId:'1',member:m,user:m.user,deferred:false,replied:false,isChatInputCommand:()=>kind==='slash',isModalSubmit:()=>kind==='modal',isFromMessage:()=>true,inGuild:()=>true,memberPermissions:{has:()=>false},
+    options:{getUser:()=>data.user||null,getInteger:n=>data[n]??null,getString:n=>data[n]??null,getRole:()=>data.role||null},...data};
+  for(const name of ['reply','update','editReply','followUp'])i[name]=async p=>{sent.push([name,p]);if(name!=='followUp')i.replied=true;};
+  i.deferUpdate=async()=>{i.deferred=true;};i.showModal=async()=>sent.push(['modal']);return {i,sent};
+}
+test('telas respeitam os limites do Discord e os textos têm tradução',async()=>{
+  const ui=new EconomyUI(eco,store),long='*'.repeat(60),desc='_'.repeat(200);
+  setup({jobs:Array.from({length:25},(_,n)=>job('Emprego comprido '+n,'work',{open:true,canRob:true}))});
+  for(let n=0;n<30;n++)eco.addItem(guild,null,{name:long,price:10+n,description:desc,stock:3});const a=member('a','work','merc');give('a',9e6);
+  for(let n=0;n<10;n++)eco.addItem(guild,a,{name:long,price:5,description:desc});
+  const buyer=member('b');give('b',9e6);const id=eco.items('1').find(x=>!x.seller).id;await eco.buyItem(guild,buyer,id,eco.items('1').find(x=>x.id===id).price);for(const p of ['bomb','xp','shield','daily','luck'])eco.givePower('1','b',p);
+  const texts={};
+  for(const lang of ['pt-br','en','es']){
+    store.set('1',{...store.get('1'),lang});texts[lang]=[];
+    for(const m of [a,buyer])for(const c of [ui.bank('1',m),ui.shop('1',m),ui.shop('1',m,'powers'),ui.shop('1',m,'items',2),ui.shop('1',m,'items',99),ui.missions('1',m),ui.jobs('1',m),ui.bag('1',m),ui.selling('1',m)])texts[lang].push(validate(c));
+  }
+  assert.match(texts.en[0],/Wallet/);assert.doesNotMatch(texts.en.join('\n'),/Carteira|Missões|Poderes|Vendido por|Ninguém/);
+  const source=['economy.js','economy-ui.js'].map(f=>fs.readFileSync(path.join(__dirname,'..','src',f),'utf8')).join('\n');
+  const {translator}=require('../src/i18n'),used=[...source.matchAll(/(?:fail|\bt|say|EconomyError)\((?:[^()']*\?)?'([^']{3,})'(?::'([^']{3,})')?/g)].flatMap(m=>[m[1],m[2]]).filter(Boolean);
+  assert.ok(used.length>80);for(const key of [...used,...Object.values(POWER_TEXT).flatMap(p=>p.slice(1)),...Object.values(MISSION_TEXT).map(p=>p[1])])assert.ok(dict[key]||translator('en')(key)!==key,'sem tradução: '+key);
+  for(const [key,{en,es}] of Object.entries(dict))for(const other of [en,es])assert.deepEqual((other.match(/\{\w+\}/g)||[]).sort(),(key.match(/\{\w+\}/g)||[]).sort(),key);
+});
+test('comandos: /daily público, /banco privado, /pay avisa só quem recebe, e erro explica',async()=>{
+  const ui=new EconomyUI(eco,store),a=member('a'),b=member('b');for(const c of commands)c.toJSON();
+  let {i,sent}=interaction('slash',a,{commandName:'daily'});assert.equal(await ui.handle(i),true);assert.equal(sent[0][1].flags&64,0);validate(sent[0][1].components);
+  ({i,sent}=interaction('slash',a,{commandName:'banco'}));await ui.handle(i);assert.equal(sent[0][1].flags&64,64);
+  ({i,sent}=interaction('slash',a,{commandName:'pay',user:{id:'b'},valor:30}));await ui.handle(i);assert.deepEqual(sent[0][1].allowedMentions,{parse:[],users:['b']});assert.equal(cash('b'),30);
+  ({i,sent}=interaction('slash',a,{commandName:'pay',user:{id:'b'},valor:99999}));await ui.handle(i);assert.match(validate(sent[0][1].components),/só tem/);assert.equal(sent[0][1].flags&64,64);
+  ({i,sent}=interaction('slash',a,{commandName:'vender',nome:'X',preco:5}));await ui.handle(i);assert.match(validate(sent[0][1].components),/mercador/);
+  setup({enabled:false});({i,sent}=interaction('slash',a,{commandName:'loja'}));await ui.handle(i);assert.match(validate(sent[0][1].components),/desligada/);
+  ({i}=interaction('slash',a,{commandName:'help'}));assert.equal(await ui.handle(i),false);
+});
+test('botões: compra com confirmação, depósito pelo formulário, item usado e aposta alheia ignorada',async()=>{
+  const ui=new EconomyUI(eco,store),s=member('s','merc'),a=member('a');give('a',2000);
+  const press=async(customId,m=a,extra={})=>{const x=interaction('button',m,{customId,...extra});await ui.handle(x.i);return x.sent;};
+  const buttons=c=>c.flatMap(flat).filter(x=>x.custom_id).map(x=>x.custom_id);
+  let sent=await press('eco:shop:powers:0');const ask=buttons(sent[0][1].components).find(x=>x.startsWith('eco:ask:power:xp'));
+  sent=await press(ask);sent=await press(buttons(sent[0][1].components)[0]);assert.match(validate(sent[0][1].components),/ativo até/);assert.ok(eco.hasPower('1','a','xp'));
+  const id=eco.addItem(guild,s,{name:'Desenho @everyone',price:100});sent=await press('eco:ask:item:'+id+':100');sent=await press(buttons(sent[0][1].components)[0]);assert.equal(sent[0][0],'editReply');assert.match(validate(sent[0][1].components),/Você comprou/);
+  sent=await press('eco:use',a,{values:[String(eco.inventory('1','a')[0].id)]});assert.equal(sent[1][0],'followUp');assert.deepEqual(sent[1][1].allowedMentions,{parse:[],users:['s']});
+  const form=interaction('modal',a,{customId:'eco:deposit',fields:{getTextInputValue:()=>'1.000'}});await ui.handle(form.i);assert.equal(eco.wallet('1','a').bank,1000);
+  sent=await press('eco:bet:outro:50:heads');assert.equal(sent.length,0);
+  sent=await press('eco:ask:item:999:1');assert.match(validate(sent[0][1].components),/à venda/);
+});

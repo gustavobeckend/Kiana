@@ -46,7 +46,7 @@ function voiceTime(ms) {
 }
 class Activity {
   constructor(file=path.join(__dirname,'..','data','activity.json'),clock=Date.now,options={}) {
-    this.config=options.config||(()=>({}));this.isEnabled=options.isEnabled||(()=>true);this.onLevelUp=options.onLevelUp;
+    this.config=options.config||(()=>({}));this.isEnabled=options.isEnabled||(()=>true);this.onLevelUp=options.onLevelUp;this.boost=options.boost||(()=>1);
     this.file=file;this.clock=clock;this.storage=new ActivityDB(file);this.data=this.storage.load();
     this.sessions=new Map();this.changes=new Map();this.resets=new Set();this.dirty=false;
     for(const rows of Object.values(this.data))track(rows);
@@ -62,7 +62,7 @@ class Activity {
     const guild=track(this.data[guildId]??=(Object.create(null)));
     const entry=guild[userId]??={messages:0,voiceMs:0};
     const before=activityStats(guild,userId);before.progress=progress(before.xp);
-    const cfg=this.config(guildId),blocked=(cfg.xpExcluded||[]).includes(channelId)||(cfg.xpExcluded||[]).includes(member?.guild?.channels?.cache?.get(channelId)?.parentId);const boost=Math.max(1,...Object.entries(cfg.xpBoosts||{}).filter(([id])=>member?.roles?.cache?.has(id)).map(([,v])=>Number(v)||1));if(!blocked){const g=this.data.__global[userId]??={messages:0,voiceMs:0};g.messages+=messages;g.voiceMs+=voiceMs;this.mark("__global",userId);if(cfg.xpMessageRate===undefined&&cfg.xpVoiceRate===undefined&&entry.earnedXp===undefined&&!Object.keys(cfg.xpBoosts||{}).length&&!cfg.xpExcluded?.length){}else{entry.earnedXp??=before.xp;entry.earnedXp+=(messages*(cfg.xpMessageRate??MESSAGE_XP)+voiceMs/MINUTE*(cfg.xpVoiceRate??VOICE_XP))*boost;}}else entry.earnedXp??=before.xp;entry.messages+=messages;entry.voiceMs+=voiceMs;this.mark(guildId,userId);
+    const cfg=this.config(guildId),blocked=(cfg.xpExcluded||[]).includes(channelId)||(cfg.xpExcluded||[]).includes(member?.guild?.channels?.cache?.get(channelId)?.parentId);const power=this.boost(guildId,userId),boost=power*Math.max(1,...Object.entries(cfg.xpBoosts||{}).filter(([id])=>member?.roles?.cache?.has(id)).map(([,v])=>Number(v)||1));if(!blocked){const g=this.data.__global[userId]??={messages:0,voiceMs:0};g.messages+=messages;g.voiceMs+=voiceMs;this.mark("__global",userId);if(cfg.xpMessageRate===undefined&&cfg.xpVoiceRate===undefined&&entry.earnedXp===undefined&&!Object.keys(cfg.xpBoosts||{}).length&&!cfg.xpExcluded?.length&&power===1){}else{entry.earnedXp??=before.xp;entry.earnedXp+=(messages*(cfg.xpMessageRate??MESSAGE_XP)+voiceMs/MINUTE*(cfg.xpVoiceRate??VOICE_XP))*boost;}}else entry.earnedXp??=before.xp;entry.messages+=messages;entry.voiceMs+=voiceMs;this.mark(guildId,userId);
     const after=activityStats(guild,userId);after.progress=progress(after.xp);
     if(after.progress.level>before.progress.level&&this.onLevelUp){
       // Só em cruzamentos reais de XP, nunca ao carregar dados antigos.
