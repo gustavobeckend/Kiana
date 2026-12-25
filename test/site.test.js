@@ -24,11 +24,11 @@ async function profile(target){
   }),store);
   return reply;
 }
-test('/site envia só o link da página inicial, visível para todos',async()=>{
+test('/site envia só um botão para a página inicial, visível para todos',async()=>{
   assert.equal(command.toJSON().name,'site');
   let reply;const i=interaction('site',{reply:async r=>{reply=r;}});
   assert.equal(await handleSite(i,store),true);
-  assert.deepEqual(reply,{content:'https://example.test/'});
+  assert.deepEqual(reply,{components:[{type:1,components:[{type:2,style:5,label:'Abrir site',url:'https://example.test/'}]}]});
   await offline(async()=>{await handleSite(i,store);assert.equal(reply.content,'Site indisponível.');assert.equal(reply.flags,64);});
   assert.equal(await handleSite(interaction('perfil'),store),false);
 });
