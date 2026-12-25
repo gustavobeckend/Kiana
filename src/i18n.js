@@ -4,6 +4,8 @@ const dict = {
   "Exibe o perfil com bombas, pontos, XP, nível, mensagens e tempo em call. No seu, o botão Editar perfil abre o site.": {"en":"Shows a profile with bombs, points, XP, level, messages and voice time. On yours, the Edit profile button opens the website.","es":"Muestra el perfil con bombas, puntos, XP, nivel, mensajes y tiempo en voz. En el tuyo, el botón Editar perfil abre el sitio."},
   "Cria e gerencia embeds publicados por webhook, com botões e cargos por reação.": {"en":"Create and manage embeds published through webhooks, with buttons and reaction roles.","es":"Crea y gestiona embeds publicados por webhook, con botones y roles por reacción."},
   "Botão no seu próprio perfil que abre a personalização no site.": {"en":"Button on your own profile that opens customization on the website.","es":"Botón en tu propio perfil que abre la personalización en el sitio."},
+  "Perfil por servidor": {"en":"Profile per server","es":"Perfil en cada servidor"},
+  "No site, administradores tocam na foto da Kiana para mudar o apelido, a foto, o banner e a bio dela só no servidor escolhido.": {"en":"On the website, administrators tap Kiana's picture to change her nickname, picture, banner and bio only in the chosen server.","es":"En el sitio, los administradores tocan la foto de Kiana para cambiar su apodo, foto, banner y bio solo en el servidor elegido."},
   "Botão do site": {"en":"Website button","es":"Botón del sitio"},
   "Abrir site": {"en":"Open website","es":"Abrir sitio"},
   "Envia no canal um botão que abre o site.": {"en":"Sends a button to the channel that opens the website.","es":"Envía al canal un botón que abre el sitio."},
