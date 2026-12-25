@@ -7,13 +7,13 @@ const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o 
 const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
+    ['Mimos, banco e loja','Ganhe mimos conversando, em call, subindo de nível e nas missões do dia. Guarde no banco ou gaste em cargos, poderes e itens.',['loja','banco','daily','missoes']],
+    ['Empregos e roubo','Cada emprego paga um salário, e algumas profissões roubam quem deixa mimos fora do banco.',['emprego','roubar']],
     ['Placar fixo','Deixa um leaderboard num canal, que se atualiza sozinho.',['placar']],
     ['Setas e páginas nos leaderboards','Setas mostram quem subiu ou desceu, e botões trocam a página.',['leaderboard-xp','leaderboard-call','leaderboard-messages','leaderboard-bomb']],
     ['Perfil por servidor','No site, administradores tocam na foto da Kiana para mudar o apelido, a foto, o banner e a bio dela só no servidor escolhido.',['site']],
     ['Editar perfil','Botão no seu próprio perfil que abre a personalização no site.',['profile']],
-    ['Botão do site','Envia no canal um botão que abre o site.',['site']],
-    ['Cargos por reação','Quem reage a um embed recebe o cargo escolhido. Configure ao montar o embed no Duality.',['embed']],
-    ['Criar cargo por nível','Ao configurar uma recompensa de nível no Duality, a Kiana pode criar o cargo na hora.',['xp']]
+    ['Botão do site','Envia no canal um botão que abre o site.',['site']]
   ]},
   {name:'Bombas',items:[
     ['bombs','Ativa, desativa e configura bombas, durações, chances, canais e cargos imunes.','bombas','bombas','bombs'],
@@ -47,6 +47,18 @@ const categories=[
     ['log','Configura os logs pelo Duality.','log','log','log','log']
   ]},
   {name:'Embeds',items:[['embed','Cria e gerencia embeds publicados por webhook, com botões e cargos por reação.','embed','embed','embed']]},
+  {name:'Economia',items:[
+    ['loja','Abre a loja de cargos temporários, poderes e itens dos mercadores.','loja','tienda','shop'],
+    ['banco','Mostra sua carteira e seu banco, com botões para depositar e sacar. Só a carteira pode ser roubada ou perder mimos na bomba.','banco','banco','bank'],
+    ['daily','Pega o prêmio do dia, que cresce com dias seguidos.','daily','daily','daily'],
+    ['missoes','Mostra as três missões do dia e o seu progresso.','missoes','misiones','missions'],
+    ['emprego','Mostra os empregos e salários e deixa escolher uma vaga aberta.','emprego','empleo','job'],
+    ['pay','Manda mimos para outro membro.','pay','pay','pay','pay'],
+    ['apostar','Aposta até 1.000 mimos no cara ou coroa.','apostar','apostar','bet','bet'],
+    ['roubar','Tenta roubar quem deixou mimos fora do banco. Se falhar, paga multa. Só para profissões que roubam.','roubar','robar','rob','member'],
+    ['inventario','Mostra seus poderes ativos e os itens que você comprou.','inventario','inventario','inventory'],
+    ['vender','Coloca à venda um item criado por você ou um cargo seu. Sem opções, mostra o que você vende.','vender','vender','sell','sell']
+  ]},
   {name:'Ajuda',items:[
     ['help','Exibe este painel de comandos.','help','help','help'],
     ['site','Envia um botão que abre o site, onde ficam Level, Entrada e Saída, Auto-role, Logs, Bombas, Embeds, Perfil e as páginas da Nyvora.','site','site','site']
@@ -58,14 +70,15 @@ function commandSyntax(item,clientLocale){
   const option=item[5];
   const kind=lang==='en'?'type':'tipo',user=lang==='en'?'user':'usuario',channel=lang==='en'?'channel':'canal';
   if(option==='reset-user'||option==='reset-server'){const target=option==='reset-user'?user+':@user ':'';return {name,syntax:'/'+name+' '+target+kind+':<xp|bomb|all>',example:'/'+name+' '+target+kind+':xp'};}
-  const extra={board:[kind+':<xp|call|...> ['+channel+']',kind+':xp '+channel+':#ranking'],config:['config:<site|disc|cancel>','config:disc'],frame:[lang==='en'?'[name]':lang==='es'?'[nombre]':'[nome]',(lang==='en'?'name':lang==='es'?'nombre':'nome')+':Glacial'],layout:[kind+':<classic|horizontal|minimal>',kind+':horizontal'],member:['<'+user+'>',user+':@user'],confirm:[(lang==='en'?'confirm':'confirmar')+':True',(lang==='en'?'confirm':'confirmar')+':True']};if(extra[option])return {name,syntax:'/'+name+' '+extra[option][0],example:'/'+name+' '+extra[option][1]};
+  const amount=lang==='en'?'amount':lang==='es'?'cantidad':'valor',side=lang==='en'?'side':'lado',itemName=lang==='en'?'name':lang==='es'?'nombre':'nome',price=lang==='en'?'price':lang==='es'?'precio':'preco';
+  const extra={pay:['<'+user+'> <'+amount+'>',user+':@user '+amount+':50'],bet:['<'+amount+'> <'+side+'>',amount+':100 '+side+':'+(lang==='en'?'Heads':'Cara')],sell:['['+itemName+'] ['+price+'] [...]',itemName+':VIP '+price+':500'],board:[kind+':<xp|call|...> ['+channel+']',kind+':xp '+channel+':#ranking'],config:['config:<site|disc|cancel>','config:disc'],frame:[lang==='en'?'[name]':lang==='es'?'[nombre]':'[nome]',(lang==='en'?'name':lang==='es'?'nombre':'nome')+':Glacial'],layout:[kind+':<classic|horizontal|minimal>',kind+':horizontal'],member:['<'+user+'>',user+':@user'],confirm:[(lang==='en'?'confirm':'confirmar')+':True',(lang==='en'?'confirm':'confirmar')+':True']};if(extra[option])return {name,syntax:'/'+name+' '+extra[option][0],example:'/'+name+' '+extra[option][1]};
   if(option==='log')return {name,syntax:'/'+name,example:'/'+name};
   const optionName=option==='page'?(lang==='en'?'page':'pagina'):option==='user'?(lang==='en'?'user':'usuario'):option==='language'?(lang==='en'?'language':'idioma'):'';
   const syntax='/'+name+(optionName?' '+(option==='language'?optionName+':<pt-br|en|es>':'['+optionName+']'):'');
   const example='/'+name+(optionName?' '+optionName+':'+(option==='page'?'2':option==='user'?'@user':'pt-br'):'');
   return {name,syntax,example};
 }
-const requirements={embed:'Administrador',bombs:'Gerenciar Servidor',lang:'Gerenciar Servidor',placar:'Gerenciar Servidor',xp:'Gerenciar Servidor e Gerenciar Cargos','reset-user':'Administrador','reset-server':'Administrador','log':'Administrador'};
+const requirements={vender:'Cargo de mercador',embed:'Administrador',bombs:'Gerenciar Servidor',lang:'Gerenciar Servidor',placar:'Gerenciar Servidor',xp:'Gerenciar Servidor e Gerenciar Cargos','reset-user':'Administrador','reset-server':'Administrador','log':'Administrador'};
 const sessions=new Map();
 const display=content=>({type:10,content});
 const separator=()=>({type:14,divider:true,spacing:1});

@@ -56,6 +56,18 @@ Os botões **Anterior** e **Próxima** trocam a página de qualquer leaderboard.
 
 `/placar tipo canal` (Gerenciar Servidor) fixa num canal um leaderboard que se atualiza sozinho a cada 10 minutos. Vem desligado, e há um por tipo: bombas, XP, call, mensagens, XP global e bombas globais. Sem canal, desliga e apaga a mensagem. A Kiana precisa ver o canal, enviar mensagens e anexar arquivos. Também dá para configurar no Duality, em Sistema de Level.
 
+## Economia
+
+Vem desligada; um administrador liga no Duality, na página Economia. A moeda é o **Mimo**, e a Kiana cadastra o emoji (`assets/economy/mimo.png`) na própria aplicação ao iniciar. Os saldos são por servidor e ficam em `data/economy.sqlite`.
+
+- **Ganhar:** 1 a 3 por mensagem (uma por minuto), 1 por minuto em call com mais alguém, `/daily` (100 a 200), 20 × o nível alcançado, três missões por dia, salário do emprego, rendimento do banco (0,5% ao dia), `/pay`, `/apostar` e `/roubar`.
+- **Perder:** compras, apostas, `/pay`, roubo e bomba (5% da carteira, até 500). O banco nunca é roubado, e guarda 5.000, mais 5.000 por Cofre maior.
+- **Empregos:** cada um é um cargo com salário por hora, por dia ou em porcentagem do que a pessoa tem (paga dia a dia, até 1.000 por dia). Quem some para de acumular depois de 7 dias.
+- **Roubo:** só para empregos marcados no site. 50% de chance de levar de 10% a 25% da carteira (até 1.000); se falhar, paga multa. Uma tentativa por hora, e a vítima fica protegida por 3 horas.
+- **Mercadores:** quem tem o cargo criado ao ligar o sistema usa `/vender`. Cargos com permissões de administração, de emprego, temporários ou que abrem canais privados são recusados.
+
+Limites e durações ficam em `RULES` e `POWERS`, em `src/economy.js`. A Kiana precisa de Gerenciar Cargos, com o cargo dela acima dos que entrega.
+
 ## Testes
 
 `npm test` testa sorteio, validação, imunidade e persistência. `npm run check` verifica a sintaxe dos módulos. O funcionamento ao vivo depende de token, permissões e teste em servidor Discord.
