@@ -27,7 +27,7 @@ function rewardFields(t,granted){
   for(let i=0;i<granted.length;i+=35)fields.push({name:t(granted.length===1?'Cargo recebido':'Cargos recebidos'),value:granted.slice(i,i+35).map(id=>'<@&'+id+'>').join(', ')});
   return fields;
 }
-function levelPayload(config,userId,before,after,avatarUrl,granted=[]){
+function levelPayload(config,userId,before,after,avatarUrl,granted=[],coins=''){
   const custom=config.xpCustom;if(custom?.enabled){const vars={member:'<@'+userId+'>',level:after.progress.level,previous:before.progress.level,xp:after.xp,messages:after.messages,voice:voiceTime(after.voiceMs),roles:granted.map(id=>'<@&'+id+'>').join(', ')};const fill=s=>String(s||'').replace(/\{(member|level|previous|xp|messages|voice|roles)\}/g,(_,k)=>String(vars[k]));const p={allowedMentions:{parse:[],users:[userId]}};if(custom.mode==='text')p.content=fill(custom.text).slice(0,2000);else{p.embeds=[{title:fill(custom.title).slice(0,256),description:fill(custom.text).slice(0,4096),color:parseInt(custom.color.slice(1),16),...(custom.avatar&&avatarUrl?{thumbnail:{url:avatarUrl}}:{}),...(custom.image?{image:{url:custom.image}}:{})}];if(custom.image&&process.env.DUALITY_PATH&&process.env.DUALITY_URL)require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js')).prepareMedia(p);}return p;}
   const t=translator(config),fmt=n=>n.toLocaleString(locale(config));
   const p=after.progress;
@@ -41,6 +41,7 @@ function levelPayload(config,userId,before,after,avatarUrl,granted=[]){
       {name:t('XP total'),value:fmt(after.xp)+' XP',inline:true},
       {name:t('Mensagens'),value:fmt(after.messages),inline:true},
       {name:t('Tempo em call'),value:voiceTime(after.voiceMs),inline:true},
+      ...(coins?[{name:t('Mimos'),value:coins,inline:true}]:[]),
       ...rewardFields(t,granted),
       {name:t('Próximo nível')+' '+fmt(p.level+1),value:'`'+bar+'` '+Math.floor(p.ratio*100)+'%\n'+fmt(p.current)+' / '+fmt(p.required)+' XP\n'+t('XP restante')+': '+fmt(p.remaining)}
     ]}],allowedMentions:{parse:[],users:[userId]}};
@@ -59,7 +60,7 @@ async function announceLevel(client,store,event,rewards){
   const user=member||client.users?.cache?.get(event.userId);
   let avatarUrl;
   try{avatarUrl=user?.displayAvatarURL({extension:'png',forceStatic:true,size:128});}catch{}
-  const payload=levelPayload(config,event.userId,event.before,event.after,avatarUrl,granted);
+  const payload=levelPayload(config,event.userId,event.before,event.after,avatarUrl,granted,event.coins);
   try{await channel.send(payload);}catch(error){
     const fallback=levelChannel(guild,config.xpChannelId);
     if(!fallback||fallback.id===channel.id)throw error;

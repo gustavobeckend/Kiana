@@ -1,0 +1,265 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+const {SlashCommandBuilder,MessageFlags,ModalBuilder,TextInputBuilder,TextInputStyle,ActionRowBuilder,escapeMarkdown}=require('discord.js');
+const {translator,locale,localizations}=require('./i18n');
+const {EconomyError,RULES}=require('./economy');
+const {siteUrl}=require('./site');
+const PREFIX='eco:',PER_PAGE=7,COLOR=0xf16b9f;
+const POWER_TEXT={
+  bomb:['🛡️','Imunidade a bomba','Nenhuma bomba te pega por 24 horas.'],
+  xp:['📣','XP em dobro','Todo o seu XP no servidor vale o dobro por 1 hora.'],
+  shield:['🔒','Escudo contra roubo','Ninguém te rouba por 12 horas.'],
+  daily:['📅','Daily turbinado','O /daily rende o dobro por 3 dias.'],
+  luck:['🍀','Pé de coelho','Se perder a próxima aposta, metade volta. Vale para uma derrota.'],
+  vault:['🏦','Cofre maior','Seu banco guarda mais 5.000 para sempre.'],
+  box:['🎁','Caixa surpresa','Pode vir mimos, um poder ou nada.']
+};
+const MISSION_TEXT={messages:['💬','Mande {n} mensagens'],voice:['🎧','Fique {n} minutos em call com alguém'],daily:['📅','Pegue o /daily'],deposit:['🏦','Deposite mimos no banco'],rep:['⭐','Dê reputação a alguém com /rep']};
+const PAY_TEXT={hour:'{n} por hora',day:'{n} por dia'},PERCENT_TEXT={day:'{n}% ao dia',month:'{n}% ao mês',year:'{n}% ao ano'};
+
+const names=(en,es,pt)=>localizations(en,es,pt);
+const build=(pt,en,es,text,textEn,textEs)=>new SlashCommandBuilder().setName(pt).setNameLocalizations(names(en,es,pt)).setDescription(text).setDescriptionLocalizations(names(textEn,textEs,text)).setDMPermission(false);
+const opt=(o,pt,en,es,text,textEn,textEs)=>o.setName(pt).setNameLocalizations(names(en,es,pt)).setDescription(text).setDescriptionLocalizations(names(textEn,textEs,text));
+const userOption=o=>opt(o,'usuario','user','usuario','Membro','Member','Miembro').setRequired(true);
+const amountOption=max=>o=>opt(o,'valor','amount','cantidad','Quantidade de mimos','Amount of mimos','Cantidad de mimos').setRequired(true).setMinValue(1).setMaxValue(max);
+const commands=[
+  build('loja','shop','tienda','Abre a loja da Kiana','Open the Kiana shop','Abre la tienda de Kiana'),
+  build('banco','bank','banco','Mostra sua carteira e seu banco','Show your wallet and bank','Muestra tu cartera y tu banco'),
+  build('daily','daily','daily','Pega o prêmio de hoje',"Claim today's reward",'Reclama el premio de hoy'),
+  build('missoes','missions','misiones','Mostra as missões de hoje',"Show today's missions",'Muestra las misiones de hoy'),
+  build('emprego','job','empleo','Mostra os empregos e os salários','Show jobs and salaries','Muestra los empleos y los salarios'),
+  build('pay','pay','pay','Manda mimos para outro membro','Send mimos to another member','Envía mimos a otro miembro').addUserOption(userOption).addIntegerOption(amountOption(RULES.maxPay)),
+  build('apostar','bet','apostar','Aposta mimos no cara ou coroa','Bet mimos on a coin flip','Apuesta mimos a cara o cruz').addIntegerOption(amountOption(RULES.bet.max))
+    .addStringOption(o=>opt(o,'lado','side','lado','Cara ou coroa','Heads or tails','Cara o cruz').setRequired(true).addChoices({name:'Cara',name_localizations:names('Heads','Cara','Cara'),value:'heads'},{name:'Coroa',name_localizations:names('Tails','Cruz','Coroa'),value:'tails'})),
+  build('roubar','rob','robar','Tenta roubar os mimos que alguém deixou fora do banco','Try to steal mimos someone left outside the bank','Intenta robar los mimos que alguien dejó fuera del banco').addUserOption(userOption),
+  build('inventario','inventory','inventario','Mostra seus poderes e itens','Show your powers and items','Muestra tus poderes y objetos'),
+  build('vender','sell','vender','Mercadores: coloca um item ou cargo à venda','Merchants: put an item or role up for sale','Mercaderes: pone a la venta un objeto o rol')
+    .addStringOption(o=>opt(o,'nome','name','nombre','Nome do item','Item name','Nombre del objeto').setMaxLength(60))
+    .addIntegerOption(o=>opt(o,'preco','price','precio','Preço em mimos','Price in mimos','Precio en mimos').setMinValue(1).setMaxValue(RULES.maxPrice))
+    .addStringOption(o=>opt(o,'descricao','description','descripcion','O que é o item','What the item is','Qué es el objeto').setMaxLength(200))
+    .addIntegerOption(o=>opt(o,'estoque','stock','existencias','Quantos tem. Vazio: sem limite','How many. Empty: no limit','Cuántos hay. Vacío: sin límite').setMinValue(1).setMaxValue(100000))
+    .addRoleOption(o=>opt(o,'cargo','role','rol','Um cargo seu, para vender o cargo','One of your roles, to sell the role','Un rol tuyo, para vender el rol'))
+    .addIntegerOption(o=>opt(o,'dias','days','dias','Por quantos dias o cargo vale. Vazio: para sempre','How many days the role lasts. Empty: forever','Cuántos días dura el rol. Vacío: para siempre').setMinValue(1).setMaxValue(365))
+];
+
+// O emoji pertence à aplicação da Kiana, então aparece em qualquer servidor. Trocar o nome ou o desenho da moeda é só aqui.
+const COIN={name:'mimo',file:path.join(__dirname,'..','assets','economy','mimo.png'),fallback:'🎁'};
+let coinId=null;
+async function loadCoin(client){
+  const found=[...(await client.application.emojis.fetch()).values()].find(e=>e.name===COIN.name);
+  coinId=(found||await client.application.emojis.create({attachment:fs.readFileSync(COIN.file),name:COIN.name})).id;
+}
+const coin=()=>coinId?'<:'+COIN.name+':'+coinId+'>':COIN.fallback;
+const coinButton=()=>coinId?{id:coinId,name:COIN.name}:{name:COIN.fallback};
+
+const text=content=>({type:10,content});
+const line=()=>({type:14,divider:true,spacing:1});
+const row=(...components)=>({type:1,components});
+const button=(id,label,style=2,extra={})=>({type:2,custom_id:PREFIX+id,label,style,...extra});
+const section=(content,accessory)=>({type:9,components:[text(content)],accessory});
+const card=(...components)=>[{type:17,accent_color:COLOR,components:components.flat().filter(Boolean)}];
+const safe=value=>escapeMarkdown(String(value)).replace(/([<\[\]@])/g,'\\$1');
+const fill=(string,vars)=>string.replace(/\{(\w+)\}/g,(m,k)=>vars[k]??m);
+const when=(ms,style='R')=>'<t:'+Math.floor(ms/1000)+':'+style+'>';
+
+class EconomyUI{
+  constructor(economy,store){this.economy=economy;this.store=store;}
+  tools(guildId){
+    const config=this.store.get(guildId),t=translator(config),n=value=>typeof value==='number'?value.toLocaleString(locale(config)):value;
+    const say=(key,vars={})=>fill(t(key),Object.fromEntries(Object.entries(vars).map(([k,v])=>[k,n(v)])));
+    return {t,n,say,money:value=>'**'+n(value)+'** '+coin()};
+  }
+  powerName(t,id){const [icon,name]=POWER_TEXT[id];return icon+' '+t(name);}
+
+  bank(guildId,member,notice){
+    const {t,say,money}=this.tools(guildId),e=this.economy,w=e.account(guildId,member.id,member),cfg=e.config(guildId);
+    return card(text('## '+coin()+' '+t('Seus mimos')),notice&&text(notice),line(),
+      text('**'+t('Carteira')+'**\n'+money(w.cash)),
+      text('**'+t('Banco')+'**\n'+money(w.bank)+'\n-# '+say('Guarda até {n} e rende {rate}% ao dia.',{n:w.limit,rate:cfg.interest})),line(),
+      row(button('deposit',t('Depositar'),3,{disabled:!w.cash}),button('depositall',t('Depositar tudo'),2,{disabled:!w.cash||w.bank>=w.limit}),button('withdraw',t('Sacar'),2,{disabled:!w.bank})),
+      row(button('shop:roles:0',t('Loja')),button('missions',t('Missões')),button('bag',t('Inventário'))));
+  }
+  shop(guildId,member,tab='roles',page=0,notice){
+    const {t,n,say,money}=this.tools(guildId),e=this.economy,w=e.account(guildId,member.id,member);
+    const price=(value,ask)=>({type:2,custom_id:PREFIX+ask+':'+value,label:n(value),emoji:coinButton(),style:w.cash>=value?3:2,disabled:w.cash<value});
+    const list=tab==='powers'
+      ?Object.keys(POWER_TEXT).map(id=>e.power(guildId,id)).filter(p=>p.on).map(p=>section('**'+this.powerName(t,p.id)+'**\n-# '+t(POWER_TEXT[p.id][2]),price(p.price,'ask:power:'+p.id)))
+      :e.items(guildId,tab==='roles'?'role':'custom').map(item=>{
+        const details=[item.role&&(item.days?say(item.days===1?'Vale por {n} dia':'Vale por {n} dias',{n:item.days}):t('Para sempre')),item.stock!==null&&say(item.stock===1?'Resta {n}':'Restam {n}',{n:item.stock}),item.seller&&say('Vendido por {user}',{user:'<@'+item.seller+'>'})].filter(Boolean).join(' · ');
+        return section('**'+(item.role?'<@&'+item.role+'>':safe(item.name))+'**'+(item.description?'\n'+safe(item.description):'')+(details?'\n-# '+details:''),price(item.price,'ask:item:'+item.id));
+      });
+    const pages=Math.max(1,Math.ceil(list.length/PER_PAGE));page=Math.max(0,Math.min(pages-1,page||0));
+    const empty={roles:'Nenhum cargo à venda ainda.',items:'Nenhum item à venda ainda. Mercadores criam itens com /vender.',powers:'Nenhum poder à venda.'}[tab];
+    const tabs=[['roles','Cargos'],['powers','Poderes'],['items','Itens']].map(([id,name])=>button('shop:'+id+':0',t(name),id===tab?1:2,{disabled:id===tab}));
+    return card(text('## 🛍️ '+t('Lojinha da Kiana')),text((notice?notice+'\n':'')+say('Você tem {money} na carteira.',{money:money(w.cash)})),line(),
+      list.length?list.slice(page*PER_PAGE,(page+1)*PER_PAGE):text(t(empty)),line(),row(...tabs),
+      pages>1&&row(button('shop:'+tab+':'+(page-1)+':previous','◀',2,{disabled:page===0}),button('page',(page+1)+' / '+pages,2,{disabled:true}),button('shop:'+tab+':'+(page+1)+':next','▶',2,{disabled:page===pages-1})),
+      row(button('bank',t('Banco')),button('bag',t('Inventário'))));
+  }
+  confirm(guildId,kind,id,price){
+    const {t,say,money}=this.tools(guildId);let name,tab;
+    if(kind==='power'){if(!Object.hasOwn(POWER_TEXT,id))throw new EconomyError('Isso não está mais à venda.');name=this.powerName(t,id);tab='powers';}
+    else{const item=this.economy.items(guildId).find(x=>x.id===Number(id));if(!item)throw new EconomyError('Isso não está mais à venda.');name=item.role?'<@&'+item.role+'>':safe(item.name);tab=item.role?'roles':'items';}
+    return card(text('## '+t('Confirmar compra')),text(say('Comprar {name} por {money}?',{name:'**'+name+'**',money:money(price)})),
+      row(button(['buy',kind,id,price].join(':'),t('Comprar'),3),button('shop:'+tab+':0',t('Voltar'))));
+  }
+  powerResult(guildId,r){
+    const {t,say,money}=this.tools(guildId);
+    if(r.id==='box')return '🎁 '+(r.prize==='nothing'?t('A caixa estava vazia. Mais sorte na próxima!'):r.prize==='coins'?say('A caixa tinha {money}!',{money:money(r.coins)}):say('A caixa tinha {name}!',{name:'**'+this.powerName(t,r.power)+'**'}));
+    if(r.id==='vault')return '🏦 '+say('Seu banco agora guarda até {n}.',{n:r.limit});
+    if(r.id==='luck')return '🍀 '+t('Pé de coelho guardado para a próxima derrota.');
+    return say('{name} ativo até {when}.',{name:'**'+this.powerName(t,r.id)+'**',when:when(r.until,'f')});
+  }
+  missions(guildId,member){
+    const {t,n,say,money}=this.tools(guildId),{list,all,reset}=this.economy.missions(guildId,member.id);
+    return card(text('## 🎯 '+t('Missões de hoje')),line(),
+      list.map(m=>text((m.progress>=m.goal?'✅ ~~':MISSION_TEXT[m.kind][0]+' **')+say(MISSION_TEXT[m.kind][1],{n:m.goal})+(m.progress>=m.goal?'~~':'**')+'\n-# '+n(m.progress)+' / '+n(m.goal)+' · +'+n(RULES.missions.reward)+' '+coin())),line(),
+      text((all?'✅ ':'')+say('Complete todas e ganhe mais {money}.',{money:money(RULES.missions.bonus)})+'\n-# '+say('Novas missões {when}.',{when:when(reset)})),
+      row(button('bank',t('Banco')),button('shop:roles:0',t('Loja'))));
+  }
+  wage(guildId,job){const {say}=this.tools(guildId);return job.pay==='fixed'?say(PAY_TEXT[job.every],{n:job.amount})+' '+coin():say(PERCENT_TEXT[job.every],{n:job.amount})+' '+this.tools(guildId).t('do que você tem');}
+  jobs(guildId,member,notice){
+    const {t}=this.tools(guildId),e=this.economy;e.account(guildId,member.id,member);
+    const jobs=e.config(guildId).jobs,has=job=>member.roles.cache.has(job.roleId),open=jobs.filter(j=>j.open);
+    const lines=jobs.map(job=>'**'+safe(job.name)+'**'+(member.guild.roles.cache.get(job.roleId)?.name===job.name?'':' <@&'+job.roleId+'>')+(has(job)?' ✅':'')+'\n-# '+this.wage(guildId,job)+(job.canRob?' · '+t('Pode roubar'):'')+(job.open?'':' · '+t('Só um administrador contrata')));
+    // Um só texto por grupo: o Discord aceita no máximo 40 componentes por mensagem.
+    const groups=[];for(let i=0;i<lines.length;i+=5)groups.push(text(lines.slice(i,i+5).join('\n')));
+    const current=open.find(has),options=open.map(j=>({label:j.name,value:j.id,default:j===current}));
+    return card(text('## 💼 '+t('Empregos')),notice&&text(notice),line(),jobs.length?groups:text(t('Nenhum emprego criado ainda. Um administrador cria no site, na página Economia.')),
+      open.length>0&&row({type:3,custom_id:PREFIX+'job',placeholder:t('Escolher um emprego'),options}),current&&row(button('quit',t('Sair do emprego'),4)));
+  }
+  bag(guildId,member,notice){
+    const {t,say}=this.tools(guildId),e=this.economy,powers=e.activePowers(guildId,member.id),items=e.inventory(guildId,member.id);
+    const grouped=new Map();for(const item of items){const key=JSON.stringify([item.name,item.description,item.seller]);grouped.set(key,{...item,count:(grouped.get(key)?.count||0)+1});}
+    const shown=[...grouped.values()].slice(0,15);
+    return card(text('## 🎒 '+t('Inventário')),notice&&text(notice),line(),
+      text('**'+t('Poderes')+'**\n'+(powers.map(p=>this.powerName(t,p.power)+' · '+(p.power==='luck'?t('próxima derrota'):say('acaba {when}',{when:when(p.until)}))).join('\n')||t('Nenhum poder ativo.'))),
+      text('**'+t('Itens')+'**\n'+(shown.map(x=>safe(x.name)+(x.count>1?' ×'+x.count:'')+(x.description?'\n-# '+safe(x.description):'')).join('\n')||t('Nenhum item.'))),
+      shown.length>0&&row({type:3,custom_id:PREFIX+'use',placeholder:t('Usar um item'),options:shown.map(x=>({label:x.name,value:String(x.id)}))}),
+      row(button('bank',t('Banco')),button('shop:powers:0',t('Loja'))));
+  }
+  selling(guildId,member,notice){
+    const {t,n}=this.tools(guildId),items=this.economy.itemsOf(guildId,member.id);
+    return card(text('## 🏪 '+t('Sua banca')),notice&&text(notice),line(),
+      text(items.map(x=>(x.role?'<@&'+x.role+'>':'**'+safe(x.name)+'**')+' · '+n(x.price)+' '+coin()+(x.stock===null?'':' · '+t('estoque')+' '+n(x.stock))).join('\n')||t('Você não está vendendo nada. Use /vender com nome e preço.')),
+      items.length>0&&row({type:3,custom_id:PREFIX+'unsell',placeholder:t('Tirar da loja'),options:items.map(x=>({label:x.name,value:String(x.id)}))}));
+  }
+  betCard(guildId,member,r,side){
+    const {t,say,money}=this.tools(guildId);
+    return card(text('## 🎲 '+t('Cara ou coroa')),text(say(r.landed==='heads'?'Deu **cara**.':'Deu **coroa**.')+' '+say(r.won?'<@{user}> ganhou {money}!':'<@{user}> perdeu {money}.',{user:member.id,money:money(r.won?r.amount:r.amount-r.back)})+(r.back?'\n🍀 '+say('O Pé de coelho devolveu {money}.',{money:money(r.back)}):'')),
+      row(button(['bet',member.id,r.amount,side].join(':'),t('Apostar de novo'))));
+  }
+
+  async handle(i){
+    const slash=i.isChatInputCommand()&&commands.some(c=>c.name===i.commandName),component=!slash&&!!i.customId?.startsWith(PREFIX);
+    if(!slash&&!component)return false;
+    const V2=MessageFlags.IsComponentsV2,none={parse:[]};
+    if(!i.inGuild()||!i.guild){await i.reply({content:translator({})('Use este comando em um servidor.'),flags:MessageFlags.Ephemeral});return true;}
+    const g=i.guildId,{t,say,money}=this.tools(g),member=i.member,e=this.economy;
+    // replied: o que já foi confirmado precisa de editReply em vez de update.
+    const show=(components,mentions=none)=>{
+      if(i.deferred||i.replied)return i.editReply({components,allowedMentions:mentions,...(slash?{flags:V2}:{})});
+      return component&&(!i.isModalSubmit()||i.isFromMessage())?i.update({components,allowedMentions:mentions}):i.reply({components,flags:V2|MessageFlags.Ephemeral,allowedMentions:mentions});
+    };
+    const open=(components,mentions=none)=>i.reply({components,flags:V2,allowedMentions:mentions});
+    try{
+      if(!e.enabled(g)){
+        const url=i.memberPermissions?.has('Administrator')&&siteUrl('/api/login?module=economy');
+        await i.reply({components:card(text(t('A economia está desligada neste servidor. Um administrador liga no site, na página Economia.')),url&&row({type:2,style:5,label:t('Abrir site'),url})),flags:V2|MessageFlags.Ephemeral});return true;
+      }
+      if(slash)await this.slash(i,{g,member,show,open,t,say,money});
+      else await this.component(i,{g,member,show,t,say,money});
+    }catch(error){
+      if(!(error instanceof EconomyError))throw error;
+      const message={components:card(text(say(error.key,error.vars))),allowedMentions:none};
+      if(i.deferred&&slash)await i.editReply({...message,flags:V2});
+      else if(i.deferred||i.replied)await i.followUp({...message,flags:V2|MessageFlags.Ephemeral});
+      else await i.reply({...message,flags:V2|MessageFlags.Ephemeral});
+    }
+    return true;
+  }
+  async slash(i,{g,member,show,open,t,say,money}){
+    const e=this.economy,person=async()=>{
+      const user=i.options.getUser('usuario',true);
+      if(user.bot||user.id===member.id||!await i.guild.members.fetch(user.id).catch(()=>null))throw new EconomyError('Escolha outro membro humano deste servidor.');
+      return user.id;
+    };
+    switch(i.commandName){
+      case 'loja':return show(this.shop(g,member));
+      case 'banco':return show(this.bank(g,member));
+      case 'missoes':return show(this.missions(g,member));
+      case 'emprego':return show(this.jobs(g,member));
+      case 'inventario':return show(this.bag(g,member));
+      case 'daily':{
+        const r=e.daily(g,member.id,member);
+        return open(card(text('## 📅 '+t('Prêmio diário')),text(say('<@{user}> ganhou {money}!',{user:member.id,money:money(r.amount)})+(r.boosted?' '+t('Em dobro, com o Daily turbinado.'):'')+'\n-# '+say(r.streak===1?'{n} dia seguido. Volte amanhã para ganhar {next}.':'{n} dias seguidos. Volte amanhã para ganhar {next}.',{n:r.streak,next:r.next}))));
+      }
+      case 'pay':{
+        const to=await person(),amount=e.pay(g,member.id,to,i.options.getInteger('valor',true),member);
+        return open(card(text('## 💝 '+t('Que mimo!')),text(say('<@{from}> mandou {money} para <@{to}>.',{from:member.id,to,money:money(amount)}))),{parse:[],users:[to]});
+      }
+      case 'apostar':{
+        const side=i.options.getString('lado',true);
+        return open(this.betCard(g,member,e.bet(g,member.id,i.options.getInteger('valor',true),side,member),side));
+      }
+      case 'roubar':{
+        const victim=await person(),r=e.rob(g,member,victim);
+        return open(card(text('## 🦝 '+t(r.won?'Roubo!':'Pego no flagra!')),text(say(r.won?'<@{from}> roubou {money} de <@{to}>.':'<@{from}> tentou roubar <@{to}> e pagou {money} de multa para a vítima.',{from:member.id,to:victim,money:money(r.amount)})+(r.won?'\n-# '+t('No banco, ninguém rouba.'):''))),{parse:[],users:[victim]});
+      }
+      case 'vender':{
+        if(!e.isMerchant(g,member))throw new EconomyError('Só quem tem o cargo de mercador pode vender. Peça a um administrador.');
+        const name=i.options.getString('nome'),price=i.options.getInteger('preco'),role=i.options.getRole('cargo');
+        if(name===null&&price===null&&!role)return show(this.selling(g,member));
+        if(price===null||name===null&&!role)throw new EconomyError('Para vender, informe o preço e o nome do item, ou o preço e um cargo seu.');
+        e.addItem(i.guild,member,{name:name??role.name,price,description:i.options.getString('descricao'),stock:i.options.getInteger('estoque'),role:role?.id,days:i.options.getInteger('dias')});
+        return show(this.selling(g,member,'✅ '+t('Já está na loja.')));
+      }
+    }
+  }
+  async component(i,{g,member,show,t,say,money}){
+    const e=this.economy,[,action,a,b,c]=i.customId.split(':');
+    if(i.isModalSubmit()){
+      const raw=i.fields.getTextInputValue('amount').replace(/[.\s,]/g,''),amount=/^\d{1,12}$/.test(raw)?Number(raw):0;
+      if(action==='deposit')return show(this.bank(g,member,'✅ '+say('Você depositou {money}.',{money:money(e.deposit(g,member.id,amount,member))})));
+      if(action==='withdraw')return show(this.bank(g,member,'✅ '+say('Você sacou {money}.',{money:money(e.withdraw(g,member.id,amount,member))})));
+      return;
+    }
+    switch(action){
+      case 'bank':return show(this.bank(g,member));
+      case 'missions':return show(this.missions(g,member));
+      case 'bag':return show(this.bag(g,member));
+      case 'shop':return show(this.shop(g,member,['roles','powers','items'].includes(a)?a:'roles',Number(b)));
+      case 'deposit':case 'withdraw':
+        return i.showModal(new ModalBuilder().setCustomId(PREFIX+action).setTitle(t(action==='deposit'?'Depositar':'Sacar')).addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('amount').setLabel(t('Quantos mimos?')).setStyle(TextInputStyle.Short).setMaxLength(12).setRequired(true))));
+      case 'depositall':return show(this.bank(g,member,'✅ '+say('Você depositou {money}.',{money:money(e.deposit(g,member.id,'all',member))})));
+      case 'ask':return show(this.confirm(g,a,b,Number(c)));
+      case 'buy':{
+        if(a==='power')return show(this.shop(g,member,'powers',0,this.powerResult(g,e.buyPower(g,member.id,b,Number(c),member))));
+        await i.deferUpdate();
+        const {item,until}=await e.buyItem(i.guild,member,Number(b),Number(c));
+        const name='**'+(item.role?'<@&'+item.role+'>':safe(item.name))+'**';
+        return show(this.shop(g,member,item.role?'roles':'items',0,'✅ '+(until?say('Você comprou {name}. Vale até {when}.',{name,when:when(until,'f')}):say('Você comprou {name}.',{name}))));
+      }
+      case 'job':case 'quit':{
+        await i.deferUpdate();
+        let job;
+        try{job=await e.takeJob(i.guild,member,action==='quit'?null:i.values[0]);}
+        catch(error){if(error instanceof EconomyError)throw error;console.error('Falha ao trocar de emprego:',error.message);throw new EconomyError('Não consigo entregar o cargo desse emprego. Avise um administrador.');}
+        return show(this.jobs(g,await i.guild.members.fetch({user:member.id,force:true}),job?'✅ '+say('Agora você trabalha como {name}.',{name:'**'+safe(job.name)+'**'}):'✅ '+t('Você saiu do emprego.')));
+      }
+      case 'use':{
+        const item=e.useItem(g,member.id,Number(i.values[0]));
+        await show(this.bag(g,member));
+        // Quem vendeu é avisado, porque é quem cumpre o que o item promete.
+        return i.followUp({components:card(text(say('<@{user}> usou {name}!',{user:member.id,name:'**'+safe(item.name)+'**'})+(item.description?'\n'+safe(item.description):'')+(item.seller?'\n-# '+say('Vendido por {user}',{user:'<@'+item.seller+'>'}):''))),flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:item.seller?[item.seller]:[]}});
+      }
+      case 'unsell':e.removeItem(g,Number(i.values[0]),member.id);return show(this.selling(g,member));
+      case 'bet':
+        // Só quem apostou pode repetir a aposta.
+        if(a!==member.id)return i.deferUpdate();
+        return show(this.betCard(g,member,e.bet(g,member.id,Number(b),c==='heads'?'heads':'tails',member),c));
+      default:return i.deferUpdate();
+    }
+  }
+}
+module.exports={EconomyUI,commands,loadCoin,coin,POWER_TEXT,MISSION_TEXT};
