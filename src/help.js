@@ -8,7 +8,7 @@ const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
     ['Editar perfil','Botão no seu próprio perfil que abre a personalização no site.',['profile']],
-    ['Link do site','Envia o endereço do site para todos no canal.',['site']],
+    ['Botão do site','Envia no canal um botão que abre o site.',['site']],
     ['Cargos por reação','Quem reage a um embed recebe o cargo escolhido. Configure ao montar o embed no Duality.',['embed']],
     ['Criar cargo por nível','Ao configurar uma recompensa de nível no Duality, a Kiana pode criar o cargo na hora.',['xp']]
   ]},
@@ -45,7 +45,7 @@ const categories=[
   {name:'Embeds',items:[['embed','Cria e gerencia embeds publicados por webhook, com botões e cargos por reação.','embed','embed','embed']]},
   {name:'Ajuda',items:[
     ['help','Exibe este painel de comandos.','help','help','help'],
-    ['site','Envia o link do site, onde ficam Level, Entrada e Saída, Auto-role, Logs, Bombas, Embeds, Perfil e as páginas da Nyvora.','site','site','site']
+    ['site','Envia um botão que abre o site, onde ficam Level, Entrada e Saída, Auto-role, Logs, Bombas, Embeds, Perfil e as páginas da Nyvora.','site','site','site']
   ]}
 ];
 function commandSyntax(item,clientLocale){
