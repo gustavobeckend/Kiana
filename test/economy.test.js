@@ -116,11 +116,11 @@ test('poderes: preço conferido, tempo somado, desligados fora da loja',()=>{
   setup({powers:{xp:{on:false,price:500},bomb:{on:true,price:7}}});refuses(()=>eco.buyPower('1','a','xp',500),/à venda/);assert.equal(eco.buyPower('1','a','bomb',7).until,now+DAY);
 });
 test('caixa surpresa: nada, poder, prêmio grande e mimos, sempre abaixo do preço na média',()=>{
-  give('a',1000);const open=(...r)=>{rolls=r;return eco.buyPower('1','a','box',250);};
+  give('a',1000);const open=(...r)=>{rolls=r;return eco.buyPower('1','a','box',300);};
   assert.equal(open(0).prize,'nothing');assert.deepEqual([open(30,2).power,eco.hasPower('1','a','shield')],['shield',true]);
-  assert.equal(open(50).coins,1000);assert.equal(open(99,77).coins,77);assert.equal(cash('a'),1077);
+  assert.equal(open(50).coins,1000);assert.equal(open(99,77).coins,77);assert.equal(cash('a'),877);
   const B=RULES.box,rest=100-B.nothing-B.power-B.jackpot;
-  assert.ok((B.jackpot*B.jackpotPrize+rest*(B.min+B.max)/2+B.power*Math.max(300,500,400))/100<=POWERS.box.price+5);
+  assert.ok((B.jackpot*B.jackpotPrize+rest*(B.min+B.max)/2+B.power*(POWERS.bomb.price+POWERS.xp.price+POWERS.shield.price)/3)/100<=POWERS.box.price);
 });
 test('XP em dobro vale só no servidor e termina',()=>{
   const a=new Activity(path.join(dir,'activity.json'),()=>now,{boost:(g,u)=>eco.hasPower(g,u,'xp')?2:1}),m={guild:{id:'1'},author:{id:'a',bot:false}};
@@ -201,13 +201,29 @@ function interaction(kind,m,data={}){
 test('emojis: cadastra só os que faltam, um que falha não derruba o resto, e as telas usam os próprios',async()=>{
   const made=[],error=console.error,application={emojis:{fetch:async()=>new Map([['1',{name:'mimo',id:'1'}],['2',{name:'eco_loja',id:'2'}]]),create:async({attachment,name})=>{assert.ok(attachment.length<256*1024);assert.match(name,/^\w{2,32}$/);if(name==='eco_xp'&&!made.failed){made.failed=true;throw new Error('fora do ar');}made.push(name);return {id:'1234567890123456789'};}}};
   setup();const ui=new EconomyUI(eco,store),a=member('a');
-  console.error=()=>{};try{await loadEmojis({application});}finally{console.error=error;}
+  console.error=()=>{};try{await loadEmojis({application},{file:path.join(dir,'emojis.json')});}finally{console.error=error;}
   assert.equal(made.length,ICONS.length-2);assert.ok(!made.includes('mimo')&&!made.includes('eco_loja'));
   assert.match(validate(ui.shop('1',a,'powers')),/<:eco_loja:2>[^]*\*\*XP em dobro/);
-  await loadEmojis({application});const all=[ui.bank('1',a),ui.shop('1',a,'powers'),ui.missions('1',a),ui.jobs('1',a),ui.bag('1',a),ui.selling('1',a)].map(validate).join('\n');
+  await loadEmojis({application},{file:path.join(dir,'emojis.json')});const all=[ui.bank('1',a),ui.shop('1',a,'powers'),ui.missions('1',a),ui.jobs('1',a),ui.bag('1',a),ui.selling('1',a)].map(validate).join('\n');
   assert.match(all,/<:eco_xp:/);assert.doesNotMatch(all,/\p{Extended_Pictographic}/u);
   const source=fs.readFileSync(path.join(__dirname,'..','src','economy-ui.js'),'utf8');
   for(const name of [...source.matchAll(/(?:icon|arrow)\('(\w+)'/g)].map(m=>m[1]).concat(Object.values({...POWER_TEXT,...MISSION_TEXT}).map(p=>p[0])))assert.ok(ICONS.includes(name),name);
+});
+test('emojis: um desenho trocado substitui só o emoji dele, e uma falha não deixa ninguém sem emoji',async()=>{
+  const assets=path.join(dir,'assets'),file=path.join(dir,'emojis.json');fs.cpSync(path.join(__dirname,'..','assets','economy'),assets,{recursive:true});
+  const server=new Map();let next=1,down=false,log=[];
+  const emojis={fetch:async()=>new Map([...server].map(([id,name])=>[id,{id,name}])),
+    create:async({name})=>{if(down)throw new Error('fora do ar');assert.ok(![...server.values()].includes(name),'nome repetido '+name);const id=String(next++);server.set(id,name);log.push('+'+name);return {id};},
+    edit:async(id,{name})=>{assert.ok(server.has(id)&&![...server.values()].includes(name));server.set(id,name);},delete:async id=>{log.push('-'+server.get(id));server.delete(id);}};
+  const boot=async()=>{log=[];const error=console.error;console.error=()=>{};try{await loadEmojis({application:{emojis}},{assets,file});}finally{console.error=error;}return log;},idOf=name=>[...server].find(e=>e[1]===name)?.[0],draw=text=>fs.writeFileSync(path.join(assets,'icons','loja.png'),text);
+  assert.equal((await boot()).length,ICONS.length+1);assert.deepEqual(await boot(),[]);
+  // Emojis cadastrados antes deste controle ficam como estão.
+  fs.rmSync(file);assert.deepEqual(await boot(),[]);
+  const before=idOf('eco_loja');draw('novo');down=true;assert.deepEqual(await boot(),[]);assert.equal(idOf('eco_loja'),before);
+  down=false;assert.deepEqual(await boot(),['+eco_loja','-eco_loja_old']);assert.notEqual(idOf('eco_loja'),before);assert.deepEqual(await boot(),[]);assert.equal(server.size,ICONS.length+1);
+  // Reinício no meio da troca: antes e depois de criar o novo.
+  server.set(idOf('eco_loja'),'eco_loja_old');draw('outro');assert.deepEqual(await boot(),['+eco_loja','-eco_loja_old']);
+  server.set('sobra','eco_loja_old');assert.deepEqual(await boot(),['-eco_loja_old']);assert.equal(server.size,ICONS.length+1);
 });
 test('jogos: caça-níquel e roleta pagam o combinado, e a aposta de mesa fica guardada',()=>{
   give('a',1000);const step=()=>{now+=6000;};
@@ -250,7 +266,9 @@ test('cargos de apostador: falha ao entregar não derruba o jogo, e a próxima a
 });
 test('Pé de coelho: o preço salvo antigo sobe uma vez, e o novo não dá lucro garantido',async()=>{
   const price=()=>eco.power('1','luck').price,client={guilds:{cache:new Collection([['1',guild],['2',{}]])}},boot=()=>{eco.start(client);eco.stop();};
-  assert.equal(price(),24000);setup({powers:{luck:{on:false,price:300}}});assert.equal(price(),300);boot();assert.equal(price(),24000);assert.equal(eco.power('1','luck').on,false);assert.equal(store.get('2').economy,undefined);
+  assert.equal(price(),24000);setup({powers:{luck:{on:false,price:300}}});assert.equal(price(),300);boot();assert.equal(price(),24000);assert.equal(eco.power('1','luck').on,false);
+  setup({luckRepriced:true,pricesRevised:undefined,powers:{shield:{on:true,price:400},daily:{on:true,price:750},box:{on:true,price:250},luck:{on:true,price:900}}});boot();assert.deepEqual(['shield','daily','box','luck'].map(id=>eco.power('1',id).price),[1000,750,300,900]);
+  assert.equal(store.get('2').economy,undefined);
   const config=structuredClone(eco.describe(guild).config);config.powers.luck.price=900;await eco.configure(guild,config);boot();assert.equal(price(),900);
   // Melhor caso: um número na roleta com a maior aposta.
   const bet=30000,L=RULES.luck,gain=(35*bet*(1+L.bonus/100)-36*(bet-Math.min(L.backMax,bet*L.back/100)))/37;assert.ok(gain>20000&&gain<POWERS.luck.price,String(gain));
