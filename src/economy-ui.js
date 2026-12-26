@@ -19,7 +19,7 @@ const POWER_TEXT={
   trap:['armadilha','Armadilha','O próximo que falhar ao te roubar paga multa tripla para você.'],
   overtime:['relogio','Hora extra','Seu salário vem em dobro por 24 horas, até 2.000 a mais.'],
   insurance:['seguro','Seguro de bomba','Nas próximas 3 bombas, você não perde mimos.'],
-  refresh:['refresh','Refresh de missão','Troca suas três missões de hoje por outras. Uma compra por dia.'],
+  refresh:['refresh','Refresh de missão','Troca suas três missões de hoje por outras. Use em /missoes, até 3 vezes por semana.'],
   vault:['cofre','Cofre maior','Seu banco guarda mais 5.000 para sempre.'],
   box:['caixa','Caixa surpresa','Pode vir mimos, um poder ou nada.']
 };
@@ -138,8 +138,8 @@ class EconomyUI{
     const price=(value,ask)=>({type:2,custom_id:PREFIX+ask+':'+value,label:n(value),emoji:coinButton(),style:w.cash>=value?3:2,disabled:w.cash<value});
     const list=tab==='powers'
       ?Object.keys(POWER_TEXT).map(id=>e.power(guildId,id)).filter(p=>p.on).map(p=>{
-        const again=p.id==='refresh'&&e.refreshed(guildId,member.id)?e.missions(guildId,member.id).reset:0,buy=price(p.price,'ask:power:'+p.id);
-        return section('**'+this.powerName(t,p.id)+'**\n-# '+(again?say('Já comprado hoje. Compre de novo {when}.',{when:when(again)}):t(POWER_TEXT[p.id][2])),again?{...buy,style:2,disabled:true}:buy);
+        const blocked=e.blocked(guildId,member.id,p.id),buy=price(p.price,'ask:power:'+p.id),week=p.week?' '+say('Comprados na semana: {n} de {max}.',{n:e.weekly(guildId,member.id,'buy:'+p.id),max:p.week}):'';
+        return section('**'+this.powerName(t,p.id)+'**\n-# '+(blocked?say(blocked.key,blocked.vars):t(POWER_TEXT[p.id][2])+week),blocked?{...buy,style:2,disabled:true}:buy);
       })
       :e.items(guildId,tab==='roles'?'role':'custom').map(item=>{
         const details=[item.role&&(item.days?say(item.days===1?'Vale por {n} dia':'Vale por {n} dias',{n:item.days}):t('Para sempre')),item.stock!==null&&say(item.stock===1?'Resta {n}':'Restam {n}',{n:item.stock}),item.seller&&say('Vendido por {user}',{user:'<@'+item.seller+'>'})].filter(Boolean).join(' · ');
@@ -164,16 +164,20 @@ class EconomyUI{
     const {t,say,money}=this.tools(guildId);
     if(r.id==='box')return icon('caixa')+(r.prize==='nothing'?t('A caixa estava vazia. Mais sorte na próxima!'):r.prize==='coins'?say('A caixa tinha {money}!',{money:money(r.coins)}):say('A caixa tinha {name}!',{name:'**'+this.powerName(t,r.power)+'**'}));
     if(r.id==='vault')return icon('cofre')+say('Seu banco agora guarda até {n}.',{n:r.limit});
-    if(r.id==='refresh')return icon('refresh')+t('Missões trocadas. Veja as novas em /missoes.');
+    if(r.id==='refresh')return icon('refresh')+t('Refresh de missão guardado. Use em /missoes.');
     if(STORED_TEXT[r.id])return say('{name} guardado: {next}.',{name:'**'+this.powerName(t,r.id)+'**',next:this.storedText(guildId,r.id,POWERS[r.id].uses)});
     return say('{name} vale até {when}.',{name:'**'+this.powerName(t,r.id)+'**',when:when(r.until,'f')});
   }
-  missions(guildId,member){
+  refreshButton(guildId,member){
+    const n=this.economy.hasPower(guildId,member.id,'refresh')&&this.economy.held(guildId,member.id,'refresh');
+    return n?[button('refresh',this.tools(guildId).say('Usar Refresh ({n})',{n}))]:[];
+  }
+  missions(guildId,member,notice){
     const {t,n,say,money}=this.tools(guildId),{list,all,reset,bonus}=this.economy.missions(guildId,member.id);
-    return [...this.rareCard(guildId,member),...card(text('## '+icon('missao')+t('Missões de hoje')),line(),
+    return [...this.rareCard(guildId,member),...card(text('## '+icon('missao')+t('Missões de hoje')),notice&&text(notice),line(),
       list.map(m=>text((m.progress>=m.goal?icon('feito')+'~~':icon(MISSION_TEXT[m.kind][0])+'**')+say(MISSION_TEXT[m.kind][1],{n:m.goal})+(m.progress>=m.goal?'~~':'**')+'\n-# '+n(m.progress)+' / '+n(m.goal)+' · +'+n(m.reward)+' '+coin())),line(),
       text((all?icon('feito'):'')+say('Complete todas e ganhe mais {money}.',{money:money(bonus)})+'\n-# '+say('Novas missões {when}.',{when:when(reset)})),
-      row(button('bank',t('Banco')),button('shop:roles:0',t('Loja'))))];
+      row(...this.refreshButton(guildId,member),button('bank',t('Banco')),button('shop:roles:0',t('Loja'))))];
   }
   // A missão rara fica em um cartão dourado, acima das outras.
   rareCard(guildId,member){
@@ -214,10 +218,10 @@ class EconomyUI{
     const grouped=new Map();for(const item of items){const key=JSON.stringify([item.name,item.description,item.seller]);grouped.set(key,{...item,count:(grouped.get(key)?.count||0)+1});}
     const shown=[...grouped.values()].slice(0,15);
     return card(text('## '+icon('mochila')+t('Inventário')),notice&&text(notice),line(),
-      text('**'+t('Poderes')+'**\n'+(powers.map(p=>this.powerName(t,p.power)+' · '+(STORED_TEXT[p.power]?this.storedText(guildId,p.power,e.usesLeft(guildId,member.id,p.power)):say('acaba {when}',{when:when(p.until)}))).join('\n')||t('Nenhum poder ativo.'))),
+      text('**'+t('Poderes')+'**\n'+(powers.map(p=>this.powerName(t,p.power)+' · '+(STORED_TEXT[p.power]?this.storedText(guildId,p.power,e.usesLeft(guildId,member.id,p.power)):p.power==='refresh'?say('{n} de {max} guardados',{n:e.held(guildId,member.id,'refresh'),max:POWERS.refresh.hold}):say('acaba {when}',{when:when(p.until)}))).join('\n')||t('Nenhum poder ativo.'))),
       text('**'+t('Itens')+'**\n'+(shown.map(x=>safe(x.name)+(x.count>1?' ×'+x.count:'')+(x.description?'\n-# '+safe(x.description):'')).join('\n')||t('Nenhum item.'))),
       shown.length>0&&row({type:3,custom_id:PREFIX+'use',placeholder:t('Usar um item'),options:shown.map(x=>({label:x.name,value:String(x.id)}))}),
-      row(button('bank',t('Banco')),button('shop:powers:0',t('Loja'))));
+      row(...this.refreshButton(guildId,member),button('bank',t('Banco')),button('shop:powers:0',t('Loja'))));
   }
   selling(guildId,member,notice){
     const {t,n}=this.tools(guildId),items=this.economy.itemsOf(guildId,member.id);
@@ -383,6 +387,7 @@ class EconomyUI{
         return i.showModal(new ModalBuilder().setCustomId(PREFIX+'ticket').setTitle(t('Loteria')).addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('numbers').setLabel(say('{n} números de 1 a {max}',{n:RULES.lottery.pick,max:RULES.lottery.from})).setPlaceholder('3 8 14 21 30').setStyle(TextInputStyle.Short).setMaxLength(40).setRequired(true))));
       case 'quick':return show(this.ticket(i,member,null));
       case 'missions':return show(this.missions(g,member));
+      case 'refresh':e.refreshMissions(g,member.id);return show(this.missions(g,member,icon('refresh')+t('Missões trocadas.')));
       case 'raremission':return i.reply({components:this.missions(g,member),flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral,allowedMentions:{parse:[]}});
       case 'jobs':return show(this.jobs(g,member));
       case 'privileged':return show(this.privileged(g,member));
