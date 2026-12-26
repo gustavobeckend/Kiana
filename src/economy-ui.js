@@ -6,13 +6,13 @@ const {EconomyError,RULES}=require('./economy');
 const {siteUrl}=require('./site');
 const {CardTables}=require('./card-tables');
 const {colorOf,handImage,wheelImage}=require('./cards');
-const PREFIX='eco:',PER_PAGE=7,COLOR=0xf16b9f;
+const PREFIX='eco:',PER_PAGE=7,MAX_BET=RULES.bet.tiers.at(-1).max,COLOR=0xf16b9f;
 const POWER_TEXT={
   bomb:['bomba','Imunidade a bomba','Nenhuma bomba te pega por 24 horas.'],
   xp:['xp','XP em dobro','Todo o seu XP no servidor vale o dobro por 1 hora.'],
   shield:['escudo','Escudo contra roubo','Ninguém te rouba por 12 horas.'],
   daily:['raio','Daily turbinado','O /daily rende o dobro por 3 dias.'],
-  luck:['pata','Pé de coelho','Se perder a próxima aposta, metade volta. Vale para uma derrota.'],
+  luck:['pata','Pé de coelho','Se perder a próxima aposta, metade volta, até 500. Vale para uma derrota.'],
   vault:['cofre','Cofre maior','Seu banco guarda mais 5.000 para sempre.'],
   box:['caixa','Caixa surpresa','Pode vir mimos, um poder ou nada.']
 };
@@ -33,11 +33,11 @@ const commands=[
   build('missoes','missions','misiones','Mostra as missões de hoje',"Show today's missions",'Muestra las misiones de hoy'),
   build('emprego','job','empleo','Mostra os empregos e os salários','Show jobs and salaries','Muestra los empleos y los salarios'),
   build('pay','pay','pay','Manda mimos para outro membro','Send mimos to another member','Envía mimos a otro miembro').addUserOption(userOption).addIntegerOption(amountOption(RULES.maxPay)),
-  build('apostar','bet','apostar','Aposta mimos no cara ou coroa','Bet mimos on a coin flip','Apuesta mimos a cara o cruz').addIntegerOption(amountOption(RULES.bet.max))
+  build('apostar','bet','apostar','Aposta mimos no cara ou coroa','Bet mimos on a coin flip','Apuesta mimos a cara o cruz').addIntegerOption(amountOption(MAX_BET))
     .addStringOption(o=>opt(o,'lado','side','lado','Cara ou coroa','Heads or tails','Cara o cruz').setRequired(true).addChoices({name:'Cara',name_localizations:names('Heads','Cara','Cara'),value:'heads'},{name:'Coroa',name_localizations:names('Tails','Cruz','Coroa'),value:'tails'})),
-  build('21','21','21','Joga 21 valendo mimos','Play 21 for mimos','Juega al 21 por mimos').addIntegerOption(amountOption(RULES.bet.max)),
-  build('slots','slots','slots','Gira o caça-níquel','Spin the slot machine','Gira la tragaperras').addIntegerOption(amountOption(RULES.bet.max)),
-  build('roleta','roulette','ruleta','Aposta na roleta: numa cor, num grupo ou num número','Bet on roulette: a color, a group or a number','Apuesta en la ruleta: un color, un grupo o un número').addIntegerOption(amountOption(RULES.bet.max))
+  build('21','21','21','Joga 21 valendo mimos','Play 21 for mimos','Juega al 21 por mimos').addIntegerOption(amountOption(MAX_BET)),
+  build('slots','slots','slots','Gira o caça-níquel','Spin the slot machine','Gira la tragaperras').addIntegerOption(amountOption(MAX_BET)),
+  build('roleta','roulette','ruleta','Aposta na roleta: numa cor, num grupo ou num número','Bet on roulette: a color, a group or a number','Apuesta en la ruleta: un color, un grupo o un número').addIntegerOption(amountOption(MAX_BET))
     .addStringOption(o=>opt(o,'aposta','bet','apuesta','Paga 2 vezes','Pays 2 times','Paga 2 veces').addChoices(...Object.entries(ROULETTE_TEXT).map(([value,[pt,en,es]])=>({name:pt,name_localizations:names(en,es,pt),value}))))
     .addIntegerOption(o=>opt(o,'numero','number','numero','De 0 a 36. Paga 36 vezes','From 0 to 36. Pays 36 times','De 0 a 36. Paga 36 veces').setMinValue(0).setMaxValue(36)),
   build('roubar','rob','robar','Tenta roubar os mimos que alguém deixou fora do banco','Try to steal mimos someone left outside the bank','Intenta robar los mimos que alguien dejó fuera del banco').addUserOption(userOption),
@@ -81,7 +81,7 @@ const fill=(string,vars)=>string.replace(/\{(\w+)\}/g,(m,k)=>vars[k]??m);
 const when=(ms,style='R')=>'<t:'+Math.floor(ms/1000)+':'+style+'>';
 
 class EconomyUI{
-  constructor(economy,store,{image=handImage,wheel=wheelImage}={}){this.economy=economy;this.store=store;this.wheel=wheel;this.tables=new CardTables(economy,{tools:id=>this.tools(id),text,line,row,button,card,icon,when},{image});}
+  constructor(economy,store,{image=handImage,wheel=wheelImage}={}){this.economy=economy;this.store=store;this.wheel=wheel;this.tables=new CardTables(economy,{tools:id=>this.tools(id),text,line,row,button,card,icon,when,celebrate:(i,member)=>this.celebrate(i,member)},{image});}
   tools(guildId){
     const config=this.store.get(guildId),t=translator(config),n=value=>typeof value==='number'?value.toLocaleString(locale(config)):value;
     const say=(key,vars={})=>fill(t(key),Object.fromEntries(Object.entries(vars).map(([k,v])=>[k,n(v)])));
@@ -90,10 +90,11 @@ class EconomyUI{
   powerName(t,id){const [image,name]=POWER_TEXT[id];return icon(image)+t(name);}
 
   bank(guildId,member,notice){
-    const {t,say,money}=this.tools(guildId),e=this.economy,w=e.account(guildId,member.id,member),cfg=e.config(guildId);
+    const {t,say,money}=this.tools(guildId),e=this.economy,w=e.account(guildId,member.id,member),cfg=e.config(guildId),profit=e.betProfit(guildId,member.id),next=RULES.bet.tiers[e.betTier(guildId,member)];
     return card(text('## '+coin()+' '+t('Seus mimos')),notice&&text(notice),line(),
       text('**'+t('Carteira')+'**\n'+money(w.cash)),
-      text('**'+t('Banco')+'**\n'+money(w.bank)+'\n-# '+say('Guarda até {n} e rende {rate}% ao dia.',{n:w.limit,rate:cfg.interest})),line(),
+      text('**'+t('Banco')+'**\n'+money(w.bank)+'\n-# '+say('Guarda até {n} e rende {rate}% ao dia.',{n:w.limit,rate:cfg.interest})),
+      profit>0&&next&&text('-# '+say('Lucro em apostas: {n} de {goal}',{n:profit,goal:next.goal})),line(),
       row(button('deposit',t('Depositar'),3,{disabled:!w.cash}),button('depositall',t('Depositar tudo'),2,{disabled:!w.cash||w.bank>=w.limit}),button('withdraw',t('Sacar'),2,{disabled:!w.bank})),
       row(button('shop:roles:0',t('Loja')),button('missions',t('Missões')),button('bag',t('Inventário'))));
   }
@@ -167,6 +168,12 @@ class EconomyUI{
     return card(text('## '+icon('aposta')+t('Cara ou coroa')),text(say(r.landed==='heads'?'Deu **cara**.':'Deu **coroa**.')+' '+say(r.won?'<@{user}> ganhou {money}!':'<@{user}> perdeu {money}.',{user:member.id,money:money(r.won?r.amount:r.amount-r.back)})+(r.back?'\n'+icon('pata')+say('O Pé de coelho devolveu {money}.',{money:money(r.back)}):'')),
       row(button(['bet',member.id,r.amount,side].join(':'),t('Apostar de novo'))));
   }
+  // Depois de cada aposta: quem chegou à meta recebe o cargo e o canal fica sabendo.
+  async celebrate(i,member){
+    const role=await this.economy.promote(i.guild,member);if(!role)return;
+    const {t,say}=this.tools(i.guildId);
+    await i.followUp({components:card(text('## '+icon('estrela')+t(role.name)),text(say('<@{user}> lucrou {goal} em apostas e ganhou o cargo {role}. Agora pode apostar até {max}.',{user:member.id,goal:role.goal,max:role.max,role:'<@&'+role.id+'>'}))),flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:[member.id]}});
+  }
   slotsCard(guildId,member,r){
     const {t,say,money}=this.tools(guildId),face=name=>name==='mimo'?coin():icon(name).trim()||name,net=r.pay+r.back-r.amount;
     return card(text('## '+icon('slots')+t('Caça-níquel')),text('# '+r.reels.map(face).join('  ')),
@@ -180,9 +187,10 @@ class EconomyUI{
     let wheel=null;try{wheel=await this.wheel(r.landed);}catch(error){console.error('Falha ao desenhar a roleta:',error.message);}
     const color={red:'vermelho',black:'preto',green:'zero'}[colorOf(r.landed)],result=r.landed?r.landed+' '+t(color):'0',net=r.pay+r.back-r.amount;
     const chosen=ROULETTE_TEXT[pick]?t(ROULETTE_TEXT[pick][0]):pick;
-    return i.editReply({components:card(text('## '+icon('roleta')+t('Roleta')),wheel&&{type:12,items:[{media:{url:'attachment://roleta.png'},description:result}]},
+    await i.editReply({components:card(text('## '+icon('roleta')+t('Roleta')),wheel&&{type:12,items:[{media:{url:'attachment://roleta.png'},description:result}]},
       text(say('Deu {result}.',{result:'**'+result+'**'})+' '+say(r.pay?'<@{user}> ganhou {money}!':'<@{user}> perdeu {money}.',{user:member.id,money:money(Math.abs(net))})+'\n-# '+say('Apostou {money} em {pick}.',{money:money(r.amount),pick:chosen})+(r.back?'\n'+icon('pata')+say('O Pé de coelho devolveu {money}.',{money:money(r.back)}):'')),
       row(button(['wheel',member.id,r.amount,pick].join(':'),t('Apostar de novo')))),files:wheel?[{attachment:wheel,name:'roleta.png'}]:[],attachments:[],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+    return this.celebrate(i,member);
   }
 
   async handle(i){
@@ -236,10 +244,10 @@ class EconomyUI{
       }
       case 'apostar':{
         const side=i.options.getString('lado',true);
-        return open(this.betCard(g,member,e.bet(g,member.id,i.options.getInteger('valor',true),side,member),side));
+        await open(this.betCard(g,member,e.bet(g,member.id,i.options.getInteger('valor',true),side,member),side));return this.celebrate(i,member);
       }
       case '21':return this.tables.open(i,i.options.getInteger('valor',true),member);
-      case 'slots':return open(this.slotsCard(g,member,e.slots(g,member.id,i.options.getInteger('valor',true),member)));
+      case 'slots':await open(this.slotsCard(g,member,e.slots(g,member.id,i.options.getInteger('valor',true),member)));return this.celebrate(i,member);
       case 'roleta':{
         const group=i.options.getString('aposta'),number=i.options.getInteger('numero');
         if((group===null)===(number===null))throw new EconomyError('Escolha uma aposta ou um número, só um dos dois.');
@@ -300,10 +308,10 @@ class EconomyUI{
       case 'bet':
         // Só quem apostou pode repetir a aposta.
         if(a!==member.id)return i.deferUpdate();
-        return show(this.betCard(g,member,e.bet(g,member.id,Number(b),c==='heads'?'heads':'tails',member),c));
+        await show(this.betCard(g,member,e.bet(g,member.id,Number(b),c==='heads'?'heads':'tails',member),c));return this.celebrate(i,member);
       case 'spin':
         if(a!==member.id)return i.deferUpdate();
-        return show(this.slotsCard(g,member,e.slots(g,member.id,Number(b),member)));
+        await show(this.slotsCard(g,member,e.slots(g,member.id,Number(b),member)));return this.celebrate(i,member);
       case 'wheel':
         if(a!==member.id)return i.deferUpdate();
         return this.roulette(i,member,Number(b),c);
