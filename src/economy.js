@@ -31,7 +31,8 @@ const RULES={
   lottery:{price:100,pick:5,from:30,maxTickets:10,seed:5000,shares:{3:10,4:30}},
   rob:{chance:50,gloveChance:95,gloveCap:2000,trapFine:3,min:10,max:25,cap:1000,victimMin:50,cooldown:HOUR,protection:3*HOUR,finePercent:10,fineMin:50,fineMax:500},
   // Quem some do servidor deixa de acumular salário depois de 7 dias.
-  salary:{maxDays:7,percentCapPerDay:1000,overtimeCapPerDay:2000},
+  // capPerDay: soma de todos os empregos da pessoa. max: o maior salário que o site aceita em cada forma de pagar.
+  salary:{maxDays:7,capPerDay:2000,percentCapPerDay:1000,max:{fixed:{hour:83,day:2000},percent:{day:1,month:30,year:100}}},
   // rare: uma caixa em mil traz o Pé de coelho.
   box:{rare:1000,nothing:30,power:20,jackpot:5,jackpotPrize:1000,min:50,max:400},
   missions:{reward:60,bonus:100,refreshed:2},
@@ -66,7 +67,7 @@ const MISSIONS={
   daily:{goals:[1]},deposit:{goals:[1]},rep:{goals:[1]},bet:{goals:[1]}
 };
 const PAY={fixed:['hour','day'],percent:['day','month','year']};
-const DAYS={day:1,month:30,year:365};
+const DAYS={day:1,month:30,year:365},PAY_NAMES={fixed:{hour:' mimos por hora',day:' mimos por dia'},percent:{day:'% ao dia',month:'% ao mês',year:'% ao ano'}};
 const defaults=()=>({enabled:false,merchantRoleId:null,merchantName:'Mercador',gamblerRoles:[],messageMax:3,voice:1,interest:0.5,jobs:[],powers:{}});
 
 // Erro que a pessoa pode ler: key é traduzida, vars preenchem {n}.
@@ -124,7 +125,11 @@ class Economy{
   close(){this.db.close();}
 
   // Configuração
-  config(guildId){return {...defaults(),...this.store.get(guildId).economy};}
+  config(guildId){
+    const cfg={...defaults(),...this.store.get(guildId).economy};
+    // Empregos salvos antes do limite passam a valer o máximo.
+    return {...cfg,jobs:cfg.jobs.map(job=>({...job,amount:Math.min(job.amount,RULES.salary.max[job.pay][job.every])}))};
+  }
   enabled(guildId){return this.config(guildId).enabled===true;}
   power(guildId,id){
     const saved=this.config(guildId).powers[id]||{};
@@ -162,27 +167,30 @@ class Economy{
     return w;
   }
   account(guild,user,member){return this.tx(()=>{const w=this.open(guild,user,member);this.save(w);return {...w,limit:this.bankLimit(w)};});}
+  // Quanto cada emprego rende por dia. Se a soma passar do limite, todos diminuem na mesma proporção.
+  dailyWages(w,jobs){
+    const S=RULES.salary,wages=jobs.map(job=>job.pay==='fixed'?job.amount*(job.every==='hour'?24:1):Math.min((w.cash+w.bank)*job.amount/100/DAYS[job.every],S.percentCapPerDay));
+    const total=wages.reduce((sum,wage)=>sum+wage,0);
+    return total>S.capPerDay?wages.map(wage=>wage*S.capPerDay/total):wages;
+  }
   salary(w,member){
-    const now=this.clock(),jobs=this.jobsOf(w.guild,member),held=new Set(jobs.map(j=>j.id)),extraUntil=this.powerUntil(w.guild,w.user,'overtime');let total=0;
+    const now=this.clock(),jobs=this.jobsOf(w.guild,member),held=new Set(jobs.map(j=>j.id)),extraUntil=this.powerUntil(w.guild,w.user,'overtime'),wages=this.dailyWages(w,jobs);let total=0;
     for(const row of this.sql('SELECT job FROM paycheck WHERE guild=? AND user=?').all(w.guild,w.user))
       if(!held.has(row.job))this.sql('DELETE FROM paycheck WHERE guild=? AND user=? AND job=?').run(w.guild,w.user,row.job);
-    for(const job of jobs){
+    for(const [n,job] of jobs.entries()){
       const last=this.sql('SELECT last FROM paycheck WHERE guild=? AND user=? AND job=?').get(w.guild,w.user,job.id)?.last;
       let next=now,pay=0;
       if(last!==undefined){
         const period=job.pay==='fixed'&&job.every==='hour'?HOUR:DAY,max=RULES.salary.maxDays*DAY/period,passed=Math.floor((now-last)/period),units=Math.min(passed,max);
         next=passed>max?now:last+units*period;
-        if(job.pay==='fixed')pay=units*job.amount;
-        else{
-          const base=(w.cash+w.bank)*job.amount/100/DAYS[job.every];
-          pay=Math.floor(Math.min(base,RULES.salary.percentCapPerDay)*units);
-          if(!pay&&passed<=max)next=last; // Continua juntando até dar 1 mimo inteiro.
-        }
+        // A soma minúscula evita perder 1 mimo no arredondamento.
+        pay=Math.floor(wages[n]*units*period/DAY+1e-6);
+        if(!pay&&passed<=max)next=last; // Continua juntando até dar 1 mimo inteiro.
         if(next===last)continue;
-        // Hora extra: dobra o que venceu dentro dela, até o teto diário dividido entre os empregos.
+        // Hora extra: dobra o que venceu dentro dela, e o limite diário vale também para esse extra.
         if(pay&&extraUntil>last){
           const doubled=Math.min(units,Math.floor((extraUntil-last)/period));
-          pay+=Math.floor(Math.min(pay/units,RULES.salary.overtimeCapPerDay*period/DAY/jobs.length)*doubled);
+          pay+=Math.floor(wages[n]*doubled*period/DAY+1e-6);
         }
       }
       w.cash+=pay;total+=pay;
@@ -707,6 +715,7 @@ class Economy{
   describe(guild){
     const cfg=this.config(guild.id);
     return {
+      payMax:RULES.salary.max,
       config:{enabled:cfg.enabled,messageMax:cfg.messageMax,voice:cfg.voice,interest:cfg.interest,jobs:cfg.jobs,merchantName:guild.roles.cache.get(cfg.merchantRoleId)?.name||cfg.merchantName,
         powers:Object.fromEntries(Object.keys(POWERS).map(id=>{const {price,on}=this.power(guild.id,id);return [id,{price,on}];}))},
       items:this.allItems(guild.id).map(({id,seller,name,description,price,role,days,stock})=>({id,name,description,price,role,days,stock,merchant:!!seller,sellerName:seller?guild.members.cache.get(seller)?.displayName||null:null})),
@@ -724,7 +733,9 @@ class Economy{
       if(!name)throw Error('Informe o nome de cada emprego.');
       if(!every?.includes(job.every))throw Error(name+': escolha como o salário é pago.');
       if(!safeRole(guild.roles.cache.get(job.roleId),guild))throw Error(name+': escolha um cargo sem permissões de administração e abaixo do cargo da Kiana.');
-      const amount=job.pay==='fixed'?number(job.amount,1,10000,name+', salário'):number(job.amount,0.01,100,name+', porcentagem',false);
+      const max=RULES.salary.max[job.pay][job.every];
+      if(job.amount>max)throw Error(name+': o máximo é '+max.toLocaleString('pt-BR')+PAY_NAMES[job.pay][job.every]+'.');
+      const amount=job.pay==='fixed'?number(job.amount,1,max,name+', salário'):number(job.amount,0.01,max,name+', porcentagem',false);
       return {id:old.jobs.some(j=>j.id===job.id)?job.id:require('node:crypto').randomUUID().slice(0,8),name,roleId:job.roleId,pay:job.pay,every:job.every,amount,canRob:job.canRob===true,open:job.open===true};
     });
     if(new Set(next.jobs.map(j=>j.roleId)).size!==next.jobs.length||next.jobs.some(j=>j.roleId===old.merchantRoleId))throw Error('Use um cargo diferente para cada emprego.');
