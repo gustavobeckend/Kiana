@@ -51,7 +51,7 @@ const categories=[
     ['loja','Abre a loja de cargos temporários, poderes e itens dos mercadores.','loja','tienda','shop'],
     ['banco','Mostra sua carteira e seu banco, com botões para depositar e sacar. Só a carteira pode ser roubada ou perder mimos na bomba.','banco','banco','bank'],
     ['daily','Sorteia o prêmio do dia, de 200 a 5.800 mimos. Quanto maior, mais raro.','daily','daily','daily'],
-    ['missoes','Mostra as três missões do dia, o seu progresso e a missão rara, quando ela aparece para você.','missoes','misiones','missions'],
+    ['missoes','Mostra as três missões do dia, o seu progresso e a missão rara. É onde você usa o Refresh de missão.','missoes','misiones','missions'],
     ['emprego','Mostra os empregos e salários, os privilegiados, e deixa escolher uma vaga aberta.','emprego','empleo','job'],
     ['pay','Manda mimos para outro membro.','pay','pay','pay','pay'],
     ['apostar','Aposta até 1.000 mimos no cara ou coroa. O lucro em apostas dá cargos que sobem o limite em todos os jogos: 50.000 para apostar até 5.000, 200.000 para 15.000 e 500.000 para 30.000.','apostar','apostar','bet','bet'],
