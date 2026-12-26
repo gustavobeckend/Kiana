@@ -291,9 +291,42 @@ test('itens novos: luva, armadilha, seguro e refresh',()=>{
   const ui=new EconomyUI(eco,store);assert.match(ui.powerResult('1',{id:'insurance'}),/próximas 3 bombas/);assert.match(ui.powerResult('1',{id:'trap'}),/próxima tentativa/);
   const first=eco.missions('1','v').list,run=()=>{for(const m of eco.missions('1','v').list)eco.tx(()=>{const w=eco.wallet('1','v');for(let i=0;i<m.goal;i++)eco.advance(w,m.kind);eco.save(w);});};
   const worth=list=>list.reduce((n,m)=>n+m.reward,RULES.missions.bonus);
-  give('v',0);run();assert.equal(cash('v'),worth(first));give('v',1000);buy(v,'refresh');const second=eco.missions('1','v');assert.ok(!second.all&&second.list.every(m=>m.progress===0));assert.notDeepEqual(second.list.map(m=>m.kind+m.goal),first.map(m=>m.kind+m.goal));
-  for(let n=0;n<2;n++)assert.notEqual(second.list[n].goal,first[n].goal);assert.ok(['deposit','bet'].includes(second.list[2].kind)&&second.list[2].kind!==first[2].kind);
-  give('v',1000);refuses(()=>buy(v,'refresh'),/já comprou/);const shelf=()=>new EconomyUI(eco,store).shop('1',v,'powers',1).flatMap(flat).find(c=>c.type===9&&/Refresh/.test(c.components[0].content));assert.match(shelf().components[0].content,/Compre de novo <t:/);assert.equal(shelf().accessory.disabled,true);now+=DAY;assert.equal(shelf().accessory.disabled,false);assert.doesNotMatch(shelf().components[0].content,/de novo/);now-=DAY;assert.equal(cash('v'),1000);give('v',0);run();assert.equal(cash('v'),worth(second.list));assert.deepEqual(eco.missions('1','t').list.map(m=>m.kind),first.map(m=>m.kind));
+  give('v',0);run();assert.equal(cash('v'),worth(first));refuses(()=>eco.refreshMissions('1','v'),/não tem Refresh/);
+  // Três na semana, guardados, e os três podem ser usados no mesmo dia.
+  give('v',9000);for(let n=0;n<3;n++)buy(v,'refresh');assert.equal(cash('v'),6000);assert.equal(eco.held('1','v','refresh'),3);assert.deepEqual(eco.missions('1','v').list.map(m=>m.kind),first.map(m=>m.kind));refuses(()=>buy(v,'refresh'),/já comprou 3/);
+  assert.match(validate(ui.bag('1',v)),/3 de 3 guardados/);validate(ui.missions('1',v));assert.match(JSON.stringify(ui.missions('1',v)),/Usar Refresh \(3\)/);
+  let last=first;for(let n=0;n<3;n++){
+    eco.refreshMissions('1','v');const {list}=eco.missions('1','v');assert.ok(list.every(m=>m.progress===0));
+    for(let k=0;k<2;k++)assert.notEqual(list[k].goal,last[k].goal);assert.ok(['deposit','bet'].includes(list[2].kind)&&list[2].kind!==last[2].kind);
+    give('v',0);run();assert.equal(cash('v'),worth(list));last=list;
+  }
+  assert.equal(eco.held('1','v','refresh'),0);assert.doesNotMatch(JSON.stringify(ui.missions('1',v)),/Usar Refresh/);assert.deepEqual(eco.missions('1','t').list.map(m=>m.kind),first.map(m=>m.kind));
+  eco.givePower('1','v','refresh');refuses(()=>eco.refreshMissions('1','v'),/já usou 3/);assert.equal(eco.held('1','v','refresh'),1);now+=7*DAY;eco.refreshMissions('1','v');assert.equal(eco.held('1','v','refresh'),0);
+});
+test('botão do Refresh troca as missões de quem clicou',async()=>{
+  const a=member('a'),ui=new EconomyUI(eco,store),press=async()=>{const x=interaction('button',a,{customId:'eco:refresh'});await ui.handle(x.i);return x.sent[0][1];};
+  eco.givePower('1','a','refresh');const before=eco.missions('1','a').list;assert.match(validate((await press()).components),/Missões trocadas/);assert.notDeepEqual(eco.missions('1','a').list,before);assert.equal(eco.held('1','a','refresh'),0);
+  assert.match(JSON.stringify(await press()),/não tem Refresh/);
+});
+test('limites dos poderes: por semana, junto e na caixa',()=>{
+  setup({jobs:[job('l','thief',{canRob:true})]});const m=member('m','thief'),buy=id=>{give('m',90000);return eco.buyPower('1','m',id,POWERS[id].price,m);};
+  const shelf=id=>[0,1].flatMap(p=>new EconomyUI(eco,store).shop('1',m,'powers',p)).flatMap(flat).find(c=>c.type===9&&c.components[0].content.includes(POWER_TEXT[id][1]));
+  // A semana vira na segunda, 29 de dezembro de 2025, à meia-noite de Brasília.
+  const monday=Date.parse('2025-12-29T03:00:00Z');now=monday-3*DAY;
+  for(const id of ['bomb','xp','shield','overtime']){
+    const {ms,hold,week}=POWERS[id],start=now;for(let n=0;n<hold;n++)buy(id);refuses(()=>buy(id),/já juntou o máximo/);assert.equal(shelf(id).accessory.disabled,true);
+    now+=ms;assert.equal(shelf(id).accessory.disabled,false);assert.match(shelf(id).components[0].content,new RegExp('semana: '+hold+' de '+week));
+    for(let n=hold;n<week;n++){eco.dropPower('1','m',id);buy(id);}
+    eco.dropPower('1','m',id);refuses(()=>buy(id),new RegExp('já comprou '+week+' nesta semana. Compre de novo <t:'+monday/1000+':R>'));now=start;
+  }
+  for(let n=0;n<5;n++){buy('glove');eco.dropPower('1','m','glove');}refuses(()=>buy('glove'),/já comprou 5/);
+  // Quem já tinha mais fica com o que tem, e a caixa não passa do máximo.
+  for(const id of ['bomb','xp','shield'])eco.dropPower('1','m',id);
+  for(let n=0;n<5;n++)eco.givePower('1','m','shield');const kept=eco.powerUntil('1','m','shield');
+  rolls=[0,49,1];assert.equal(buy('box').power,'xp');assert.equal(eco.powerUntil('1','m','shield'),kept);
+  for(let n=0;n<3;n++){eco.givePower('1','m','bomb');eco.givePower('1','m','xp');}rolls=[0,49,120];assert.deepEqual([buy('box')].map(r=>[r.prize,r.coins])[0],['coins',120]);
+  now=monday-1;refuses(()=>buy('glove'),/já comprou 5/);now=monday;buy('glove');
+  for(let n=0;n<9;n++)buy('daily');for(const id of ['trap','insurance','luck']){buy(id);refuses(()=>buy(id),/já tem esse item/);}
 });
 test('limite de salário: 2.000 por dia somando os empregos, também nos que já existiam',()=>{
   const earn=(jobs,time,...roles)=>{setup({jobs,interest:0});const m=member('a',...roles);give('a',0);eco.sql('DELETE FROM paycheck').run();eco.account('1','a',m);now+=time;return eco.account('1','a',m).cash;};
