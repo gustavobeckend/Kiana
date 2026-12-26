@@ -4,6 +4,8 @@ const {SlashCommandBuilder,MessageFlags,ModalBuilder,TextInputBuilder,TextInputS
 const {translator,locale,localizations}=require('./i18n');
 const {EconomyError,RULES}=require('./economy');
 const {siteUrl}=require('./site');
+const {CardTables}=require('./card-tables');
+const {colorOf,handImage,wheelImage}=require('./cards');
 const PREFIX='eco:',PER_PAGE=7,COLOR=0xf16b9f;
 const POWER_TEXT={
   bomb:['bomba','Imunidade a bomba','Nenhuma bomba te pega por 24 horas.'],
@@ -16,6 +18,8 @@ const POWER_TEXT={
 };
 const MISSION_TEXT={messages:['conversa','Mande {n} mensagens'],voice:['call','Fique {n} minutos em call com alguém'],daily:['calendario','Pegue o /daily'],deposit:['banco','Deposite mimos no banco'],rep:['estrela','Dê reputação a alguém com /rep']};
 const PAY_TEXT={hour:'{n} por hora',day:'{n} por dia'},PERCENT_TEXT={day:'{n}% ao dia',month:'{n}% ao mês',year:'{n}% ao ano'};
+
+const ROULETTE_TEXT={red:['Vermelho','Red','Rojo'],black:['Preto','Black','Negro'],even:['Par','Even','Par'],odd:['Ímpar','Odd','Impar'],low:['1 a 18','1 to 18','1 a 18'],high:['19 a 36','19 to 36','19 a 36']};
 
 const names=(en,es,pt)=>localizations(en,es,pt);
 const build=(pt,en,es,text,textEn,textEs)=>new SlashCommandBuilder().setName(pt).setNameLocalizations(names(en,es,pt)).setDescription(text).setDescriptionLocalizations(names(textEn,textEs,text)).setDMPermission(false);
@@ -31,6 +35,11 @@ const commands=[
   build('pay','pay','pay','Manda mimos para outro membro','Send mimos to another member','Envía mimos a otro miembro').addUserOption(userOption).addIntegerOption(amountOption(RULES.maxPay)),
   build('apostar','bet','apostar','Aposta mimos no cara ou coroa','Bet mimos on a coin flip','Apuesta mimos a cara o cruz').addIntegerOption(amountOption(RULES.bet.max))
     .addStringOption(o=>opt(o,'lado','side','lado','Cara ou coroa','Heads or tails','Cara o cruz').setRequired(true).addChoices({name:'Cara',name_localizations:names('Heads','Cara','Cara'),value:'heads'},{name:'Coroa',name_localizations:names('Tails','Cruz','Coroa'),value:'tails'})),
+  build('21','21','21','Joga 21 valendo mimos','Play 21 for mimos','Juega al 21 por mimos').addIntegerOption(amountOption(RULES.bet.max)),
+  build('slots','slots','slots','Gira o caça-níquel','Spin the slot machine','Gira la tragaperras').addIntegerOption(amountOption(RULES.bet.max)),
+  build('roleta','roulette','ruleta','Aposta na roleta: numa cor, num grupo ou num número','Bet on roulette: a color, a group or a number','Apuesta en la ruleta: un color, un grupo o un número').addIntegerOption(amountOption(RULES.bet.max))
+    .addStringOption(o=>opt(o,'aposta','bet','apuesta','Paga 2 vezes','Pays 2 times','Paga 2 veces').addChoices(...Object.entries(ROULETTE_TEXT).map(([value,[pt,en,es]])=>({name:pt,name_localizations:names(en,es,pt),value}))))
+    .addIntegerOption(o=>opt(o,'numero','number','numero','De 0 a 36. Paga 36 vezes','From 0 to 36. Pays 36 times','De 0 a 36. Paga 36 veces').setMinValue(0).setMaxValue(36)),
   build('roubar','rob','robar','Tenta roubar os mimos que alguém deixou fora do banco','Try to steal mimos someone left outside the bank','Intenta robar los mimos que alguien dejó fuera del banco').addUserOption(userOption),
   build('inventario','inventory','inventario','Mostra seus poderes e itens','Show your powers and items','Muestra tus poderes y objetos'),
   build('vender','sell','vender','Mercadores: coloca um item ou cargo à venda','Merchants: put an item or role up for sale','Mercaderes: pone a la venta un objeto o rol')
@@ -46,7 +55,7 @@ const commands=[
 // para trocar um desenho já cadastrado, apague o emoji antigo no portal do Discord e reinicie.
 const ASSETS=path.join(__dirname,'..','assets','economy');
 const COIN={name:'mimo',file:path.join(ASSETS,'mimo.png'),fallback:'🎁'};
-const ICONS=['loja','bomba','xp','escudo','raio','pata','cofre','caixa','banco','conversa','call','calendario','estrela','missao','feito','emprego','mochila','banca','aposta','coracao','roubo','voltar','avancar'];
+const ICONS=['loja','bomba','xp','escudo','raio','pata','cofre','caixa','banco','conversa','call','calendario','estrela','missao','feito','emprego','mochila','banca','aposta','coracao','roubo','cartas','slots','roleta','voltar','avancar'];
 let coinId=null;
 const iconIds=new Map();
 async function loadEmojis(client){
@@ -72,7 +81,7 @@ const fill=(string,vars)=>string.replace(/\{(\w+)\}/g,(m,k)=>vars[k]??m);
 const when=(ms,style='R')=>'<t:'+Math.floor(ms/1000)+':'+style+'>';
 
 class EconomyUI{
-  constructor(economy,store){this.economy=economy;this.store=store;}
+  constructor(economy,store,{image=handImage,wheel=wheelImage}={}){this.economy=economy;this.store=store;this.wheel=wheel;this.tables=new CardTables(economy,{tools:id=>this.tools(id),text,line,row,button,card,icon,when},{image});}
   tools(guildId){
     const config=this.store.get(guildId),t=translator(config),n=value=>typeof value==='number'?value.toLocaleString(locale(config)):value;
     const say=(key,vars={})=>fill(t(key),Object.fromEntries(Object.entries(vars).map(([k,v])=>[k,n(v)])));
@@ -158,6 +167,23 @@ class EconomyUI{
     return card(text('## '+icon('aposta')+t('Cara ou coroa')),text(say(r.landed==='heads'?'Deu **cara**.':'Deu **coroa**.')+' '+say(r.won?'<@{user}> ganhou {money}!':'<@{user}> perdeu {money}.',{user:member.id,money:money(r.won?r.amount:r.amount-r.back)})+(r.back?'\n'+icon('pata')+say('O Pé de coelho devolveu {money}.',{money:money(r.back)}):'')),
       row(button(['bet',member.id,r.amount,side].join(':'),t('Apostar de novo'))));
   }
+  slotsCard(guildId,member,r){
+    const {t,say,money}=this.tools(guildId),face=name=>name==='mimo'?coin():icon(name).trim()||name,net=r.pay+r.back-r.amount;
+    return card(text('## '+icon('slots')+t('Caça-níquel')),text('# '+r.reels.map(face).join('  ')),
+      text(say(net>=0?'<@{user}> ganhou {money}!':'<@{user}> perdeu {money}.',{user:member.id,money:money(Math.abs(net))})+(r.back?'\n'+icon('pata')+say('O Pé de coelho devolveu {money}.',{money:money(r.back)}):'')),
+      row(button(['spin',member.id,r.amount].join(':'),t('Girar de novo'))));
+  }
+  // O sorteio já foi feito quando a roda é desenhada, então a pessoa nunca espera para saber se apostou.
+  async roulette(i,member,amount,pick){
+    const g=i.guildId,{t,say,money}=this.tools(g),r=this.economy.roulette(g,member.id,amount,pick,member);
+    if(i.isChatInputCommand())await i.deferReply();else await i.deferUpdate();
+    let wheel=null;try{wheel=await this.wheel(r.landed);}catch(error){console.error('Falha ao desenhar a roleta:',error.message);}
+    const color={red:'vermelho',black:'preto',green:'zero'}[colorOf(r.landed)],result=r.landed?r.landed+' '+t(color):'0',net=r.pay+r.back-r.amount;
+    const chosen=ROULETTE_TEXT[pick]?t(ROULETTE_TEXT[pick][0]):pick;
+    return i.editReply({components:card(text('## '+icon('roleta')+t('Roleta')),wheel&&{type:12,items:[{media:{url:'attachment://roleta.png'},description:result}]},
+      text(say('Deu {result}.',{result:'**'+result+'**'})+' '+say(r.pay?'<@{user}> ganhou {money}!':'<@{user}> perdeu {money}.',{user:member.id,money:money(Math.abs(net))})+'\n-# '+say('Apostou {money} em {pick}.',{money:money(r.amount),pick:chosen})+(r.back?'\n'+icon('pata')+say('O Pé de coelho devolveu {money}.',{money:money(r.back)}):'')),
+      row(button(['wheel',member.id,r.amount,pick].join(':'),t('Apostar de novo')))),files:wheel?[{attachment:wheel,name:'roleta.png'}]:[],attachments:[],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+  }
 
   async handle(i){
     const slash=i.isChatInputCommand()&&commands.some(c=>c.name===i.commandName),component=!slash&&!!i.customId?.startsWith(PREFIX);
@@ -165,6 +191,7 @@ class EconomyUI{
     const V2=MessageFlags.IsComponentsV2,none={parse:[]};
     if(!i.inGuild()||!i.guild){await i.reply({content:translator({})('Use este comando em um servidor.'),flags:MessageFlags.Ephemeral});return true;}
     const g=i.guildId,{t,say,money}=this.tools(g),member=i.member,e=this.economy;
+    if(component&&i.customId.startsWith(PREFIX+'mesa:')){await this.tables.press(i);return true;}
     // replied: o que já foi confirmado precisa de editReply em vez de update.
     const show=(components,mentions=none)=>{
       if(i.deferred||i.replied)return i.editReply({components,allowedMentions:mentions,...(slash?{flags:V2}:{})});
@@ -210,6 +237,13 @@ class EconomyUI{
       case 'apostar':{
         const side=i.options.getString('lado',true);
         return open(this.betCard(g,member,e.bet(g,member.id,i.options.getInteger('valor',true),side,member),side));
+      }
+      case '21':return this.tables.open(i,i.options.getInteger('valor',true),member);
+      case 'slots':return open(this.slotsCard(g,member,e.slots(g,member.id,i.options.getInteger('valor',true),member)));
+      case 'roleta':{
+        const group=i.options.getString('aposta'),number=i.options.getInteger('numero');
+        if((group===null)===(number===null))throw new EconomyError('Escolha uma aposta ou um número, só um dos dois.');
+        return this.roulette(i,member,i.options.getInteger('valor',true),group??String(number));
       }
       case 'roubar':{
         const victim=await person(),r=e.rob(g,member,victim);
@@ -267,6 +301,12 @@ class EconomyUI{
         // Só quem apostou pode repetir a aposta.
         if(a!==member.id)return i.deferUpdate();
         return show(this.betCard(g,member,e.bet(g,member.id,Number(b),c==='heads'?'heads':'tails',member),c));
+      case 'spin':
+        if(a!==member.id)return i.deferUpdate();
+        return show(this.slotsCard(g,member,e.slots(g,member.id,Number(b),member)));
+      case 'wheel':
+        if(a!==member.id)return i.deferUpdate();
+        return this.roulette(i,member,Number(b),c);
       default:return i.deferUpdate();
     }
   }

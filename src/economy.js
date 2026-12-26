@@ -4,6 +4,7 @@ const {randomInt}=require('node:crypto');
 const {DatabaseSync}=require('node:sqlite');
 const {PermissionFlagsBits:P}=require('discord.js');
 const {safeRole}=require('./xp-roles');
+const {colorOf}=require('./cards');
 
 const MINUTE=60000,HOUR=60*MINUTE,DAY=24*HOUR;
 // O dia do /daily e das missões vira à meia-noite de Brasília.
@@ -14,6 +15,9 @@ const RULES={
   bank:{limit:5000,vault:5000,maxVaults:10,maxIdleDays:30},
   bomb:{percent:5,max:500},
   bet:{max:1000,cooldown:5000},
+  // Prêmios em vezes a aposta. No longo prazo a máquina devolve cerca de 90%.
+  slots:{symbols:['mimo','coracao','estrela','raio','pata','caixa'],jackpot:20,three:8,two:1.5},
+  roulette:{number:36,even:2},
   rob:{chance:50,min:10,max:25,cap:1000,victimMin:50,cooldown:HOUR,protection:3*HOUR,finePercent:10,fineMin:50,fineMax:500},
   // Quem some do servidor deixa de acumular salário depois de 7 dias.
   salary:{maxDays:7,percentCapPerDay:1000},
@@ -31,6 +35,7 @@ const POWERS={
   vault:{price:1500,instant:true},
   box:{price:250,instant:true}
 };
+const ROULETTE={red:n=>colorOf(n)==='red',black:n=>colorOf(n)==='black',even:n=>n%2===0,odd:n=>n%2===1,low:n=>n<19,high:n=>n>18};
 const BOX_POWERS=['bomb','xp','shield','luck'];
 const FOREVER=8.64e15;
 const MISSIONS={
@@ -75,6 +80,7 @@ class Economy{
       CREATE TABLE IF NOT EXISTS inventory(id INTEGER PRIMARY KEY AUTOINCREMENT,guild TEXT NOT NULL,user TEXT NOT NULL,seller TEXT,name TEXT NOT NULL,description TEXT NOT NULL,bought INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS inventory_user ON inventory(guild,user);
       CREATE TABLE IF NOT EXISTS role_grant(guild TEXT NOT NULL,user TEXT NOT NULL,role TEXT NOT NULL,until INTEGER NOT NULL,PRIMARY KEY(guild,user,role));
+      CREATE TABLE IF NOT EXISTS stake(guild TEXT NOT NULL,user TEXT NOT NULL,amount INTEGER NOT NULL,PRIMARY KEY(guild,user));
     `);
     this.statements=new Map();
   }
@@ -252,18 +258,66 @@ class Economy{
   debit(w,amount){if(amount>w.cash)fail('Você só tem {n} na carteira.',{n:w.cash});w.cash-=amount;}
 
   // Riscos
-  bet(guild,user,amount,side,member){
+  // Aposta que se resolve na hora: play devolve quanto a pessoa recebe.
+  wager(guild,user,amount,member,play){
     const key=guild+':'+user,now=this.clock(),until=(this.lastBet.get(key)??-Infinity)+RULES.bet.cooldown;
     if(now<until)fail('Espere uns segundos entre uma aposta e outra.');
     amountOf(amount,RULES.bet.max);
     const result=this.tx(()=>{
       const w=this.open(guild,user,member);this.debit(w,amount);
-      const landed=this.random(2)?'heads':'tails',won=landed===side;let back=0;
-      if(won)w.cash+=amount*2;
-      else if(this.hasPower(guild,user,'luck')){back=Math.floor(amount/2);w.cash+=back;this.dropPower(guild,user,'luck');}
-      this.save(w);return {landed,won,amount,back,cash:w.cash};
+      const {pay,...rest}=play(),back=pay?0:this.consolation(w,amount);
+      w.cash+=pay+back;this.save(w);return {...rest,pay,amount,back,cash:w.cash};
     });
     this.lastBet.set(key,now);return result;
+  }
+  // Pé de coelho: metade da aposta perdida volta, uma vez.
+  consolation(w,amount){
+    if(!this.hasPower(w.guild,w.user,'luck'))return 0;
+    this.dropPower(w.guild,w.user,'luck');return Math.floor(amount/2);
+  }
+  bet(guild,user,amount,side,member){
+    return this.wager(guild,user,amount,member,()=>{const landed=this.random(2)?'heads':'tails',won=landed===side;return {landed,won,pay:won?amount*2:0};});
+  }
+  slots(guild,user,amount,member){
+    const S=RULES.slots;
+    return this.wager(guild,user,amount,member,()=>{
+      const reels=[0,1,2].map(()=>S.symbols[this.random(S.symbols.length)]),kinds=new Set(reels).size;
+      return {reels,pay:Math.floor(amount*(kinds===1?reels[0]===S.symbols[0]?S.jackpot:S.three:kinds===2?S.two:0))};
+    });
+  }
+  // pick: um número de 0 a 36 ou uma das apostas de ROULETTE. O zero perde de todas elas.
+  roulette(guild,user,amount,pick,member){
+    const number=/^\d+$/.test(pick)?Number(pick):null;
+    if(number===null?!Object.hasOwn(ROULETTE,pick):number>36)fail('Escolha uma aposta ou um número, só um dos dois.');
+    return this.wager(guild,user,amount,member,()=>{
+      const landed=this.random(37),won=number===null?landed>0&&ROULETTE[pick](landed):landed===number;
+      return {landed,pay:won?amount*(number===null?RULES.roulette.even:RULES.roulette.number):0};
+    });
+  }
+  // Mesas de cartas: a aposta sai da carteira ao entrar e fica guardada no banco de dados até o fim da partida.
+  stake(guild,user,amount,member){
+    amountOf(amount,RULES.bet.max);
+    this.tx(()=>{
+      if(this.sql('SELECT 1 FROM stake WHERE guild=? AND user=?').get(guild,user))fail('Você já está em uma mesa. Termine essa partida primeiro.');
+      const w=this.open(guild,user,member);this.debit(w,amount);this.save(w);
+      this.sql('INSERT INTO stake VALUES(?,?,?)').run(guild,user,amount);
+    });
+  }
+  // pay: usuário e quanto recebe. Quem não recebe nada perdeu.
+  settle(guild,pay){
+    return this.tx(()=>new Map([...pay].map(([user,amount])=>{
+      const held=this.sql('SELECT amount FROM stake WHERE guild=? AND user=?').get(guild,user);
+      if(!held)return [user,{pay:0,back:0}];
+      const w=this.open(guild,user),back=amount?0:this.consolation(w,held.amount);
+      w.cash+=amount+back;this.save(w);this.sql('DELETE FROM stake WHERE guild=? AND user=?').run(guild,user);
+      return [user,{pay:amount,back}];
+    })));
+  }
+  refund(guild,user){
+    this.tx(()=>{
+      const held=this.sql('SELECT amount FROM stake WHERE guild=? AND user=?').get(guild,user);if(!held)return;
+      const w=this.open(guild,user);w.cash+=held.amount;this.save(w);this.sql('DELETE FROM stake WHERE guild=? AND user=?').run(guild,user);
+    });
   }
   bomb(guild,user){
     if(!this.enabled(guild))return 0;
@@ -434,6 +488,8 @@ class Economy{
 
   // Tarefas de tempo
   start(client){
+    // Partidas que um reinício interrompeu: a aposta volta.
+    for(const row of this.sql('SELECT guild,user FROM stake').all())this.refund(row.guild,row.user);
     this.timer=setInterval(()=>{
       for(const guild of client.guilds.cache.values())try{this.voiceMinute(guild);}catch(error){console.error('Falha nos mimos por call:',error.message);}
       void this.sweep(client);
