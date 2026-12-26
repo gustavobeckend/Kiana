@@ -39,22 +39,24 @@ const RULES={
   missions:{bonus:100},
   maxPrice:1000000,maxPay:1000000,merchantItems:10,serverItems:50
 };
+// week: compras por semana. hold: quantos dá para juntar; nos que valem por tempo, conta o tempo que falta.
+// Sem week, a conta já não fecha a favor de quem junta: o preço cobre o ganho.
 const POWERS={
-  bomb:{price:300,ms:DAY},
-  xp:{price:500,ms:HOUR},
+  bomb:{price:300,ms:DAY,week:3,hold:2},
+  xp:{price:500,ms:HOUR,week:7,hold:3},
   // Custa o mesmo que o maior roubo possível.
-  shield:{price:1000,ms:12*HOUR},
+  shield:{price:1000,ms:12*HOUR,week:4,hold:2},
   // Três dias pegam até quatro prêmios: cerca de 1.900 a mais, em média.
   daily:{price:2000,ms:3*DAY},
   // Vale para a próxima aposta, ganhando ou perdendo. Empate não gasta.
   // O preço cobre o ganho médio na maior aposta (cerca de 23.600, um número na roleta com 30.000).
-  luck:{price:24000,ms:null},
-  glove:{price:800,ms:null},
-  trap:{price:600,ms:null},
-  overtime:{price:900,ms:DAY},
-  insurance:{price:700,ms:null,uses:3},
+  luck:{price:24000,ms:null,hold:1},
+  glove:{price:800,ms:null,week:5,hold:1},
+  trap:{price:600,ms:null,hold:1},
+  overtime:{price:900,ms:DAY,week:3,hold:2},
+  insurance:{price:700,ms:null,uses:3,hold:1},
   // As três missões novas pagam de 1.100 a 1.550, com o bônus.
-  refresh:{price:1000,instant:true},
+  refresh:{price:1000,ms:null,week:3,hold:3,weekUses:3},
   vault:{price:1500,instant:true},
   box:{price:300,instant:true}
 };
@@ -81,6 +83,10 @@ const dayOf=now=>Math.floor((now-DAY_SHIFT)/DAY);
 const WEEK=7*DAY,DRAW_SHIFT=3*DAY+23*HOUR;
 const nextDraw=now=>(Math.floor((now-DRAW_SHIFT)/WEEK)+1)*WEEK+DRAW_SHIFT;
 const nextDay=now=>(dayOf(now)+1)*DAY+DAY_SHIFT;
+// A semana dos limites vira na segunda-feira, à meia-noite de Brasília. O dia 4 da época Unix foi uma segunda.
+const weekOf=now=>Math.floor((dayOf(now)-4)/7);
+const nextWeek=now=>((weekOf(now)+1)*7+4)*DAY+DAY_SHIFT;
+const stamp=ms=>'<t:'+Math.ceil(ms/1000)+':R>';
 const roleIds=member=>member?.roles?.cache||new Map();
 const amountOf=(value,max=RULES.maxPay)=>{if(!Number.isSafeInteger(value)||value<1||value>max)fail('Informe um valor inteiro de 1 a {max}.',{max});return value;};
 const clean=(value,max)=>String(value??'').replace(/[\u0000-\u001f\u007f]+/g,' ').trim().slice(0,max);
@@ -112,6 +118,7 @@ class Economy{
       CREATE TABLE IF NOT EXISTS stake(guild TEXT NOT NULL,user TEXT NOT NULL,amount INTEGER NOT NULL,PRIMARY KEY(guild,user));
       CREATE TABLE IF NOT EXISTS gambler(guild TEXT NOT NULL,user TEXT NOT NULL,profit INTEGER NOT NULL,granted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(guild,user));
       CREATE TABLE IF NOT EXISTS charge(guild TEXT NOT NULL,user TEXT NOT NULL,power TEXT NOT NULL,left INTEGER NOT NULL,PRIMARY KEY(guild,user,power));
+      CREATE TABLE IF NOT EXISTS weekly(guild TEXT NOT NULL,user TEXT NOT NULL,action TEXT NOT NULL,week INTEGER NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(guild,user,action,week));
       CREATE TABLE IF NOT EXISTS lottery(guild TEXT PRIMARY KEY,pot INTEGER NOT NULL,draw_at INTEGER NOT NULL,channel TEXT,last TEXT);
       CREATE TABLE IF NOT EXISTS ticket(id INTEGER PRIMARY KEY AUTOINCREMENT,guild TEXT NOT NULL,user TEXT NOT NULL,numbers TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS ticket_guild ON ticket(guild,user);
@@ -262,16 +269,22 @@ class Economy{
   missionsFor(guild,day=dayOf(this.clock()),user=null){
     // As mesmas para o servidor inteiro, trocando todo dia.
     const seed=Number(BigInt(/^\d+$/.test(guild)?guild:0)%9973n)+day,extra=['daily','deposit','rep'][seed%3];
-    // Quem usou o Refresh tem outras três. A terceira é sempre algo que ainda dá para fazer no mesmo dia.
-    const fresh=user&&this.refreshed(guild,user,day)?1:0,kinds=['messages','voice',fresh?extra==='deposit'?'bet':'deposit':extra];
+    // Cada Refresh traz outras três. A terceira é sempre algo que ainda dá para fazer no mesmo dia, e nunca repete a anterior.
+    const fresh=user?this.refreshes(guild,user,day):0,again=extra==='deposit'?['deposit','bet']:['bet','deposit'],kinds=['messages','voice',fresh?again[fresh%2]:extra];
     return kinds.map((kind,i)=>{const {goals,rewards}=MISSIONS[kind],n=(seed+i+fresh)%goals.length;return {kind,goal:goals[n],reward:rewards[n]};});
   }
-  refreshed(guild,user,day=dayOf(this.clock())){return !!this.sql("SELECT 1 FROM mission WHERE guild=? AND user=? AND day=? AND kind='refresh'").get(guild,user,day);}
+  // Quantas vezes a pessoa trocou as missões do dia.
+  refreshes(guild,user,day=dayOf(this.clock())){return this.sql("SELECT progress FROM mission WHERE guild=? AND user=? AND day=? AND kind='refresh'").get(guild,user,day)?.progress||0;}
   refreshMissions(guild,user){
-    const day=dayOf(this.clock());
-    if(this.refreshed(guild,user,day))fail('Você já comprou o Refresh de hoje. Compre de novo {when}.',{when:'<t:'+nextDay(this.clock())/1000+':R>'});
-    this.sql('DELETE FROM mission WHERE guild=? AND user=? AND day=?').run(guild,user,day);
-    this.sql("INSERT INTO mission VALUES(?,?,?,'refresh',1)").run(guild,user,day);
+    const now=this.clock(),day=dayOf(now),max=POWERS.refresh.weekUses;
+    this.tx(()=>{
+      if(!this.hasPower(guild,user,'refresh'))fail('Você não tem Refresh de missão. Compre na loja.');
+      if(this.weekly(guild,user,'use:refresh')>=max)fail('Você já usou {n} Refresh nesta semana. Use de novo {when}.',{n:max,when:stamp(nextWeek(now))});
+      const times=this.refreshes(guild,user,day)+1;
+      this.usePower(guild,user,'refresh');this.countWeekly(guild,user,'use:refresh');
+      this.sql('DELETE FROM mission WHERE guild=? AND user=? AND day=?').run(guild,user,day);
+      this.sql("INSERT INTO mission VALUES(?,?,?,'refresh',?)").run(guild,user,day,times);
+    });
   }
   missions(guild,user){
     const day=dayOf(this.clock()),list=this.missionsFor(guild,day,user).map(m=>({...m,progress:Math.min(m.goal,this.sql('SELECT progress FROM mission WHERE guild=? AND user=? AND day=? AND kind=?').get(guild,user,day,m.kind)?.progress||0)}));
@@ -486,9 +499,26 @@ class Economy{
     else{this.sql('DELETE FROM charge WHERE guild=? AND user=? AND power=?').run(guild,user,power);this.dropPower(guild,user,power);}
   }
   activePowers(guild,user){return this.sql('SELECT power,until FROM power WHERE guild=? AND user=? AND until>?').all(guild,user,this.clock()).filter(p=>POWERS[p.power]);}
+  weekly(guild,user,action){return this.sql('SELECT count FROM weekly WHERE guild=? AND user=? AND action=? AND week=?').get(guild,user,action,weekOf(this.clock()))?.count||0;}
+  countWeekly(guild,user,action){this.sql('INSERT INTO weekly VALUES(?,?,?,?,1) ON CONFLICT(guild,user,action,week) DO UPDATE SET count=count+1').run(guild,user,action,weekOf(this.clock()));}
+  // Quantos a pessoa tem guardados. Os usos do Seguro contam como um item só.
+  held(guild,user,id){return this.powerUntil(guild,user,id)<=this.clock()?0:POWERS[id].uses?1:this.usesLeft(guild,user,id);}
+  // Por que a pessoa não pode ter mais um agora, ou null.
+  full(guild,user,id){
+    const {ms,hold}=POWERS[id],now=this.clock();if(!hold)return null;
+    if(ms===null)return this.held(guild,user,id)<hold?null:hold===1?{key:'Você já tem esse item guardado.',vars:{}}:{key:'Você já tem {n} guardados, que é o máximo.',vars:{n:hold}};
+    const free=this.powerUntil(guild,user,id)-(hold-1)*ms;
+    return free<=now?null:{key:'Você já juntou o máximo. Compre de novo {when}.',vars:{when:stamp(free)}};
+  }
+  blocked(guild,user,id){
+    const {week}=POWERS[id];
+    if(week&&this.weekly(guild,user,'buy:'+id)>=week)return {key:'Você já comprou {n} nesta semana. Compre de novo {when}.',vars:{n:week,when:stamp(nextWeek(this.clock()))}};
+    return this.full(guild,user,id);
+  }
   givePower(guild,user,id){
-    if(POWERS[id].uses)this.sql('INSERT OR REPLACE INTO charge VALUES(?,?,?,?)').run(guild,user,id,POWERS[id].uses);
-    const {ms}=POWERS[id],until=ms?Math.max(this.clock(),this.powerUntil(guild,user,id))+ms:FOREVER;
+    const {ms,uses,hold}=POWERS[id],left=uses||(ms===null&&hold>1?this.held(guild,user,id)+1:0);
+    if(left)this.sql('INSERT OR REPLACE INTO charge VALUES(?,?,?,?)').run(guild,user,id,left);
+    const until=ms?Math.max(this.clock(),this.powerUntil(guild,user,id))+ms:FOREVER;
     this.sql('INSERT INTO power VALUES(?,?,?,?) ON CONFLICT(guild,user,power) DO UPDATE SET until=excluded.until').run(guild,user,id,until);
     return until;
   }
@@ -498,16 +528,16 @@ class Economy{
     if(price!==power.price)fail('O preço mudou. Abra a loja de novo.');
     return this.tx(()=>{
       const w=this.open(guild,user,member);
-      if(POWERS[id].ms===null&&this.hasPower(guild,user,id))fail('Você já tem esse item guardado.');
+      const blocked=this.blocked(guild,user,id);if(blocked)fail(blocked.key,blocked.vars);
       if(id==='glove'&&!this.canRob(guild,member))fail('Só quem tem uma profissão que rouba pode usar a Luva de ladrão.');
       if(id==='overtime'&&!this.jobsOf(guild,member).length)fail('Você precisa de um emprego para fazer Hora extra.');
       if(id==='vault'&&w.vaults>=RULES.bank.maxVaults)fail('Seu cofre já está no tamanho máximo.');
       this.debit(w,price);
       const result={id,price};
-      if(id==='refresh')this.refreshMissions(guild,user);else
       if(id==='vault'){w.vaults++;result.limit=this.bankLimit(w);}
       else if(id==='box')Object.assign(result,this.openBox(w));
       else result.until=this.givePower(guild,user,id);
+      if(POWERS[id].week)this.countWeekly(guild,user,'buy:'+id);
       this.special.spend(w,price,id);
       this.save(w);result.cash=w.cash;return result;
     });
@@ -516,11 +546,13 @@ class Economy{
     const B=RULES.box,rare=this.random(B.rare)===B.rare-1,roll=this.random(100);
     if(rare&&!this.hasPower(w.guild,w.user,'luck'))return {prize:'power',power:'luck',until:this.givePower(w.guild,w.user,'luck')};
     if(roll<B.nothing)return {prize:'nothing'};
-    if(roll<B.nothing+B.power){
-      const power=BOX_POWERS[this.random(BOX_POWERS.length)];
+    // O poder da caixa não conta na semana, mas não passa do máximo que dá para juntar. Sem espaço, vêm mimos.
+    const options=BOX_POWERS.filter(id=>!this.full(w.guild,w.user,id));
+    if(roll<B.nothing+B.power&&options.length){
+      const power=options[this.random(options.length)];
       return {prize:'power',power,until:this.givePower(w.guild,w.user,power)};
     }
-    const coins=roll<B.nothing+B.power+B.jackpot?B.jackpotPrize:this.random(B.min,B.max+1);
+    const coins=roll>=B.nothing+B.power&&roll<B.nothing+B.power+B.jackpot?B.jackpotPrize:this.random(B.min,B.max+1);
     w.cash+=coins;return {prize:'coins',coins};
   }
 
@@ -715,6 +747,7 @@ class Economy{
       }
       await this.special.sweep(client);
       this.sql('DELETE FROM mission WHERE day<?').run(dayOf(now)-1);
+      this.sql('DELETE FROM weekly WHERE week<?').run(weekOf(now));
       for(const row of this.sql('SELECT * FROM role_grant WHERE until<=?').all(now)){
         const guild=client.guilds.cache.get(row.guild);
         if(!guild||guild.available===false)continue;
