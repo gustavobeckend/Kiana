@@ -71,7 +71,7 @@ const categories=[
   ]}
 ];
 function commandSyntax(item,clientLocale){
-  const lang=clientLocale==='pt-BR'?'pt':clientLocale==='es-ES'?'es':'en';
+  const lang=clientLocale==='pt-BR'?'pt':clientLocale?.startsWith('es')?'es':'en';
   const name=item[lang==='pt'?2:lang==='es'?3:4];
   const option=item[5];
   const kind=lang==='en'?'type':'tipo',user=lang==='en'?'user':'usuario',channel=lang==='en'?'channel':'canal';
