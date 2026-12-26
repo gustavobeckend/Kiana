@@ -137,7 +137,7 @@ class CardTables{
   outcome(game,id){
     const {say,money}=this.kit.tools(game.guild),r=game.result.get(id),net=r.pay+r.back-game.amount;
     return (net>0?say('ganhou {money}',{money:money(net)}):net?say('perdeu {money}',{money:money(-net)}):say('empatou e recebeu a aposta de volta'))
-      +(r.back?'\n'+this.kit.icon('pata')+say('O Pé de coelho devolveu {money}.',{money:money(r.back)}):'');
+      +this.kit.luckLine(game.guild,r);
   }
   async table(game){
     const {t,say,money}=this.kit.tools(game.guild),{text,line,row,button,card,icon,when}=this.kit,files=[],id=action=>'mesa:'+game.id+':'+action;
