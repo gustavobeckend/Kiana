@@ -206,6 +206,70 @@ test('emojis: cadastra só os que faltam, um que falha não derruba o resto, e a
   const source=fs.readFileSync(path.join(__dirname,'..','src','economy-ui.js'),'utf8');
   for(const name of [...source.matchAll(/(?:icon|arrow)\('(\w+)'/g)].map(m=>m[1]).concat(Object.values({...POWER_TEXT,...MISSION_TEXT}).map(p=>p[0])))assert.ok(ICONS.includes(name),name);
 });
+test('jogos: caça-níquel e roleta pagam o combinado, e a aposta de mesa fica guardada',()=>{
+  give('a',1000);const step=()=>{now+=6000;};
+  rolls=[0,0,0];assert.equal(eco.slots('1','a',10).pay,200);step();rolls=[2,2,2];assert.equal(eco.slots('1','a',10).pay,80);step();
+  rolls=[1,2,1];assert.equal(eco.slots('1','a',10).pay,15);step();rolls=[1,2,3];assert.equal(eco.slots('1','a',10).pay,0);refuses(()=>eco.slots('1','a',10),/segundos/);step();
+  assert.equal(cash('a'),1000+190+70+5-10);
+  const spin=(pick,n)=>{step();rolls=[n];return eco.roulette('1','a',10,pick).pay;};
+  assert.deepEqual([spin('17',17),spin('17',18),spin('0',0),spin('red',1),spin('red',2),spin('black',2),spin('even',4),spin('odd',4),spin('low',18),spin('high',18),spin('even',0),spin('low',0),spin('black',0)],[360,0,360,20,0,20,20,0,20,0,0,0,0]);
+  step();for(const pick of ['37','constructor','','-1'])refuses(()=>eco.roulette('1','a',10,pick),/só um/);
+  // O retorno da máquina, em todas as combinações, fica abaixo do que se aposta.
+  const S=RULES.slots,k=S.symbols.length;assert.ok((S.jackpot+S.three*(k-1)+S.two*3*k*(k-1))/k**3<.95);
+  give('a',100);eco.stake('1','a',60);assert.equal(cash('a'),40);refuses(()=>eco.stake('1','a',10),/mesa/);refuses(()=>eco.stake('1','b',10),/só tem/);
+  eco.givePower('1','a','luck');assert.deepEqual(eco.settle('1',new Map([['a',0]])).get('a'),{pay:0,back:30});assert.equal(cash('a'),70);assert.ok(!eco.hasPower('1','a','luck'));
+  eco.stake('1','a',70);eco.start({guilds:{cache:new Collection()}});eco.stop();assert.equal(cash('a'),70);eco.refund('1','a');assert.equal(cash('a'),70);
+});
+test('21: pontos, ás, e 21 de primeira',()=>{
+  const {points,natural,strength,deck}=require('../src/cards');
+  assert.equal(points([12,12+13]),12);assert.equal(points([12,11]),21);assert.equal(points([12,11,10]),21);assert.equal(points([9,10,0]),22);
+  assert.ok(natural([12,8]));assert.ok(!natural([5,5+13,5+26]));assert.ok(strength([12,8])>strength([5,18,31]));assert.equal(strength([9,10,0]),0);
+  assert.equal(new Set(deck(n=>Math.floor(Math.random()*n))).size,52);
+});
+function table(images=async()=>Buffer.from('x')){
+  const ui=new EconomyUI(eco,store,{image:images,wheel:images}),seen={};
+  const act=(kind,m,data)=>{const x=interaction(kind,m,data);x.i.deferReply=async()=>{x.i.deferred=true;};x.i.webhook={editMessage:async(id,p)=>{x.sent.push(['private',p]);}};
+    const f=x.i.followUp;x.i.followUp=async p=>{assert.ok(x.i.deferred||x.i.replied,'followUp antes da confirmação');await f(p);return {id:'m'};};return x;};
+  return {ui,act,open:async(m,valor)=>{const x=act('slash',m,{commandName:'21',valor});await ui.handle(x.i);seen.game=[...ui.tables.games.values()][0];return x;},
+    press:async(m,action)=>{const x=act('button',m,{customId:'eco:mesa:'+seen.game.id+':'+action});await ui.handle(x.i);await seen.game.queue;await seen.game.delivery;await new Promise(setImmediate);await new Promise(setImmediate);return x;},seen};
+}
+test('21 contra a Kiana: cartas só para a pessoa, pedir, parar e pagar',async()=>{
+  const a=member('a'),b=member('b');give('a',500);give('b',500);const T=table(),x=await T.open(a,100);
+  assert.equal(cash('a'),400);assert.equal(x.sent[0][1].flags&64,0);validate(x.sent[0][1].components);
+  assert.match(validate((await T.press(b,'start')).sent[0][1].components),/não está/);
+  await T.press(a,'start');const game=T.seen.game;
+  const mine=x.sent.find(s=>s[0]==='followUp');assert.equal(mine[1].flags&64,64);assert.match(validate(mine[1].components),/Suas cartas/);
+  assert.equal((await T.press(a,'hand')).sent.at(-1)[1].files.length,1);
+  game.players[0].hand=[8,3];game.kiana=[8,7];game.deck=[5,0];await T.press(a,'hit');assert.equal(game.state,'playing');assert.match(validate(x.sent.at(-1)[1].components),/\*\*17\*\*/);
+  game.players[0].hand=[8,9];await T.press(a,'stand');assert.equal(game.state,'done');assert.equal(cash('a'),600);
+  assert.match(validate(x.sent.filter(s=>s[0]==='private').at(-1)[1].components),/ganhou/);assert.match(validate(x.sent.filter(s=>s[0]==='editReply').at(-1)[1].components),/Kiana/);
+  assert.match(validate((await T.press(a,'hit')).sent[0][1].components),/já acabou/);assert.equal(T.ui.tables.games.size,0);
+});
+test('21 em grupo: a melhor mão leva tudo, empate divide, todos estourando devolve, e sair devolve',async()=>{
+  const list=['a','b','c'].map(id=>member(id)),[a,b,c]=list;
+  const round=async hands=>{
+    for(const m of list)give(m.id,100);const T=table(async()=>{throw new Error('sem imagem');}),error=console.error;console.error=()=>{};
+    try{
+      await T.open(a,50);await T.press(b,'join');await T.press(c,'join');assert.match(validate((await T.press(b,'join')).sent[0][1].components),/já está/);await T.press(a,'start');
+      const game=T.seen.game;assert.equal(game.kiana,null);game.players.forEach((p,n)=>{p.hand=hands[n];p.done=false;});
+      for(const m of list)await T.press(m,'stand');assert.equal(game.state,'done');
+    }finally{console.error=error;}
+    return list.map(m=>cash(m.id));
+  };
+  assert.deepEqual(await round([[8,9],[8,6],[8,5]]),[200,50,50]);
+  assert.deepEqual(await round([[8,9],[21,22],[8,5]]),[125,125,50]);
+  assert.deepEqual(await round([[8,9,3],[8,9,4],[8,9,5]]),[100,100,100]);
+  const T=table();for(const m of list)give(m.id,100);await T.open(a,50);await T.press(b,'join');assert.equal(cash('b'),50);await T.press(b,'leave');assert.equal(cash('b'),100);await T.press(a,'leave');assert.equal(cash('a'),100);assert.equal(T.ui.tables.games.size,0);
+  const many=['a','b','c','d','e'].map(id=>member(id));for(const m of many)give(m.id,100);const F=table();const x=await F.open(many[0],10);for(const m of many.slice(1))await F.press(m,'join');
+  assert.equal(F.seen.game.state,'playing');for(const p of F.seen.game.players)p.done=true;F.ui.tables.check(F.seen.game);await F.seen.game.queue;const last=x.sent.filter(s=>s[0]==='editReply').at(-1)[1];validate(last.components);assert.equal(last.files.length,5);
+});
+test('roleta e caça-níquel nas telas: pedido inválido explica, e só quem apostou repete',async()=>{
+  const a=member('a');give('a',500);const {ui,act}=table(),run=async(kind,m,data)=>{const x=act(kind,m,data);await ui.handle(x.i);return x.sent;};
+  assert.match(validate((await run('slash',a,{commandName:'roleta',valor:10}))[0][1].components),/só um/);assert.match(validate((await run('slash',a,{commandName:'roleta',valor:10,aposta:'red',numero:3}))[0][1].components),/só um/);
+  rolls=[3];const sent=await run('slash',a,{commandName:'roleta',valor:10,aposta:'red'});assert.match(validate(sent[0][1].components),/3 vermelho[^]*ganhou/);const again=sent[0][1].components.flatMap(flat).find(c=>c.custom_id).custom_id;
+  now+=6000;assert.equal((await run('button',member('b'),{customId:again})).length,0);rolls=[0];assert.match(validate((await run('button',a,{customId:again}))[0][1].components),/perdeu/);
+  now+=6000;rolls=[1,1,1];const spin=await run('slash',a,{commandName:'slots',valor:10});assert.equal(spin[0][1].flags&64,0);assert.match(validate(spin[0][1].components),/Caça-níquel/);assert.equal(cash('a'),570);
+});
 test('telas respeitam os limites do Discord e os textos têm tradução',async()=>{
   const ui=new EconomyUI(eco,store),long='*'.repeat(60),desc='_'.repeat(200);
   setup({jobs:Array.from({length:25},(_,n)=>job('Emprego comprido '+n,'work',{open:true,canRob:true}))});
@@ -218,9 +282,9 @@ test('telas respeitam os limites do Discord e os textos têm tradução',async()
     for(const m of [a,buyer])for(const c of [ui.bank('1',m),ui.shop('1',m),ui.shop('1',m,'powers'),ui.shop('1',m,'items',2),ui.shop('1',m,'items',99),ui.missions('1',m),ui.jobs('1',m),ui.bag('1',m),ui.selling('1',m)])texts[lang].push(validate(c));
   }
   assert.match(texts.en[0],/Wallet/);assert.doesNotMatch(texts.en.join('\n'),/Carteira|Missões|Poderes|Vendido por|Ninguém/);
-  const source=['economy.js','economy-ui.js'].map(f=>fs.readFileSync(path.join(__dirname,'..','src',f),'utf8')).join('\n');
+  const source=['economy.js','economy-ui.js','card-tables.js'].map(f=>fs.readFileSync(path.join(__dirname,'..','src',f),'utf8')).join('\n');
   const {translator}=require('../src/i18n'),used=[...source.matchAll(/(?:fail|\bt|say|EconomyError)\((?:[^()']*\?)?'([^']{3,})'(?::'([^']{3,})')?/g)].flatMap(m=>[m[1],m[2]]).filter(Boolean);
-  assert.ok(used.length>80);for(const key of [...used,...Object.values(POWER_TEXT).flatMap(p=>p.slice(1)),...Object.values(MISSION_TEXT).map(p=>p[1])])assert.ok(dict[key]||translator('en')(key)!==key,'sem tradução: '+key);
+  assert.ok(used.length>80);for(const key of [...used,...Object.values(POWER_TEXT).flatMap(p=>p.slice(1)),...Object.values(MISSION_TEXT).map(p=>p[1]),...require('../src/cards').SUITS,'vermelho','preto'])assert.ok(dict[key]||translator('en')(key)!==key,'sem tradução: '+key);
   for(const [key,{en,es}] of Object.entries(dict))for(const other of [en,es])assert.deepEqual((other.match(/\{\w+\}/g)||[]).sort(),(key.match(/\{\w+\}/g)||[]).sort(),key);
 });
 test('comandos: /daily público, /banco privado, /pay avisa só quem recebe, e erro explica',async()=>{
