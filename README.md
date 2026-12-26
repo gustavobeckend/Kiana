@@ -58,7 +58,7 @@ Os botões **Anterior** e **Próxima** trocam a página de qualquer leaderboard.
 
 ## Economia
 
-Vem desligada; um administrador liga no Duality, na página Economia. A moeda é o **Mimo**, e a Kiana cadastra o emoji dela (`assets/economy/mimo.png`) e os ícones das telas (`assets/economy/icons`) na própria aplicação ao iniciar. Os saldos são por servidor e ficam em `data/economy.sqlite`.
+Vem desligada; um administrador liga no Duality, na página Economia. A moeda é o **Mimo**, e a Kiana cadastra o emoji dela (`assets/economy/mimo.png`) e os ícones das telas (`assets/economy/icons`) na própria aplicação ao iniciar, e troca sozinha o emoji de um PNG que mudou. Os saldos são por servidor e ficam em `data/economy.sqlite`.
 
 - **Ganhar:** 1 a 3 por mensagem (uma por minuto), 1 por minuto em call com mais alguém, `/daily` (100 a 200), 20 × o nível alcançado, três missões por dia, salário do emprego, rendimento do banco (0,5% ao dia), `/pay`, `/apostar` e `/roubar`.
 - **Perder:** compras, apostas, `/pay`, roubo e bomba (5% da carteira, até 500). O banco nunca é roubado, e guarda 5.000, mais 5.000 por Cofre maior.

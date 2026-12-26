@@ -1,5 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
+const {createHash}=require('node:crypto');
 const {SlashCommandBuilder,MessageFlags,ModalBuilder,TextInputBuilder,TextInputStyle,ActionRowBuilder,escapeMarkdown}=require('discord.js');
 const {translator,locale,localizations}=require('./i18n');
 const {EconomyError,RULES}=require('./economy');
@@ -51,19 +52,42 @@ const commands=[
     .addIntegerOption(o=>opt(o,'dias','days','dias','Por quantos dias o cargo vale. Vazio: para sempre','How many days the role lasts. Empty: forever','Cuántos días dura el rol. Vacío: para siempre').setMinValue(1).setMaxValue(365))
 ];
 
-// Os emojis pertencem à aplicação da Kiana, então aparecem em qualquer servidor. Ela só cadastra os que faltam:
-// para trocar um desenho já cadastrado, apague o emoji antigo no portal do Discord e reinicie.
+// Os emojis pertencem à aplicação da Kiana, então aparecem em qualquer servidor. Ao iniciar, ela cadastra os que faltam
+// e troca os que mudaram de desenho: basta trocar o PNG. O arquivo de estado guarda qual desenho cada emoji tem.
 const ASSETS=path.join(__dirname,'..','assets','economy');
-const COIN={name:'mimo',file:path.join(ASSETS,'mimo.png'),fallback:'🎁'};
+const COIN={name:'mimo',fallback:'🎁'};
 const ICONS=['loja','bomba','xp','escudo','raio','pata','cofre','caixa','banco','conversa','call','calendario','estrela','missao','feito','emprego','mochila','banca','aposta','coracao','roubo','cartas','slots','roleta','voltar','avancar'];
 let coinId=null;
 const iconIds=new Map();
-async function loadEmojis(client){
-  const found=new Map([...(await client.application.emojis.fetch()).values()].map(e=>[e.name,e.id]));
-  const id=async(name,file)=>found.get(name)||(await client.application.emojis.create({attachment:fs.readFileSync(file),name})).id;
-  coinId=await id(COIN.name,COIN.file);
-  // Um ícone que falha não impede os outros; sem ele, a tela mostra só o texto.
-  for(const name of ICONS)try{iconIds.set(name,await id('eco_'+name,path.join(ASSETS,'icons',name+'.png')));}catch(error){console.error('Emoji '+name+' indisponível:',error.message);}
+const EMOJI_STATE=path.join(__dirname,'..','data','emojis.json');
+function readState(file){try{const state=JSON.parse(fs.readFileSync(file,'utf8'));return state&&typeof state==='object'?state:{};}catch{return {};}}
+async function loadEmojis(client,{assets=ASSETS,file=EMOJI_STATE}={}){
+  const api=client.application.emojis,found=new Map([...(await api.fetch()).values()].map(e=>[e.name,e.id])),state=readState(file);
+  const remember=(name,hash)=>{state[name]=hash;fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(state));fs.renameSync(file+'.tmp',file);};
+  const load=async(name,image)=>{
+    const attachment=fs.readFileSync(image),hash=createHash('sha256').update(attachment).digest('hex'),old=name+'_old';
+    // Sobra de uma troca interrompida: se o novo não chegou a existir, o antigo volta a valer.
+    if(found.has(old)){
+      if(found.has(name))await api.delete(found.get(old));
+      else{await api.edit(found.get(old),{name});found.set(name,found.get(old));}
+    }
+    const id=found.get(name);
+    // Sem registro, o emoji veio de uma versão anterior a este controle, com o mesmo desenho.
+    if(id&&(!state[name]||state[name]===hash)){if(!state[name])remember(name,hash);return id;}
+    if(!id){const made=await api.create({attachment,name});remember(name,hash);return made.id;}
+    // O antigo só é apagado depois que o novo existe.
+    await api.edit(id,{name:old});
+    let made;
+    try{made=await api.create({attachment,name});}
+    catch(error){await api.edit(id,{name});console.error('Emoji '+name+' continua com o desenho antigo:',error.message);return id;}
+    remember(name,hash);
+    await api.delete(id).catch(error=>console.error('Emoji antigo '+name+' não foi apagado:',error.message));
+    return made.id;
+  };
+  // Um emoji que falha não impede os outros; sem o ícone, a tela mostra só o texto.
+  const attempt=async(name,image,use)=>{try{use(await load(name,image));}catch(error){console.error('Emoji '+name+' indisponível:',error.message);}};
+  await attempt(COIN.name,path.join(assets,'mimo.png'),id=>{coinId=id;});
+  for(const name of ICONS)await attempt('eco_'+name,path.join(assets,'icons',name+'.png'),id=>iconIds.set(name,id));
 }
 const icon=name=>iconIds.has(name)?'<:eco_'+name+':'+iconIds.get(name)+'> ':'';
 const arrow=(name,fallback)=>iconIds.has(name)?{label:undefined,emoji:{id:iconIds.get(name),name:'eco_'+name}}:{label:fallback};
