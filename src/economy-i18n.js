@@ -12,7 +12,7 @@ const rows=[
 ['Armadilha','Trap','Trampa'],
 ['O próximo que falhar ao te roubar paga multa em dobro para você.','The next person who fails to rob you pays you a double fine.','El próximo que falle al robarte te paga el doble de multa.'],
 ['Hora extra','Overtime','Horas extra'],
-['Seu salário vem em dobro por 24 horas, até 1.000 a mais.','Your salary is doubled for 24 hours, up to 1,000 extra.','Tu salario se duplica por 24 horas, hasta 1.000 más.'],
+['Seu salário vem em dobro por 24 horas, até 2.000 a mais.','Your salary is doubled for 24 hours, up to 2,000 extra.','Tu salario se duplica por 24 horas, hasta 2.000 más.'],
 ['Seguro de bomba','Bomb insurance','Seguro de bomba'],
 ['Na próxima bomba, você não perde mimos.','On the next bomb, you lose no mimos.','En la próxima bomba, no pierdes mimos.'],
 ['Refresh de missão','Mission refresh','Refresh de misión'],
