@@ -48,8 +48,8 @@ test('ajuda abre nas novidades, com comandos e textos no idioma do servidor',()=
   const text=(lang,locale)=>helpComponents({lang},'1','a',0,locale,1)[0].components.map(x=>x.content||'').join('\n');
   const pt=text('pt-br','pt-BR');
   assert.match(pt,/^# Novidades/);
-  for(const name of ['perfil','site','loja','banco','emprego'])assert.ok(pt.includes('`/'+name+'`'),name);
-  assert.match(text('en','en-US'),/# What's new[^]*`\/profile`/);
+  for(const name of ['missoes','site','loja','banco','emprego'])assert.ok(pt.includes('`/'+name+'`'),name);
+  assert.match(text('en','en-US'),/# What's new[^]*`\/missions`/);
   for(const lang of ['en','es'])for(const [title,description] of categories[0].news){
     if(title!=='Editar perfil'||lang==='en')assert.ok(!text(lang,'en-US').includes('## '+title+'\n'),lang+': '+title);
     assert.ok(!text(lang,'en-US').includes(description),lang+': '+description);
