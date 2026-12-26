@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path');
 const {createHash}=require('node:crypto');
 const {SlashCommandBuilder,MessageFlags,ModalBuilder,TextInputBuilder,TextInputStyle,ActionRowBuilder,escapeMarkdown}=require('discord.js');
 const {translator,locale,localizations}=require('./i18n');
-const {EconomyError,RULES}=require('./economy');
+const {EconomyError,RULES,POWERS}=require('./economy');
 const {siteUrl}=require('./site');
 const {CardTables}=require('./card-tables');
 const {colorOf,handImage,wheelImage}=require('./cards');
@@ -14,11 +14,11 @@ const POWER_TEXT={
   shield:['escudo','Escudo contra roubo','Ninguém te rouba por 12 horas.'],
   daily:['raio','Daily turbinado','O /daily rende o dobro por 3 dias.'],
   luck:['pata','Pé de coelho','Na próxima aposta, o lucro vem 1,5 vez maior se ganhar, e 35% da aposta volta se perder.'],
-  glove:['luva','Luva de ladrão','A chance do seu próximo roubo sobe de 50% para 75%.'],
-  trap:['armadilha','Armadilha','O próximo que falhar ao te roubar paga multa em dobro para você.'],
+  glove:['luva','Luva de ladrão','Seu próximo roubo tem 95% de chance e leva até 2.000.'],
+  trap:['armadilha','Armadilha','O próximo que falhar ao te roubar paga multa tripla para você.'],
   overtime:['relogio','Hora extra','Seu salário vem em dobro por 24 horas, até 2.000 a mais.'],
-  insurance:['seguro','Seguro de bomba','Na próxima bomba, você não perde mimos.'],
-  refresh:['refresh','Refresh de missão','Troca suas três missões de hoje por outras. Uma vez por dia.'],
+  insurance:['seguro','Seguro de bomba','Nas próximas 3 bombas, você não perde mimos.'],
+  refresh:['refresh','Refresh de missão','Troca suas três missões de hoje por outras que pagam o dobro. Uma vez por dia.'],
   vault:['cofre','Cofre maior','Seu banco guarda mais 5.000 para sempre.'],
   box:['caixa','Caixa surpresa','Pode vir mimos, um poder ou nada.']
 };
@@ -159,14 +159,14 @@ class EconomyUI{
     if(r.id==='box')return icon('caixa')+(r.prize==='nothing'?t('A caixa estava vazia. Mais sorte na próxima!'):r.prize==='coins'?say('A caixa tinha {money}!',{money:money(r.coins)}):say('A caixa tinha {name}!',{name:'**'+this.powerName(t,r.power)+'**'}));
     if(r.id==='vault')return icon('cofre')+say('Seu banco agora guarda até {n}.',{n:r.limit});
     if(r.id==='refresh')return icon('refresh')+t('Missões trocadas. Veja as novas em /missoes.');
-    if(STORED_TEXT[r.id])return say('{name} guardado: {next}.',{name:'**'+this.powerName(t,r.id)+'**',next:t(STORED_TEXT[r.id])});
+    if(STORED_TEXT[r.id])return say('{name} guardado: {next}.',{name:'**'+this.powerName(t,r.id)+'**',next:this.storedText(guildId,r.id,POWERS[r.id].uses)});
     return say('{name} vale até {when}.',{name:'**'+this.powerName(t,r.id)+'**',when:when(r.until,'f')});
   }
   missions(guildId,member){
-    const {t,n,say,money}=this.tools(guildId),{list,all,reset}=this.economy.missions(guildId,member.id);
+    const {t,n,say,money}=this.tools(guildId),{list,all,reset,reward,bonus}=this.economy.missions(guildId,member.id);
     return card(text('## '+icon('missao')+t('Missões de hoje')),line(),
-      list.map(m=>text((m.progress>=m.goal?icon('feito')+'~~':icon(MISSION_TEXT[m.kind][0])+'**')+say(MISSION_TEXT[m.kind][1],{n:m.goal})+(m.progress>=m.goal?'~~':'**')+'\n-# '+n(m.progress)+' / '+n(m.goal)+' · +'+n(RULES.missions.reward)+' '+coin())),line(),
-      text((all?icon('feito'):'')+say('Complete todas e ganhe mais {money}.',{money:money(RULES.missions.bonus)})+'\n-# '+say('Novas missões {when}.',{when:when(reset)})),
+      list.map(m=>text((m.progress>=m.goal?icon('feito')+'~~':icon(MISSION_TEXT[m.kind][0])+'**')+say(MISSION_TEXT[m.kind][1],{n:m.goal})+(m.progress>=m.goal?'~~':'**')+'\n-# '+n(m.progress)+' / '+n(m.goal)+' · +'+n(reward)+' '+coin())),line(),
+      text((all?icon('feito'):'')+say('Complete todas e ganhe mais {money}.',{money:money(bonus)})+'\n-# '+say('Novas missões {when}.',{when:when(reset)})),
       row(button('bank',t('Banco')),button('shop:roles:0',t('Loja'))));
   }
   wage(guildId,job){const {say}=this.tools(guildId);return job.pay==='fixed'?say(PAY_TEXT[job.every],{n:job.amount})+' '+coin():say(PERCENT_TEXT[job.every],{n:job.amount})+' '+this.tools(guildId).t('do que você tem');}
@@ -185,7 +185,7 @@ class EconomyUI{
     const grouped=new Map();for(const item of items){const key=JSON.stringify([item.name,item.description,item.seller]);grouped.set(key,{...item,count:(grouped.get(key)?.count||0)+1});}
     const shown=[...grouped.values()].slice(0,15);
     return card(text('## '+icon('mochila')+t('Inventário')),notice&&text(notice),line(),
-      text('**'+t('Poderes')+'**\n'+(powers.map(p=>this.powerName(t,p.power)+' · '+(STORED_TEXT[p.power]?t(STORED_TEXT[p.power]):say('acaba {when}',{when:when(p.until)}))).join('\n')||t('Nenhum poder ativo.'))),
+      text('**'+t('Poderes')+'**\n'+(powers.map(p=>this.powerName(t,p.power)+' · '+(STORED_TEXT[p.power]?this.storedText(guildId,p.power,e.usesLeft(guildId,member.id,p.power)):say('acaba {when}',{when:when(p.until)}))).join('\n')||t('Nenhum poder ativo.'))),
       text('**'+t('Itens')+'**\n'+(shown.map(x=>safe(x.name)+(x.count>1?' ×'+x.count:'')+(x.description?'\n-# '+safe(x.description):'')).join('\n')||t('Nenhum item.'))),
       shown.length>0&&row({type:3,custom_id:PREFIX+'use',placeholder:t('Usar um item'),options:shown.map(x=>({label:x.name,value:String(x.id)}))}),
       row(button('bank',t('Banco')),button('shop:powers:0',t('Loja'))));
@@ -195,6 +195,10 @@ class EconomyUI{
     return card(text('## '+icon('banca')+t('Sua banca')),notice&&text(notice),line(),
       text(items.map(x=>(x.role?'<@&'+x.role+'>':'**'+safe(x.name)+'**')+' · '+n(x.price)+' '+coin()+(x.stock===null?'':' · '+t('estoque')+' '+n(x.stock))).join('\n')||t('Você não está vendendo nada. Use /vender com nome e preço.')),
       items.length>0&&row({type:3,custom_id:PREFIX+'unsell',placeholder:t('Tirar da loja'),options:items.map(x=>({label:x.name,value:String(x.id)}))}));
+  }
+  storedText(guildId,power,n){
+    const {t,say}=this.tools(guildId);
+    return n>1?say('próximas {n} bombas',{n}):t(STORED_TEXT[power]);
   }
   numbers(list){return list.map(n=>'`'+String(n).padStart(2,'0')+'`').join(' ');}
   lottery(guildId,member,notice){
@@ -297,7 +301,7 @@ class EconomyUI{
       case 'loteria':return show(this.lottery(g,member));
       case 'daily':{
         const r=e.daily(g,member.id,member);
-        return open(card(text('## '+icon('calendario')+t('Prêmio diário')),text(say('<@{user}> ganhou {money}!',{user:member.id,money:money(r.amount)})+(r.boosted?' '+t('Em dobro, com o Daily turbinado.'):'')+'\n-# '+say(r.streak===1?'{n} dia seguido. Volte amanhã para ganhar {next}.':'{n} dias seguidos. Volte amanhã para ganhar {next}.',{n:r.streak,next:r.next}))));
+        return open(card(text('## '+icon('calendario')+t('Prêmio diário')),text(say('<@{user}> ganhou {money}!',{user:member.id,money:money(r.amount)})+(r.boosted?' '+t('Em dobro, com o Daily turbinado.'):''))));
       }
       case 'pay':{
         const to=await person(),amount=e.pay(g,member.id,to,i.options.getInteger('valor',true),member);
@@ -316,7 +320,7 @@ class EconomyUI{
       }
       case 'roubar':{
         const victim=await person(),r=e.rob(g,member,victim);
-        return open(card(text('## '+icon('roubo')+t(r.won?'Roubo!':'Pego no flagra!')),text(say(r.won?'<@{from}> roubou {money} de <@{to}>.':'<@{from}> tentou roubar <@{to}> e pagou {money} de multa para a vítima.',{from:member.id,to:victim,money:money(r.amount)})+(r.trapped?'\n'+icon('armadilha')+t('Caiu na Armadilha: multa em dobro.'):'')+(r.won?'\n-# '+t('No banco, ninguém rouba.'):''))),{parse:[],users:[victim]});
+        return open(card(text('## '+icon('roubo')+t(r.won?'Roubo!':'Pego no flagra!')),text(say(r.won?'<@{from}> roubou {money} de <@{to}>.':'<@{from}> tentou roubar <@{to}> e pagou {money} de multa para a vítima.',{from:member.id,to:victim,money:money(r.amount)})+(r.trapped?'\n'+icon('armadilha')+t('Caiu na Armadilha: multa tripla.'):'')+(r.won?'\n-# '+t('No banco, ninguém rouba.'):''))),{parse:[],users:[victim]});
       }
       case 'vender':{
         if(!e.isMerchant(g,member))throw new EconomyError('Só quem tem o cargo de mercador pode vender. Peça a um administrador.');

@@ -46,13 +46,15 @@ test('call paga por minuto só com companhia, fora do AFK',()=>{
   state('b','v1');state('c','afk');state('d','afk');state('e','v2');state('f','v2',{deaf:true});eco.voiceMinute(guild);
   assert.deepEqual(['a','b','c','d','e','f'].map(cash),[1,1,0,0,0,0]);
 });
-test('daily cresce com dias seguidos, vira à meia-noite de Brasília e recomeça depois de uma falta',()=>{
-  const claim=()=>eco.daily('1','a').amount;
-  assert.equal(claim(),100);refuses(claim,/já pegou/);
-  now+=DAY;assert.equal(claim(),110);
-  now+=2*DAY;assert.equal(claim(),100);
-  for(let i=0;i<15;i++){now+=DAY;claim();}
-  now+=DAY;assert.equal(claim(),RULES.daily.max);
+test('daily: sorteio de 200 a 5.800, mais raro quanto maior, uma vez por dia de Brasília',()=>{
+  const D=RULES.daily,claim=(...r)=>{rolls=r;return eco.daily('1','a').amount;};
+  assert.equal(claim(0,200),200);refuses(claim,/já pegou/);
+  for(const [roll,value] of [[699,400],[700,401],[899,800],[900,801],[980,2001],[997,4001],[999,5800]]){now+=DAY;assert.equal(claim(roll,value),value);}
+  eco.givePower('1','a','daily');now+=DAY;assert.equal(claim(0,300),600);
+  assert.equal(D.reduce((n,x)=>n+x.chance,0),1000);assert.deepEqual([D[0].min,D.at(-1).max],[200,5800]);
+  for(let n=1;n<D.length;n++){assert.equal(D[n].min,D[n-1].max+1);assert.ok(D[n].chance/(D[n].max-D[n].min+1)<D[n-1].chance/(D[n-1].max-D[n-1].min+1));}
+  // Turbinado: nem com quatro prêmios em três dias dá lucro garantido.
+  assert.ok(4*D.reduce((n,x)=>n+x.chance*(x.min+x.max)/2000,0)<=POWERS.daily.price);
   assert.equal(dayOf(Date.parse('2026-01-02T02:59:59Z'))+1,dayOf(Date.parse('2026-01-02T03:00:00Z')));
 });
 test('banco: limite, cofre maior e rendimento por tempo exato',()=>{
@@ -268,24 +270,25 @@ test('cargos de apostador: falha ao entregar não derruba o jogo, e a próxima a
 test('Pé de coelho: o preço salvo antigo sobe uma vez, e o novo não dá lucro garantido',async()=>{
   const price=()=>eco.power('1','luck').price,client={guilds:{cache:new Collection([['1',guild],['2',{}]])}},boot=()=>{eco.start(client);eco.stop();};
   assert.equal(price(),24000);setup({powers:{luck:{on:false,price:300}}});assert.equal(price(),300);boot();assert.equal(price(),24000);assert.equal(eco.power('1','luck').on,false);
-  setup({luckRepriced:true,pricesRevised:undefined,powers:{shield:{on:true,price:400},daily:{on:true,price:750},box:{on:true,price:250},luck:{on:true,price:900}}});boot();assert.deepEqual(['shield','daily','box','luck'].map(id=>eco.power('1',id).price),[1000,750,300,900]);
+  setup({luckRepriced:true,pricesRevised:undefined,dailyRepriced:undefined,powers:{shield:{on:true,price:400},daily:{on:true,price:500},box:{on:true,price:250},luck:{on:true,price:900}}});boot();assert.deepEqual(['shield','daily','box','luck'].map(id=>eco.power('1',id).price),[1000,2100,300,900]);
   setup({luckRepriced:true,pricesRevised:true,itemsRepriced:undefined,powers:{glove:{on:true,price:400},trap:{on:true,price:350}}});boot();assert.deepEqual(['glove','trap'].map(id=>eco.power('1',id).price),[800,350]);boot();assert.equal(eco.power('1','trap').price,350);
   assert.equal(store.get('2').economy,undefined);
   const config=structuredClone(eco.describe(guild).config);config.powers.luck.price=900;await eco.configure(guild,config);boot();assert.equal(price(),900);
   // Melhor caso: um número na roleta com a maior aposta.
   const bet=30000,L=RULES.luck,gain=(35*bet*(1+L.bonus/100)-36*(bet-Math.min(L.backMax,bet*L.back/100)))/37;assert.ok(gain>20000&&gain<POWERS.luck.price,String(gain));
 });
-test('itens novos: luva, armadilha, seguro e refresh valem uma vez',()=>{
+test('itens novos: luva, armadilha, seguro e refresh',()=>{
   setup({jobs:[job('l','thief',{canRob:true,amount:1,every:'day'})]});const t=member('t','thief'),v=member('v');give('t',10000);give('v',10000);const buy=(m,id)=>eco.buyPower('1',m.id,id,POWERS[id].price,m);
   refuses(()=>buy(v,'glove'),/profissão que rouba/);buy(t,'glove');refuses(()=>buy(t,'glove'),/já tem/);
-  give('t',10000);rolls=[74,10];let r=eco.rob('1',t,'v');assert.ok(r.won&&r.glove);assert.ok(!eco.hasPower('1','t','glove'));now+=4*HOUR;
+  give('t',10000);give('v',10000);rolls=[94,25];let r=eco.rob('1',t,'v');assert.ok(r.won&&r.glove);assert.equal(r.amount,2000);assert.ok(!eco.hasPower('1','t','glove'));now+=4*HOUR;
   rolls=[50];assert.equal(eco.rob('1',t,'v').won,false);now+=4*HOUR;
-  give('t',10000);give('v',10000);buy(v,'trap');const before=cash('v');rolls=[99];r=eco.rob('1',t,'v');assert.deepEqual([r.won,r.trapped,r.amount,cash('t'),cash('v')-before],[false,true,1000,9000,1000]);assert.ok(!eco.hasPower('1','v','trap'));
-  give('v',5000);buy(v,'insurance');give('v',5000);assert.deepEqual(eco.bomb('1','v'),{lost:0,insured:true});assert.equal(cash('v'),5000);assert.deepEqual(eco.bomb('1','v'),{lost:250,insured:false});
+  give('t',10000);give('v',10000);buy(v,'trap');const before=cash('v');rolls=[99];r=eco.rob('1',t,'v');assert.deepEqual([r.won,r.trapped,r.amount,cash('t'),cash('v')-before],[false,true,1500,8500,1500]);assert.ok(!eco.hasPower('1','v','trap'));
+  give('v',5000);buy(v,'insurance');give('v',5000);assert.match(validate(new EconomyUI(eco,store).bag('1',v)),/próximas 3 bombas/);for(let n=0;n<3;n++)assert.deepEqual(eco.bomb('1','v'),{lost:0,insured:true});assert.equal(cash('v'),5000);assert.deepEqual(eco.bomb('1','v'),{lost:250,insured:false});
+  const ui=new EconomyUI(eco,store);assert.match(ui.powerResult('1',{id:'insurance'}),/próximas 3 bombas/);assert.match(ui.powerResult('1',{id:'trap'}),/próxima tentativa/);
   const first=eco.missions('1','v').list,run=()=>{for(const m of eco.missions('1','v').list)eco.tx(()=>{const w=eco.wallet('1','v');for(let i=0;i<m.goal;i++)eco.advance(w,m.kind);eco.save(w);});};
   give('v',0);run();assert.equal(cash('v'),280);give('v',500);buy(v,'refresh');const second=eco.missions('1','v');assert.ok(!second.all&&second.list.every(m=>m.progress===0));assert.notDeepEqual(second.list.map(m=>m.kind+m.goal),first.map(m=>m.kind+m.goal));
   for(let n=0;n<2;n++)assert.notEqual(second.list[n].goal,first[n].goal);assert.ok(['deposit','bet'].includes(second.list[2].kind)&&second.list[2].kind!==first[2].kind);
-  give('v',500);refuses(()=>buy(v,'refresh'),/já trocou/);assert.equal(cash('v'),500);give('v',0);run();assert.equal(cash('v'),280);assert.deepEqual(eco.missions('1','t').list.map(m=>m.kind),first.map(m=>m.kind));
+  give('v',500);refuses(()=>buy(v,'refresh'),/já trocou/);assert.equal(cash('v'),500);give('v',0);run();assert.equal(cash('v'),560);assert.deepEqual(eco.missions('1','t').list.map(m=>m.kind),first.map(m=>m.kind));
 });
 test('Hora extra: dobra só o salário que vence nela, com teto, mesmo que a pessoa volte depois',async()=>{
   const client={guilds:{cache:new Collection([['1',guild]])}},a=member('a','work'),start=(amount,extra)=>{setup({jobs:[job('p','work',{amount,...extra})],interest:0});give('a',5000);eco.sql('DELETE FROM paycheck').run();eco.account('1','a',a);};
@@ -376,7 +379,7 @@ test('telas respeitam os limites do Discord e os textos têm tradução',async()
   assert.match(texts.en[0],/Wallet/);assert.doesNotMatch(texts.en.join('\n'),/Carteira|Missões|Poderes|Vendido por|Ninguém/);
   const source=['economy.js','economy-ui.js','card-tables.js'].map(f=>fs.readFileSync(path.join(__dirname,'..','src',f),'utf8')).join('\n');
   const {translator}=require('../src/i18n'),used=[...source.matchAll(/(?:fail|\bt|say|EconomyError)\((?:[^()']*\?)?'([^']{3,})'(?::'([^']{3,})')?/g)].flatMap(m=>[m[1],m[2]]).filter(Boolean);
-  assert.ok(used.length>80);for(const key of [...used,...Object.values(POWER_TEXT).flatMap(p=>p.slice(1)),...Object.values(MISSION_TEXT).map(p=>p[1]),...require('../src/cards').SUITS,'vermelho','preto','seu próximo roubo','próxima tentativa de te roubar','próxima bomba','próxima aposta','O Seguro de bomba protegeu seus mimos.'])assert.ok(dict[key]||translator('en')(key)!==key,'sem tradução: '+key);
+  assert.ok(used.length>80);for(const key of [...used,...Object.values(POWER_TEXT).flatMap(p=>p.slice(1)),...Object.values(MISSION_TEXT).map(p=>p[1]),...require('../src/cards').SUITS,'vermelho','preto','próximas {n} bombas','seu próximo roubo','próxima tentativa de te roubar','próxima bomba','próxima aposta','O Seguro de bomba protegeu seus mimos.'])assert.ok(dict[key]||translator('en')(key)!==key,'sem tradução: '+key);
   for(const [key,{en,es}] of Object.entries(dict))for(const other of [en,es])assert.deepEqual((other.match(/\{\w+\}/g)||[]).sort(),(key.match(/\{\w+\}/g)||[]).sort(),key);
 });
 test('comandos: /daily público, /banco privado, /pay avisa só quem recebe, e erro explica',async()=>{
