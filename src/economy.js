@@ -25,10 +25,14 @@ const RULES={
   // Prêmios em vezes a aposta. No longo prazo a máquina devolve cerca de 90%.
   slots:{symbols:['mimo','coracao','estrela','raio','pata','caixa'],jackpot:20,three:8,two:1.5},
   roulette:{number:36,even:2},
-  rob:{chance:50,min:10,max:25,cap:1000,victimMin:50,cooldown:HOUR,protection:3*HOUR,finePercent:10,fineMin:50,fineMax:500},
+  // Semanal, domingo às 20h de Brasília. O prêmio é o que foi pago nos bilhetes, mais o valor inicial. shares: % para quem acerta 3 e 4;
+  // quem acerta os 5 leva o resto, e sem ganhador ele acumula.
+  lottery:{price:100,pick:5,from:30,maxTickets:10,seed:5000,shares:{3:10,4:30}},
+  rob:{chance:50,gloveChance:75,trapFine:2,min:10,max:25,cap:1000,victimMin:50,cooldown:HOUR,protection:3*HOUR,finePercent:10,fineMin:50,fineMax:500},
   // Quem some do servidor deixa de acumular salário depois de 7 dias.
-  salary:{maxDays:7,percentCapPerDay:1000},
-  box:{nothing:30,power:20,jackpot:5,jackpotPrize:1000,min:50,max:400},
+  salary:{maxDays:7,percentCapPerDay:1000,overtimeCapPerDay:1000},
+  // rare: uma caixa em mil traz o Pé de coelho.
+  box:{rare:1000,nothing:30,power:20,jackpot:5,jackpotPrize:1000,min:50,max:400},
   missions:{reward:60,bonus:100},
   maxPrice:1000000,maxPay:1000000,merchantItems:10,serverItems:50
 };
@@ -42,18 +46,24 @@ const POWERS={
   // Vale para a próxima aposta, ganhando ou perdendo. Empate não gasta.
   // O preço cobre o ganho médio na maior aposta (cerca de 23.600, um número na roleta com 30.000).
   luck:{price:24000,ms:null},
+  // Só vale a pena para quem rouba ou é roubado de carteira cheia: a luva rende no máximo 375 por uso.
+  glove:{price:400,ms:null},
+  trap:{price:300,ms:null},
+  overtime:{price:500,ms:DAY},
+  insurance:{price:400,ms:null},
+  refresh:{price:200,instant:true},
   vault:{price:1500,instant:true},
   box:{price:300,instant:true}
 };
 const ROULETTE={red:n=>colorOf(n)==='red',black:n=>colorOf(n)==='black',even:n=>n%2===0,odd:n=>n%2===1,low:n=>n<19,high:n=>n>18};
 const OLD_PRICES={shield:400,daily:600,box:250};
-// O Pé de coelho fica fora: vale muito mais do que a caixa custa.
+// O Pé de coelho sai por um sorteio à parte: vale muito mais do que a caixa custa.
 const BOX_POWERS=['bomb','xp','shield'];
 const FOREVER=8.64e15;
 const MISSIONS={
   messages:{goals:[20,30,50]},
   voice:{goals:[20,30,60]},
-  daily:{goals:[1]},deposit:{goals:[1]},rep:{goals:[1]}
+  daily:{goals:[1]},deposit:{goals:[1]},rep:{goals:[1]},bet:{goals:[1]}
 };
 const PAY={fixed:['hour','day'],percent:['day','month','year']};
 const DAYS={day:1,month:30,year:365};
@@ -63,6 +73,9 @@ const defaults=()=>({enabled:false,merchantRoleId:null,merchantName:'Mercador',g
 class EconomyError extends Error{constructor(key,vars={}){super(key.replace(/\{(\w+)\}/g,(m,k)=>vars[k]??m));this.key=key;this.vars=vars;}}
 const fail=(key,vars)=>{throw new EconomyError(key,vars);};
 const dayOf=now=>Math.floor((now-DAY_SHIFT)/DAY);
+// Domingo, 23h UTC. O primeiro da época Unix foi em 4 de janeiro de 1970.
+const WEEK=7*DAY,DRAW_SHIFT=3*DAY+23*HOUR;
+const nextDraw=now=>(Math.floor((now-DRAW_SHIFT)/WEEK)+1)*WEEK+DRAW_SHIFT;
 const nextDay=now=>(dayOf(now)+1)*DAY+DAY_SHIFT;
 const roleIds=member=>member?.roles?.cache||new Map();
 const amountOf=(value,max=RULES.maxPay)=>{if(!Number.isSafeInteger(value)||value<1||value>max)fail('Informe um valor inteiro de 1 a {max}.',{max});return value;};
@@ -94,6 +107,9 @@ class Economy{
       CREATE TABLE IF NOT EXISTS role_grant(guild TEXT NOT NULL,user TEXT NOT NULL,role TEXT NOT NULL,until INTEGER NOT NULL,PRIMARY KEY(guild,user,role));
       CREATE TABLE IF NOT EXISTS stake(guild TEXT NOT NULL,user TEXT NOT NULL,amount INTEGER NOT NULL,PRIMARY KEY(guild,user));
       CREATE TABLE IF NOT EXISTS gambler(guild TEXT NOT NULL,user TEXT NOT NULL,profit INTEGER NOT NULL,granted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(guild,user));
+      CREATE TABLE IF NOT EXISTS lottery(guild TEXT PRIMARY KEY,pot INTEGER NOT NULL,draw_at INTEGER NOT NULL,channel TEXT,last TEXT);
+      CREATE TABLE IF NOT EXISTS ticket(id INTEGER PRIMARY KEY AUTOINCREMENT,guild TEXT NOT NULL,user TEXT NOT NULL,numbers TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS ticket_guild ON ticket(guild,user);
     `);
     this.statements=new Map();
   }
@@ -146,7 +162,7 @@ class Economy{
   }
   account(guild,user,member){return this.tx(()=>{const w=this.open(guild,user,member);this.save(w);return {...w,limit:this.bankLimit(w)};});}
   salary(w,member){
-    const now=this.clock(),jobs=this.jobsOf(w.guild,member),held=new Set(jobs.map(j=>j.id));let total=0;
+    const now=this.clock(),jobs=this.jobsOf(w.guild,member),held=new Set(jobs.map(j=>j.id)),extraUntil=this.powerUntil(w.guild,w.user,'overtime');let total=0;
     for(const row of this.sql('SELECT job FROM paycheck WHERE guild=? AND user=?').all(w.guild,w.user))
       if(!held.has(row.job))this.sql('DELETE FROM paycheck WHERE guild=? AND user=? AND job=?').run(w.guild,w.user,row.job);
     for(const job of jobs){
@@ -162,10 +178,16 @@ class Economy{
           if(!pay&&passed<=max)next=last; // Continua juntando até dar 1 mimo inteiro.
         }
         if(next===last)continue;
+        // Hora extra: dobra o que venceu dentro dela, até o teto diário dividido entre os empregos.
+        if(pay&&extraUntil>last){
+          const doubled=Math.min(units,Math.floor((extraUntil-last)/period));
+          pay+=Math.floor(Math.min(pay/units,RULES.salary.overtimeCapPerDay*period/DAY/jobs.length)*doubled);
+        }
       }
       w.cash+=pay;total+=pay;
       this.sql('INSERT INTO paycheck VALUES(?,?,?,?) ON CONFLICT(guild,user,job) DO UPDATE SET last=excluded.last').run(w.guild,w.user,job.id,next);
     }
+    if(extraUntil&&extraUntil<=now)this.dropPower(w.guild,w.user,'overtime');
     return total;
   }
 
@@ -220,18 +242,27 @@ class Economy{
   }
 
   // Missões
-  missionsFor(guild,day=dayOf(this.clock())){
+  missionsFor(guild,day=dayOf(this.clock()),user=null){
     // As mesmas para o servidor inteiro, trocando todo dia.
     const seed=Number(BigInt(/^\d+$/.test(guild)?guild:0)%9973n)+day,extra=['daily','deposit','rep'][seed%3];
-    return ['messages','voice',extra].map((kind,i)=>({kind,goal:MISSIONS[kind].goals[(seed+i)%MISSIONS[kind].goals.length]}));
+    // Quem usou o Refresh tem outras três. A terceira é sempre algo que ainda dá para fazer no mesmo dia.
+    const fresh=user&&this.refreshed(guild,user,day)?1:0,kinds=['messages','voice',fresh?extra==='deposit'?'bet':'deposit':extra];
+    return kinds.map((kind,i)=>({kind,goal:MISSIONS[kind].goals[(seed+i+fresh)%MISSIONS[kind].goals.length]}));
+  }
+  refreshed(guild,user,day=dayOf(this.clock())){return !!this.sql("SELECT 1 FROM mission WHERE guild=? AND user=? AND day=? AND kind='refresh'").get(guild,user,day);}
+  refreshMissions(guild,user){
+    const day=dayOf(this.clock());
+    if(this.refreshed(guild,user,day))fail('Você já trocou as missões de hoje.');
+    this.sql('DELETE FROM mission WHERE guild=? AND user=? AND day=?').run(guild,user,day);
+    this.sql("INSERT INTO mission VALUES(?,?,?,'refresh',1)").run(guild,user,day);
   }
   missions(guild,user){
-    const day=dayOf(this.clock()),list=this.missionsFor(guild,day).map(m=>({...m,progress:Math.min(m.goal,this.sql('SELECT progress FROM mission WHERE guild=? AND user=? AND day=? AND kind=?').get(guild,user,day,m.kind)?.progress||0)}));
+    const day=dayOf(this.clock()),list=this.missionsFor(guild,day,user).map(m=>({...m,progress:Math.min(m.goal,this.sql('SELECT progress FROM mission WHERE guild=? AND user=? AND day=? AND kind=?').get(guild,user,day,m.kind)?.progress||0)}));
     return {list,all:list.every(m=>m.progress>=m.goal),reset:nextDay(this.clock())};
   }
   // Roda dentro de uma transação; o prêmio cai na hora em que a missão completa.
   advance(w,kind){
-    const day=dayOf(this.clock()),mission=this.missionsFor(w.guild,day).find(m=>m.kind===kind);if(!mission)return;
+    const day=dayOf(this.clock()),mission=this.missionsFor(w.guild,day,w.user).find(m=>m.kind===kind);if(!mission)return;
     const row=this.sql('SELECT progress FROM mission WHERE guild=? AND user=? AND day=? AND kind=?').get(w.guild,w.user,day,kind)?.progress||0;
     if(row>=mission.goal)return;
     this.sql('INSERT INTO mission VALUES(?,?,?,?,1) ON CONFLICT(guild,user,day,kind) DO UPDATE SET progress=progress+1').run(w.guild,w.user,day,kind);
@@ -326,7 +357,7 @@ class Economy{
     const result=this.tx(()=>{
       const w=this.open(guild,user,member);this.debit(w,amount);
       const {pay:prize,...rest}=play(),{bonus,back}=this.useLuck(w,amount,prize),pay=prize+bonus;
-      w.cash+=pay+back;this.save(w);this.countBet(guild,user,pay+back-amount);return {...rest,pay,amount,bonus,back,cash:w.cash};
+      w.cash+=pay+back;this.advance(w,'bet');this.save(w);this.countBet(guild,user,pay+back-amount);return {...rest,pay,amount,bonus,back,cash:w.cash};
     });
     this.lastBet.set(key,now);return result;
   }
@@ -370,7 +401,7 @@ class Economy{
       const held=this.sql('SELECT amount FROM stake WHERE guild=? AND user=?').get(guild,user);
       if(!held)return [user,{pay:0,bonus:0,back:0}];
       const w=this.open(guild,user),{bonus,back}=this.useLuck(w,held.amount,amount),pay=amount+bonus;
-      w.cash+=pay+back;this.save(w);this.countBet(guild,user,pay+back-held.amount);this.sql('DELETE FROM stake WHERE guild=? AND user=?').run(guild,user);
+      w.cash+=pay+back;this.advance(w,'bet');this.save(w);this.countBet(guild,user,pay+back-held.amount);this.sql('DELETE FROM stake WHERE guild=? AND user=?').run(guild,user);
       return [user,{pay,bonus,back}];
     })));
   }
@@ -381,10 +412,12 @@ class Economy{
     });
   }
   bomb(guild,user){
-    if(!this.enabled(guild))return 0;
+    if(!this.enabled(guild))return {lost:0,insured:false};
     return this.tx(()=>{
       const w=this.open(guild,user),lost=Math.min(RULES.bomb.max,Math.floor(w.cash*RULES.bomb.percent/100));
-      w.cash-=lost;this.save(w);return lost;
+      const insured=lost>0&&this.hasPower(guild,user,'insurance');
+      if(insured)this.dropPower(guild,user,'insurance');else w.cash-=lost;
+      this.save(w);return {lost:insured?0:lost,insured};
     });
   }
   rob(guild,member,victimId){
@@ -398,17 +431,19 @@ class Economy{
       if(now<victim.robbed_at+R.protection)fail('Essa pessoa foi roubada há pouco tempo. Tente de novo {when}.',{when:at(victim.robbed_at+R.protection)});
       if(victim.cash<R.victimMin)fail('Essa pessoa quase não tem mimos fora do banco.');
       thief.rob_at=now;
-      const won=this.random(100)<R.chance;let amount;
+      const glove=this.hasPower(guild,user,'glove'),won=this.random(100)<(glove?R.gloveChance:R.chance);let amount,trapped=false;
+      if(glove)this.dropPower(guild,user,'glove');
       if(won){
         amount=Math.max(1,Math.min(R.cap,Math.floor(victim.cash*this.random(R.min,R.max+1)/100)));
         victim.cash-=amount;thief.cash+=amount;victim.robbed_at=now;
       }else{
         // A multa alcança o banco: esconder tudo lá antes de roubar não livra ninguém.
         const total=thief.cash+thief.bank;
-        amount=Math.min(total,Math.max(R.fineMin,Math.min(R.fineMax,Math.floor(total*R.finePercent/100))));
+        trapped=this.hasPower(guild,victimId,'trap');if(trapped)this.dropPower(guild,victimId,'trap');
+        amount=Math.min(total,Math.max(R.fineMin,Math.min(R.fineMax,Math.floor(total*R.finePercent/100)))*(trapped?R.trapFine:1));
         const cash=Math.min(amount,thief.cash);thief.cash-=cash;thief.bank-=amount-cash;victim.cash+=amount;
       }
-      this.save(thief);this.save(victim);return {won,amount};
+      this.save(thief);this.save(victim);return {won,amount,glove,trapped};
     });
   }
 
@@ -428,10 +463,13 @@ class Economy{
     if(price!==power.price)fail('O preço mudou. Abra a loja de novo.');
     return this.tx(()=>{
       const w=this.open(guild,user,member);
-      if(id==='luck'&&this.hasPower(guild,user,'luck'))fail('Você já tem um Pé de coelho guardado.');
+      if(POWERS[id].ms===null&&this.hasPower(guild,user,id))fail('Você já tem esse item guardado.');
+      if(id==='glove'&&!this.jobsOf(guild,member).some(job=>job.canRob))fail('Só quem tem uma profissão que rouba pode usar a Luva de ladrão.');
+      if(id==='overtime'&&!this.jobsOf(guild,member).length)fail('Você precisa de um emprego para fazer Hora extra.');
       if(id==='vault'&&w.vaults>=RULES.bank.maxVaults)fail('Seu cofre já está no tamanho máximo.');
       this.debit(w,price);
       const result={id,price};
+      if(id==='refresh')this.refreshMissions(guild,user);else
       if(id==='vault'){w.vaults++;result.limit=this.bankLimit(w);}
       else if(id==='box')Object.assign(result,this.openBox(w));
       else result.until=this.givePower(guild,user,id);
@@ -439,7 +477,8 @@ class Economy{
     });
   }
   openBox(w){
-    const B=RULES.box,roll=this.random(100);
+    const B=RULES.box,rare=this.random(B.rare)===B.rare-1,roll=this.random(100);
+    if(rare&&!this.hasPower(w.guild,w.user,'luck'))return {prize:'power',power:'luck',until:this.givePower(w.guild,w.user,'luck')};
     if(roll<B.nothing)return {prize:'nothing'};
     if(roll<B.nothing+B.power){
       const power=BOX_POWERS[this.random(BOX_POWERS.length)];
@@ -447,6 +486,59 @@ class Economy{
     }
     const coins=roll<B.nothing+B.power+B.jackpot?B.jackpotPrize:this.random(B.min,B.max+1);
     w.cash+=coins;return {prize:'coins',coins};
+  }
+
+  // Loteria
+  lotteryRow(guild){
+    const now=this.clock(),row=this.sql('SELECT * FROM lottery WHERE guild=?').get(guild)||{guild,pot:RULES.lottery.seed,draw_at:nextDraw(now),channel:null,last:null};
+    // Semana sem bilhete não tem sorteio: só passa para a próxima.
+    if(row.draw_at<=now&&!this.sql('SELECT 1 FROM ticket WHERE guild=?').get(guild))row.draw_at=nextDraw(now);
+    return row;
+  }
+  lottery(guild,user){
+    const row=this.lotteryRow(guild);
+    return {pot:row.pot,drawAt:row.draw_at,last:row.last?JSON.parse(row.last):null,tickets:this.sql('SELECT numbers FROM ticket WHERE guild=? AND user=? ORDER BY id').all(guild,user).map(t=>JSON.parse(t.numbers))};
+  }
+  pickNumbers(){
+    const {pick,from}=RULES.lottery,left=Array.from({length:from},(_,n)=>n+1);
+    return Array.from({length:pick},()=>left.splice(this.random(left.length),1)[0]).sort((a,b)=>a-b);
+  }
+  // numbers null: a Kiana escolhe. O resultado sai no canal do último bilhete vendido.
+  buyTicket(guild,user,numbers,channel,member){
+    const L=RULES.lottery,picked=numbers?[...new Set(numbers)].sort((a,b)=>a-b):this.pickNumbers();
+    if(picked.length!==L.pick||picked.some(n=>!Number.isInteger(n)||n<1||n>L.from))fail('Escolha {n} números de 1 a {max}.',{n:L.pick,max:L.from});
+    return this.tx(()=>{
+      const w=this.open(guild,user,member),row=this.lotteryRow(guild);
+      if(row.draw_at<=this.clock())fail('O sorteio está acontecendo agora. Tente de novo em um minuto.');
+      if(this.sql('SELECT count(*) n FROM ticket WHERE guild=? AND user=?').get(guild,user).n>=L.maxTickets)fail('Você já tem {max} bilhetes para este sorteio.',{max:L.maxTickets});
+      this.debit(w,L.price);this.save(w);
+      this.sql('INSERT INTO ticket(guild,user,numbers) VALUES(?,?,?)').run(guild,user,JSON.stringify(picked));
+      this.sql('INSERT INTO lottery VALUES(?,?,?,?,?) ON CONFLICT(guild) DO UPDATE SET pot=excluded.pot,draw_at=excluded.draw_at,channel=excluded.channel').run(guild,row.pot+L.price,row.draw_at,channel,row.last);
+      return picked;
+    });
+  }
+  // Devolve o resultado, ou null se ainda não é hora ou ninguém comprou.
+  drawLottery(guild){
+    const L=RULES.lottery;
+    return this.tx(()=>{
+      const row=this.lotteryRow(guild),tickets=this.sql('SELECT user,numbers FROM ticket WHERE guild=?').all(guild);
+      if(row.draw_at>this.clock()||!tickets.length)return null;
+      const numbers=this.pickNumbers(),groups=new Map();
+      for(const t of tickets){const hits=JSON.parse(t.numbers).filter(n=>numbers.includes(n)).length;groups.set(hits,[...groups.get(hits)||[],t.user]);}
+      const winners=new Map();let paid=0;
+      const share=(hits,amount)=>{
+        const list=groups.get(hits);if(!list)return;
+        const each=Math.floor(amount/list.length);if(!each)return;
+        for(const user of list){const won=winners.get(user)||{user,prize:0,hits:0};won.prize+=each;won.hits=Math.max(won.hits,hits);winners.set(user,won);paid+=each;}
+      };
+      for(const [hits,percent] of Object.entries(L.shares))share(Number(hits),Math.floor(row.pot*percent/100));
+      share(L.pick,row.pot-paid);
+      for(const {user,prize} of winners.values()){const w=this.open(guild,user);w.cash+=prize;this.save(w);}
+      const jackpot=groups.has(L.pick),result={numbers,pot:row.pot,jackpot,next:jackpot?L.seed:row.pot-paid,winners:[...winners.values()].sort((a,b)=>b.prize-a.prize)};
+      this.sql('DELETE FROM ticket WHERE guild=?').run(guild);
+      this.sql('UPDATE lottery SET pot=?,draw_at=?,last=? WHERE guild=?').run(result.next,nextDraw(this.clock()),JSON.stringify(result),guild);
+      return {...result,channel:row.channel};
+    });
   }
 
   // Loja de cargos e itens
@@ -574,7 +666,12 @@ class Economy{
     try{
       const now=this.clock();
       for(const map of [this.lastEarn,this.lastMission,this.lastBet])for(const [key,at] of map)if(now-at>=RULES.messageCooldown)map.delete(key);
-      this.sql('DELETE FROM power WHERE until<=?').run(now);
+      // A Hora extra só sai depois que o salário dela é pago, em salary().
+      this.sql("DELETE FROM power WHERE until<=? AND power<>'overtime'").run(now);
+      for(const row of this.sql('SELECT guild FROM lottery WHERE draw_at<=?').all(now)){
+        const guild=client.guilds.cache.get(row.guild);if(!guild||guild.available===false||!this.enabled(row.guild))continue;
+        try{const result=this.drawLottery(row.guild);if(result)await this.onDraw?.(guild,result);}catch(error){console.error('Falha no sorteio da loteria:',error.message);}
+      }
       this.sql('DELETE FROM mission WHERE day<?').run(dayOf(now)-1);
       for(const row of this.sql('SELECT * FROM role_grant WHERE until<=?').all(now)){
         const guild=client.guilds.cache.get(row.guild);
