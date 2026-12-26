@@ -62,6 +62,7 @@ Vem desligada; um administrador liga no Duality, na página Economia. A moeda é
 
 - **Ganhar:** 1 a 3 por mensagem (uma por minuto), 1 por minuto em call com mais alguém, `/daily` (100 a 200), 20 × o nível alcançado, três missões por dia, salário do emprego, rendimento do banco (0,5% ao dia), `/pay`, `/apostar` e `/roubar`.
 - **Perder:** compras, apostas, `/pay`, roubo e bomba (5% da carteira, até 500). O banco nunca é roubado, e guarda 5.000, mais 5.000 por Cofre maior.
+- **Jogos:** `/21` abre uma mesa no canal, e cada pessoa vê as próprias cartas numa mensagem só dela. Sozinho, é contra a Kiana; com até 5 pessoas, a melhor mão leva tudo. `/slots` é o caça-níquel e `/roleta`, a roleta. A aposta máxima é 1.000. Se a Kiana reiniciar no meio de uma partida, a aposta volta.
 - **Empregos:** cada um é um cargo com salário por hora, por dia ou em porcentagem do que a pessoa tem (paga dia a dia, até 1.000 por dia). Quem some para de acumular depois de 7 dias.
 - **Roubo:** só para empregos marcados no site. 50% de chance de levar de 10% a 25% da carteira (até 1.000); se falhar, paga multa. Uma tentativa por hora, e a vítima fica protegida por 3 horas.
 - **Mercadores:** quem tem o cargo criado ao ligar o sistema usa `/vender`. Cargos com permissões de administração, de emprego, temporários ou que abrem canais privados são recusados.

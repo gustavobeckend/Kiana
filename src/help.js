@@ -7,13 +7,13 @@ const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o 
 const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
+    ['21, caça-níquel e roleta','Jogue 21 contra a Kiana ou com até 5 pessoas, gire o caça-níquel ou aposte na roleta.',['21','slots','roleta']],
     ['Mimos, banco e loja','Ganhe mimos conversando, em call, subindo de nível e nas missões do dia. Guarde no banco ou gaste em cargos, poderes e itens.',['loja','banco','daily','missoes']],
     ['Empregos e roubo','Cada emprego paga um salário, e algumas profissões roubam quem deixa mimos fora do banco.',['emprego','roubar']],
     ['Placar fixo','Deixa um leaderboard num canal, que se atualiza sozinho.',['placar']],
     ['Setas e páginas nos leaderboards','Setas mostram quem subiu ou desceu, e botões trocam a página.',['leaderboard-xp','leaderboard-call','leaderboard-messages','leaderboard-bomb']],
     ['Perfil por servidor','No site, administradores tocam na foto da Kiana para mudar o apelido, a foto, o banner e a bio dela só no servidor escolhido.',['site']],
-    ['Editar perfil','Botão no seu próprio perfil que abre a personalização no site.',['profile']],
-    ['Botão do site','Envia no canal um botão que abre o site.',['site']]
+    ['Editar perfil','Botão no seu próprio perfil que abre a personalização no site.',['profile']]
   ]},
   {name:'Bombas',items:[
     ['bombs','Ativa, desativa e configura bombas, durações, chances, canais e cargos imunes.','bombas','bombas','bombs'],
@@ -55,6 +55,9 @@ const categories=[
     ['emprego','Mostra os empregos e salários e deixa escolher uma vaga aberta.','emprego','empleo','job'],
     ['pay','Manda mimos para outro membro.','pay','pay','pay','pay'],
     ['apostar','Aposta até 1.000 mimos no cara ou coroa.','apostar','apostar','bet','bet'],
+    ['21','Abre uma mesa de 21. Sozinho, você joga contra a Kiana; com até 5 pessoas, a melhor mão leva tudo. As cartas aparecem só para você.','21','21','21','stake'],
+    ['slots','Gira o caça-níquel. Dois iguais pagam 1,5 vez a aposta, três pagam 8, e três Mimos pagam 20.','slots','slots','slots','stake'],
+    ['roleta','Aposta na roleta. Cor, par ou ímpar e metade pagam 2 vezes a aposta; acertar o número paga 36.','roleta','ruleta','roulette','wheel'],
     ['roubar','Tenta roubar quem deixou mimos fora do banco. Se falhar, paga multa. Só para profissões que roubam.','roubar','robar','rob','member'],
     ['inventario','Mostra seus poderes ativos e os itens que você comprou.','inventario','inventario','inventory'],
     ['vender','Coloca à venda um item criado por você ou um cargo seu. Sem opções, mostra o que você vende.','vender','vender','sell','sell']
@@ -71,7 +74,7 @@ function commandSyntax(item,clientLocale){
   const kind=lang==='en'?'type':'tipo',user=lang==='en'?'user':'usuario',channel=lang==='en'?'channel':'canal';
   if(option==='reset-user'||option==='reset-server'){const target=option==='reset-user'?user+':@user ':'';return {name,syntax:'/'+name+' '+target+kind+':<xp|bomb|all>',example:'/'+name+' '+target+kind+':xp'};}
   const amount=lang==='en'?'amount':lang==='es'?'cantidad':'valor',side=lang==='en'?'side':'lado',itemName=lang==='en'?'name':lang==='es'?'nombre':'nome',price=lang==='en'?'price':lang==='es'?'precio':'preco';
-  const extra={pay:['<'+user+'> <'+amount+'>',user+':@user '+amount+':50'],bet:['<'+amount+'> <'+side+'>',amount+':100 '+side+':'+(lang==='en'?'Heads':'Cara')],sell:['['+itemName+'] ['+price+'] [...]',itemName+':VIP '+price+':500'],board:[kind+':<xp|call|...> ['+channel+']',kind+':xp '+channel+':#ranking'],config:['config:<site|disc|cancel>','config:disc'],frame:[lang==='en'?'[name]':lang==='es'?'[nombre]':'[nome]',(lang==='en'?'name':lang==='es'?'nombre':'nome')+':Glacial'],layout:[kind+':<classic|horizontal|minimal>',kind+':horizontal'],member:['<'+user+'>',user+':@user'],confirm:[(lang==='en'?'confirm':'confirmar')+':True',(lang==='en'?'confirm':'confirmar')+':True']};if(extra[option])return {name,syntax:'/'+name+' '+extra[option][0],example:'/'+name+' '+extra[option][1]};
+  const extra={wheel:['<'+amount+'> ['+(lang==='en'?'bet':lang==='es'?'apuesta':'aposta')+'] ['+(lang==='en'?'number':'numero')+']',amount+':100 '+(lang==='en'?'number':'numero')+':7'],stake:['<'+amount+'>',amount+':100'],pay:['<'+user+'> <'+amount+'>',user+':@user '+amount+':50'],bet:['<'+amount+'> <'+side+'>',amount+':100 '+side+':'+(lang==='en'?'Heads':'Cara')],sell:['['+itemName+'] ['+price+'] [...]',itemName+':VIP '+price+':500'],board:[kind+':<xp|call|...> ['+channel+']',kind+':xp '+channel+':#ranking'],config:['config:<site|disc|cancel>','config:disc'],frame:[lang==='en'?'[name]':lang==='es'?'[nombre]':'[nome]',(lang==='en'?'name':lang==='es'?'nombre':'nome')+':Glacial'],layout:[kind+':<classic|horizontal|minimal>',kind+':horizontal'],member:['<'+user+'>',user+':@user'],confirm:[(lang==='en'?'confirm':'confirmar')+':True',(lang==='en'?'confirm':'confirmar')+':True']};if(extra[option])return {name,syntax:'/'+name+' '+extra[option][0],example:'/'+name+' '+extra[option][1]};
   if(option==='log')return {name,syntax:'/'+name,example:'/'+name};
   const optionName=option==='page'?(lang==='en'?'page':'pagina'):option==='user'?(lang==='en'?'user':'usuario'):option==='language'?(lang==='en'?'language':'idioma'):'';
   const syntax='/'+name+(optionName?' '+(option==='language'?optionName+':<pt-br|en|es>':'['+optionName+']'):'');
