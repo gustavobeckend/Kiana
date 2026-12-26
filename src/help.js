@@ -7,11 +7,11 @@ const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o 
 const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
+    ['Loteria e itens novos','Compre bilhetes para o sorteio de domingo. Na loja: Luva de ladrão, Armadilha, Hora extra, Seguro de bomba e Refresh de missão.',['loteria','loja']],
     ['21, caça-níquel e roleta','Jogue 21 contra a Kiana ou com até 5 pessoas, gire o caça-níquel ou aposte na roleta.',['21','slots','roleta']],
     ['Cargos de apostador','Lucre em apostas para virar Apostador, Apostador Experiente e Grande Apostador, e apostar até 30.000.',['apostar','21','slots','roleta']],
     ['Mimos, banco e loja','Ganhe mimos conversando, em call, subindo de nível e nas missões do dia. Guarde no banco ou gaste em cargos, poderes e itens.',['loja','banco','daily','missoes']],
     ['Empregos e roubo','Cada emprego paga um salário, e algumas profissões roubam quem deixa mimos fora do banco.',['emprego','roubar']],
-    ['Placar fixo','Deixa um leaderboard num canal, que se atualiza sozinho.',['placar']],
     ['Perfil por servidor','No site, administradores tocam na foto da Kiana para mudar o apelido, a foto, o banner e a bio dela só no servidor escolhido.',['site']],
     ['Editar perfil','Botão no seu próprio perfil que abre a personalização no site.',['profile']]
   ]},
@@ -58,6 +58,7 @@ const categories=[
     ['21','Abre uma mesa de 21. Sozinho, você joga contra a Kiana; com até 5 pessoas, a melhor mão leva tudo. As cartas aparecem só para você.','21','21','21','stake'],
     ['slots','Gira o caça-níquel. Dois iguais pagam 1,5 vez a aposta, três pagam 8, e três Mimos pagam 20.','slots','slots','slots','stake'],
     ['roleta','Aposta na roleta. Cor, par ou ímpar e metade pagam 2 vezes a aposta; acertar o número paga 36.','roleta','ruleta','roulette','wheel'],
+    ['loteria','Abre a loteria da semana. Escolha 5 números de 1 a 30 por 100 mimos: com 5 acertos leva o prêmio acumulado, com 4 ou 3 leva uma parte.','loteria','loteria','lottery'],
     ['roubar','Tenta roubar quem deixou mimos fora do banco. Se falhar, paga multa. Só para profissões que roubam.','roubar','robar','rob','member'],
     ['inventario','Mostra seus poderes ativos e os itens que você comprou.','inventario','inventario','inventory'],
     ['vender','Coloca à venda um item criado por você ou um cargo seu. Sem opções, mostra o que você vende.','vender','vender','sell','sell']

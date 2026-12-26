@@ -109,11 +109,11 @@ client.on(Events.MessageCreate, async message => {
       await message.member.timeout(bomb.minutes * 60_000, 'Perlica: bomba aleatória');
       const stats = recordBomb(store, message.guild.id, message.author.id, bomb);
       console.log(JSON.stringify({ event: 'bomb', earned: stats.earned, guild: message.guild.id, user: message.author.id, message: message.id, minutes: bomb.minutes, date: new Date().toISOString() }));
-      let lost=0;
-      try{lost=economy.bomb(message.guild.id,message.author.id);}catch(error){console.error('Falha nos mimos da bomba:',error.message);}
+      let lost=0,insured=false;
+      try{({lost,insured}=economy.bomb(message.guild.id,message.author.id));}catch(error){console.error('Falha nos mimos da bomba:',error.message);}
       try {
         const config=store.get(message.guild.id);
-        const payload = { content: announcement(message.author.id,bomb.minutes,config)+(lost?'\n'+translator(config)('Mimos perdidos na explosão')+': **'+lost.toLocaleString(locale(config))+'** '+coin():''), allowedMentions: { parse: [], users: [message.author.id] } };
+        const payload = { content: announcement(message.author.id,bomb.minutes,config)+(lost?'\n'+translator(config)('Mimos perdidos na explosão')+': **'+lost.toLocaleString(locale(config))+'** '+coin():'')+(insured?'\n'+translator(config)('O Seguro de bomba protegeu seus mimos.'):''), allowedMentions: { parse: [], users: [message.author.id] } };
         const file = explosionFile();
         if(file) payload.files=[file];
         try { await message.channel.send(payload); } catch(error) { if(!file) throw error; delete payload.files; await message.channel.send(payload); }
