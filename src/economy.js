@@ -14,7 +14,13 @@ const RULES={
   daily:{base:100,step:10,max:200},
   bank:{limit:5000,vault:5000,maxVaults:10,maxIdleDays:30},
   bomb:{percent:5,max:500},
-  bet:{max:1000,cooldown:5000},
+  // Quem lucra goal em apostas ganha o cargo, que sobe a aposta máxima. Do menor para o maior.
+  // luckMax segura o Pé de coelho: sem teto, ele devolveria 15.000 numa aposta de 30.000.
+  bet:{max:1000,luckMax:500,cooldown:5000,tiers:[
+    {name:'Apostador',goal:50000,max:5000},
+    {name:'Apostador Experiente',goal:200000,max:15000},
+    {name:'Grande Apostador',goal:500000,max:30000}
+  ]},
   // Prêmios em vezes a aposta. No longo prazo a máquina devolve cerca de 90%.
   slots:{symbols:['mimo','coracao','estrela','raio','pata','caixa'],jackpot:20,three:8,two:1.5},
   roulette:{number:36,even:2},
@@ -45,7 +51,7 @@ const MISSIONS={
 };
 const PAY={fixed:['hour','day'],percent:['day','month','year']};
 const DAYS={day:1,month:30,year:365};
-const defaults=()=>({enabled:false,merchantRoleId:null,merchantName:'Mercador',messageMax:3,voice:1,interest:0.5,jobs:[],powers:{}});
+const defaults=()=>({enabled:false,merchantRoleId:null,merchantName:'Mercador',gamblerRoles:[],messageMax:3,voice:1,interest:0.5,jobs:[],powers:{}});
 
 // Erro que a pessoa pode ler: key é traduzida, vars preenchem {n}.
 class EconomyError extends Error{constructor(key,vars={}){super(key.replace(/\{(\w+)\}/g,(m,k)=>vars[k]??m));this.key=key;this.vars=vars;}}
@@ -58,7 +64,7 @@ const clean=(value,max)=>String(value??'').replace(/[\u0000-\u001f\u007f]+/g,' '
 
 class Economy{
   constructor(store,file=path.join(__dirname,'..','data','economy.sqlite'),{clock=Date.now,random=randomInt}={}){
-    Object.assign(this,{store,file,clock,random,lastEarn:new Map(),lastMission:new Map(),lastBet:new Map(),busy:new Set(),sweeping:false});
+    Object.assign(this,{store,file,clock,random,lastEarn:new Map(),lastMission:new Map(),lastBet:new Map(),promoting:new Map(),busy:new Set(),sweeping:false});
     fs.mkdirSync(path.dirname(file),{recursive:true});
     if(!fs.existsSync(file))fs.closeSync(fs.openSync(file,'a',0o600));
     this.db=new DatabaseSync(file);
@@ -81,6 +87,7 @@ class Economy{
       CREATE INDEX IF NOT EXISTS inventory_user ON inventory(guild,user);
       CREATE TABLE IF NOT EXISTS role_grant(guild TEXT NOT NULL,user TEXT NOT NULL,role TEXT NOT NULL,until INTEGER NOT NULL,PRIMARY KEY(guild,user,role));
       CREATE TABLE IF NOT EXISTS stake(guild TEXT NOT NULL,user TEXT NOT NULL,amount INTEGER NOT NULL,PRIMARY KEY(guild,user));
+      CREATE TABLE IF NOT EXISTS gambler(guild TEXT NOT NULL,user TEXT NOT NULL,profit INTEGER NOT NULL,granted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(guild,user));
     `);
     this.statements=new Map();
   }
@@ -258,22 +265,69 @@ class Economy{
   debit(w,amount){if(amount>w.cash)fail('Você só tem {n} na carteira.',{n:w.cash});w.cash-=amount;}
 
   // Riscos
+  // O maior cargo de apostador que a pessoa tem, de 1 a 3; 0 é nenhum.
+  betTier(guildId,member){const held=roleIds(member),ids=this.config(guildId).gamblerRoles;return RULES.bet.tiers.findLastIndex((_,n)=>!!ids[n]&&held.has(ids[n]))+1;}
+  betAmount(guild,member,amount){
+    const {tiers}=RULES.bet,tier=this.betTier(guild,member),max=tier?tiers[tier-1].max:RULES.bet.max,next=tiers[tier];
+    if(next&&Number.isSafeInteger(amount)&&amount>max)fail('Você pode apostar até {max}. O cargo {role} sobe para {next}.',{max,role:next.name,next:next.max});
+    return amountOf(amount,max);
+  }
+  // Lucro em apostas: ganhos menos perdas.
+  betProfit(guild,user){return this.sql('SELECT profit FROM gambler WHERE guild=? AND user=?').get(guild,user)?.profit||0;}
+  countBet(guild,user,net){
+    this.sql('INSERT INTO gambler(guild,user,profit) VALUES(?,?,?) ON CONFLICT(guild,user) DO UPDATE SET profit=profit+excluded.profit').run(guild,user,net);
+  }
+  // Entrega cada cargo uma vez só: se um administrador tirar, ele não volta. O novo substitui os menores.
+  // Devolve o cargo recém-entregue, ou null.
+  async promote(guild,member){
+    const {tiers}=RULES.bet,due=()=>{
+      const row=this.sql('SELECT profit,granted FROM gambler WHERE guild=? AND user=?').get(guild.id,member.id),tier=row?tiers.findLastIndex(x=>row.profit>=x.goal)+1:0;
+      return tier>(row?.granted||0)?tier:0;
+    };
+    if(!due())return null;
+    // Um por vez em cada servidor, para não criar cargos repetidos.
+    const run=(this.promoting.get(guild.id)||Promise.resolve()).then(async()=>{
+      const tier=due();if(!tier)return null;
+      try{
+        const id=await this.gamblerRole(guild,tier-1);
+        await member.roles.add(id,'Kiana: lucro em apostas');
+        this.sql('UPDATE gambler SET granted=? WHERE guild=? AND user=?').run(tier,guild.id,member.id);
+        for(const old of this.config(guild.id).gamblerRoles.slice(0,tier-1))if(old&&roleIds(member).has(old))
+          await member.roles.remove(old,'Kiana: subiu de cargo de apostador').catch(error=>console.error('Falha ao tirar o cargo de apostador anterior:',error.message));
+        return {id,...tiers[tier-1]};
+      }catch(error){console.error('Falha ao entregar o cargo de apostador:',error.message);return null;}
+    });
+    this.promoting.set(guild.id,run);
+    try{return await run;}finally{if(this.promoting.get(guild.id)===run)this.promoting.delete(guild.id);}
+  }
+  async gamblerRole(guild,index){
+    await guild.roles.fetch();
+    let role=guild.roles.cache.get(this.config(guild.id).gamblerRoles[index]);
+    if(!role){
+      if(guild.roles.cache.size>=250)throw Error('O servidor chegou ao limite de 250 cargos.');
+      role=await guild.roles.create({name:RULES.bet.tiers[index].name,permissions:[],reason:'Kiana: lucro em apostas'});
+      const config=this.config(guild.id),ids=RULES.bet.tiers.map((_,n)=>n===index?role.id:config.gamblerRoles[n]||null);
+      this.store.set(guild.id,{...this.store.get(guild.id),economy:{...config,gamblerRoles:ids}});
+    }
+    if(!safeRole(role,guild))throw Error('o cargo tem permissões de administração ou está acima do cargo da Kiana.');
+    return role.id;
+  }
   // Aposta que se resolve na hora: play devolve quanto a pessoa recebe.
   wager(guild,user,amount,member,play){
     const key=guild+':'+user,now=this.clock(),until=(this.lastBet.get(key)??-Infinity)+RULES.bet.cooldown;
     if(now<until)fail('Espere uns segundos entre uma aposta e outra.');
-    amountOf(amount,RULES.bet.max);
+    this.betAmount(guild,member,amount);
     const result=this.tx(()=>{
       const w=this.open(guild,user,member);this.debit(w,amount);
       const {pay,...rest}=play(),back=pay?0:this.consolation(w,amount);
-      w.cash+=pay+back;this.save(w);return {...rest,pay,amount,back,cash:w.cash};
+      w.cash+=pay+back;this.save(w);this.countBet(guild,user,pay+back-amount);return {...rest,pay,amount,back,cash:w.cash};
     });
     this.lastBet.set(key,now);return result;
   }
-  // Pé de coelho: metade da aposta perdida volta, uma vez.
+  // Pé de coelho: metade da aposta perdida volta, até luckMax, uma vez.
   consolation(w,amount){
     if(!this.hasPower(w.guild,w.user,'luck'))return 0;
-    this.dropPower(w.guild,w.user,'luck');return Math.floor(amount/2);
+    this.dropPower(w.guild,w.user,'luck');return Math.min(RULES.bet.luckMax,Math.floor(amount/2));
   }
   bet(guild,user,amount,side,member){
     return this.wager(guild,user,amount,member,()=>{const landed=this.random(2)?'heads':'tails',won=landed===side;return {landed,won,pay:won?amount*2:0};});
@@ -296,7 +350,7 @@ class Economy{
   }
   // Mesas de cartas: a aposta sai da carteira ao entrar e fica guardada no banco de dados até o fim da partida.
   stake(guild,user,amount,member){
-    amountOf(amount,RULES.bet.max);
+    this.betAmount(guild,member,amount);
     this.tx(()=>{
       if(this.sql('SELECT 1 FROM stake WHERE guild=? AND user=?').get(guild,user))fail('Você já está em uma mesa. Termine essa partida primeiro.');
       const w=this.open(guild,user,member);this.debit(w,amount);this.save(w);
@@ -309,7 +363,7 @@ class Economy{
       const held=this.sql('SELECT amount FROM stake WHERE guild=? AND user=?').get(guild,user);
       if(!held)return [user,{pay:0,back:0}];
       const w=this.open(guild,user),back=amount?0:this.consolation(w,held.amount);
-      w.cash+=amount+back;this.save(w);this.sql('DELETE FROM stake WHERE guild=? AND user=?').run(guild,user);
+      w.cash+=amount+back;this.save(w);this.countBet(guild,user,amount+back-held.amount);this.sql('DELETE FROM stake WHERE guild=? AND user=?').run(guild,user);
       return [user,{pay:amount,back}];
     })));
   }
@@ -410,8 +464,9 @@ class Economy{
   }
   checkRole(guild,seller,role){
     if(!safeRole(role,guild))fail('Esse cargo não pode ser vendido: ele tem permissões de administração ou está acima do cargo da Kiana.');
-    if(!seller)return;
     const cfg=this.config(guild.id);
+    if(cfg.gamblerRoles.includes(role.id))fail('Cargos de apostador não podem ser vendidos.');
+    if(!seller)return;
     if(!roleIds(seller).has(role.id))fail('Você só pode vender um cargo que você tem.');
     if(this.sql('SELECT 1 FROM role_grant WHERE guild=? AND user=? AND role=?').get(guild.id,seller.id,role.id))fail('Esse cargo é temporário, então não pode ser revendido.');
     if(role.id===cfg.merchantRoleId||cfg.jobs.some(j=>j.roleId===role.id))fail('Cargos de emprego não podem ser vendidos.');
@@ -547,9 +602,12 @@ class Economy{
       return {id:old.jobs.some(j=>j.id===job.id)?job.id:require('node:crypto').randomUUID().slice(0,8),name,roleId:job.roleId,pay:job.pay,every:job.every,amount,canRob:job.canRob===true,open:job.open===true};
     });
     if(new Set(next.jobs.map(j=>j.roleId)).size!==next.jobs.length||next.jobs.some(j=>j.roleId===old.merchantRoleId))throw Error('Use um cargo diferente para cada emprego.');
+    if(next.jobs.some(j=>old.gamblerRoles.includes(j.roleId)))throw Error('Cargos de apostador não podem ser usados em um emprego.');
     if(new Set(next.jobs.map(j=>j.id)).size!==next.jobs.length)throw Error('Emprego repetido.');
     next.powers=Object.fromEntries(Object.keys(POWERS).map(id=>[id,{on:b.powers[id]?.on===true,price:number(b.powers[id]?.price,1,RULES.maxPrice,'Preço dos poderes')}]));
     if(next.enabled)next.merchantRoleId=await this.merchantRole(guild,old.merchantRoleId,merchantName);
+    // Pode ter sido criado enquanto o cargo de mercador era conferido.
+    next.gamblerRoles=this.config(guild.id).gamblerRoles;
     this.store.set(guild.id,{...this.store.get(guild.id),economy:next});
   }
   // Criado ao ligar o sistema. Quem renomear no servidor não perde nada: a Kiana guarda o ID.

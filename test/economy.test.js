@@ -88,7 +88,7 @@ test('aposta paga o dobro, respeita o intervalo e o pé de coelho vale uma vez',
   eco.buyPower('1','a','luck',300);refuses(()=>eco.buyPower('1','a','luck',300),/já tem/);
   rolls=[0];assert.equal(eco.bet('1','a',200,'heads').back,100);assert.equal(cash('a'),800);
   now+=5000;rolls=[0];assert.equal(eco.bet('1','a',200,'heads').back,0);assert.equal(cash('a'),600);
-  now+=5000;refuses(()=>eco.bet('1','a',1001,'heads'),/1 a 1000/);refuses(()=>eco.bet('1','a',700,'heads'),/só tem/);
+  now+=5000;refuses(()=>eco.bet('1','a',1001,'heads'),/até 1000/);refuses(()=>eco.bet('1','a',700,'heads'),/só tem/);
 });
 test('roubo: só profissão que rouba, nunca o banco, com escudo, espera e multa',()=>{
   setup({jobs:[job('l','thief',{canRob:true,every:'day'}),job('p','work')]});
@@ -219,6 +219,31 @@ test('jogos: caça-níquel e roleta pagam o combinado, e a aposta de mesa fica g
   give('a',100);eco.stake('1','a',60);assert.equal(cash('a'),40);refuses(()=>eco.stake('1','a',10),/mesa/);refuses(()=>eco.stake('1','b',10),/só tem/);
   eco.givePower('1','a','luck');assert.deepEqual(eco.settle('1',new Map([['a',0]])).get('a'),{pay:0,back:30});assert.equal(cash('a'),70);assert.ok(!eco.hasPower('1','a','luck'));
   eco.stake('1','a',70);eco.start({guilds:{cache:new Collection()}});eco.stop();assert.equal(cash('a'),70);eco.refund('1','a');assert.equal(cash('a'),70);
+});
+test('cargos de apostador: o lucro cria e entrega cada um uma vez, troca o anterior e sobe a aposta',async()=>{
+  const a=member('a'),b=member('b');give('a',100000);give('b',100000);const profit=(user,n)=>eco.tx(()=>eco.countBet('1',user,n)),name=r=>guild.roles.cache.get(r.id).name;
+  refuses(()=>eco.bet('1','a',1001,'heads',a),/até 1000.*Apostador sobe para 5000/);refuses(()=>eco.stake('1','a',30000,a),/até 1000/);
+  rolls=[1];eco.bet('1','a',100,'heads',a);assert.equal(eco.betProfit('1','a'),100);now+=6000;rolls=[0];eco.bet('1','a',300,'heads',a);assert.equal(eco.betProfit('1','a'),-200);
+  eco.stake('1','a',50,a);eco.settle('1',new Map([['a',100]]));assert.equal(eco.betProfit('1','a'),-150);
+  profit('a',50149);assert.equal(await eco.promote(guild,a),null);profit('a',1);profit('b',50000);
+  const [x,y]=await Promise.all([eco.promote(guild,a),eco.promote(guild,b)]);assert.equal(name(x),'Apostador');assert.equal(x.id,y.id);assert.ok(a.roles.cache.has(x.id));assert.equal(await eco.promote(guild,a),null);
+  now+=6000;eco.stake('1','a',5000,a);eco.refund('1','a');refuses(()=>eco.bet('1','a',5001,'tails',a),/até 5000.*Experiente sobe para 15000/);
+  profit('a',150000);const mid=await eco.promote(guild,a);assert.equal(name(mid),'Apostador Experiente');assert.ok(a.roles.cache.has(mid.id)&&!a.roles.cache.has(x.id));refuses(()=>eco.stake('1','a',15001,a),/até 15000/);
+  // Quem pula um degrau recebe só o maior.
+  profit('b',450000);const top=await eco.promote(guild,b);assert.equal(name(top),'Grande Apostador');assert.deepEqual([...b.roles.cache.keys()],[top.id]);
+  refuses(()=>eco.bet('1','b',30001,'heads',b),/30000/);eco.givePower('1','b','luck');const before=cash('b');rolls=[0];eco.bet('1','b',30000,'heads',b);assert.equal(cash('b'),before-29500);
+  b.roles.cache.delete(top.id);assert.equal(await eco.promote(guild,b),null);now+=6000;refuses(()=>eco.bet('1','b',5000,'heads',b),/até 1000/);
+  for(const seller of [a,null])refuses(()=>eco.addItem(guild,seller,{name:'x',price:5,role:mid.id}),/não podem ser vendidos/);
+  const {config}=eco.describe(guild),ids=eco.config('1').gamblerRoles;await eco.configure(guild,structuredClone(config));assert.deepEqual(eco.config('1').gamblerRoles,ids);assert.deepEqual(ids,[x.id,mid.id,top.id]);
+  await assert.rejects(eco.configure(guild,{...structuredClone(config),jobs:[{name:'J',roleId:x.id,pay:'fixed',every:'day',amount:5,open:true}]}),/apostador/);
+});
+test('cargos de apostador: falha ao entregar não derruba o jogo, e a próxima aposta tenta de novo',async()=>{
+  const a=member('a');give('a',5000);const ui=new EconomyUI(eco,store),error=console.error;
+  assert.doesNotMatch(validate(ui.bank('1',a)),/Lucro em apostas/);eco.tx(()=>eco.countBet('1','a',49000));assert.match(validate(ui.bank('1',a)),/Lucro em apostas: 49\.000 de 50\.000/);eco.tx(()=>eco.countBet('1','a',600000));
+  const play=async()=>{now+=6000;const {i,sent}=interaction('slash',a,{commandName:'slots',valor:10});await ui.handle(i);return sent;};
+  a.refuse=true;console.error=()=>{};try{assert.equal((await play()).length,1);}finally{console.error=error;}
+  a.refuse=false;const sent=await play();assert.equal(sent[1][0],'followUp');assert.match(validate(sent[1][1].components),/Grande Apostador[^]*lucrou 500\.000[^]*até 30\.000/);assert.deepEqual(sent[1][1].allowedMentions,{parse:[],users:['a']});assert.equal((await play()).length,1);
+  assert.equal([...guild.roles.cache.values()].filter(r=>r.name==='Grande Apostador').length,1);
 });
 test('21: pontos, ás, e 21 de primeira',()=>{
   const {points,natural,strength,deck}=require('../src/cards');
