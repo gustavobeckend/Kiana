@@ -293,7 +293,7 @@ test('itens novos: luva, armadilha, seguro e refresh',()=>{
   const worth=list=>list.reduce((n,m)=>n+m.reward,RULES.missions.bonus);
   give('v',0);run();assert.equal(cash('v'),worth(first));give('v',1000);buy(v,'refresh');const second=eco.missions('1','v');assert.ok(!second.all&&second.list.every(m=>m.progress===0));assert.notDeepEqual(second.list.map(m=>m.kind+m.goal),first.map(m=>m.kind+m.goal));
   for(let n=0;n<2;n++)assert.notEqual(second.list[n].goal,first[n].goal);assert.ok(['deposit','bet'].includes(second.list[2].kind)&&second.list[2].kind!==first[2].kind);
-  give('v',1000);refuses(()=>buy(v,'refresh'),/já trocou/);assert.equal(cash('v'),1000);give('v',0);run();assert.equal(cash('v'),worth(second.list));assert.deepEqual(eco.missions('1','t').list.map(m=>m.kind),first.map(m=>m.kind));
+  give('v',1000);refuses(()=>buy(v,'refresh'),/já comprou/);const shelf=()=>new EconomyUI(eco,store).shop('1',v,'powers',1).flatMap(flat).find(c=>c.type===9&&/Refresh/.test(c.components[0].content));assert.match(shelf().components[0].content,/Compre de novo <t:/);assert.equal(shelf().accessory.disabled,true);now+=DAY;assert.equal(shelf().accessory.disabled,false);assert.doesNotMatch(shelf().components[0].content,/de novo/);now-=DAY;assert.equal(cash('v'),1000);give('v',0);run();assert.equal(cash('v'),worth(second.list));assert.deepEqual(eco.missions('1','t').list.map(m=>m.kind),first.map(m=>m.kind));
 });
 test('limite de salário: 2.000 por dia somando os empregos, também nos que já existiam',()=>{
   const earn=(jobs,time,...roles)=>{setup({jobs,interest:0});const m=member('a',...roles);give('a',0);eco.sql('DELETE FROM paycheck').run();eco.account('1','a',m);now+=time;return eco.account('1','a',m).cash;};
