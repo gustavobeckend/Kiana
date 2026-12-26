@@ -36,3 +36,13 @@ test('published buttons resolve only their creator model; legacy public buttons 
  assert.equal(ownership.targetModel(g,legacy,ownership.actionFor(g,legacy,'legacy').destination).title,'Legacy');
  const restored=JSON.parse(JSON.stringify(g));assert.equal(ownership.modelFor(restored,A,'Comum').title,'A');
 });
+test('modelos têm limite por pessoa, e salvar por cima continua possível',()=>{
+  const g={},me='123456789012345678',d=n=>({title:String(n),links:[{id:'l'+n,action:'role',destination:'1'}]});
+  const save=(name,x)=>{ownership.register(g,x,me);ownership.saveModel(g,me,name,x);};
+  for(let n=0;n<50;n++)save('m'+n,d(n));
+  assert.throws(()=>ownership.saveModel(g,me,'outro',d(99)),/já tem 50 modelos/);
+  g.messages={1:{d:d(1)}};save('m0',d(100));save('m1',d(101));
+  // O botão da versão trocada some, menos o que ainda está em uma mensagem publicada.
+  assert.deepEqual([!!g.actions.l0,!!g.actions.l1,!!g.actions.l100,!!g.actions.l101],[false,true,true,true]);
+  assert.throws(()=>ownership.register(g,{title:'x'.repeat(70000)},me),/grande demais/);
+});

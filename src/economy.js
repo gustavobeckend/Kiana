@@ -340,10 +340,15 @@ class Economy{
     a.cash-=amount;b.cash+=amount;this.special.arrived(b,amount);
   }
   countTransfer(guild,from,to,amount){
-    const max=RULES.weekTransfer,when=stamp(nextWeek(this.clock())),send=Math.max(0,max.sent-this.weekly(guild,from,'pay:sent')),receive=Math.max(0,max.received-this.weekly(guild,to,'pay:received'));
-    if(amount>send)fail('<@{user}> só pode mandar mais {n} mimos nesta semana. O limite de {max} volta {when}.',{user:from,n:send,max:max.sent,when});
-    if(amount>receive)fail('<@{user}> só pode receber mais {n} mimos nesta semana. O limite de {max} volta {when}.',{user:to,n:receive,max:max.received,when});
+    this.checkTransfer(guild,from,amount,to,amount);
     this.countWeekly(guild,from,'pay:sent',amount);this.countWeekly(guild,to,'pay:received',amount);
+  }
+  // Mesa entre pessoas: o que uma perde a outra ganha, então vale o limite de transferências.
+  checkTable(guild,users,amount){for(const user of users)this.checkTransfer(guild,user,amount,user,amount*(users.length-1));}
+  checkTransfer(guild,from,sent,to,received){
+    const max=RULES.weekTransfer,when=stamp(nextWeek(this.clock())),send=Math.max(0,max.sent-this.weekly(guild,from,'pay:sent')),receive=Math.max(0,max.received-this.weekly(guild,to,'pay:received'));
+    if(sent>send)fail('<@{user}> só pode mandar mais {n} mimos nesta semana. O limite de {max} volta {when}.',{user:from,n:send,max:max.sent,when});
+    if(received>receive)fail('<@{user}> só pode receber mais {n} mimos nesta semana. O limite de {max} volta {when}.',{user:to,n:receive,max:max.received,when});
   }
   debit(w,amount){if(amount>w.cash)fail('Você só tem {n} na carteira.',{n:w.cash});w.cash-=amount;}
 
@@ -449,9 +454,10 @@ class Economy{
       if(!held)return [user,{pay:0,bonus:0,back:0}];
       const w=this.open(guild,user),{bonus,back}=this.useLuck(w,held.amount,amount),pay=amount+bonus;
       w.cash+=pay+back;this.advance(w,'bet');
-      // Numa mesa entre pessoas, o que um perde o outro ganha: não conta para o Cassino nem para a missão rara.
-      if(solo)this.special.bet(w,held.amount,pay+back);
-      this.save(w);this.countBet(guild,user,pay+back-held.amount);this.sql('DELETE FROM stake WHERE guild=? AND user=?').run(guild,user);
+      // Numa mesa entre pessoas, o que um perde o outro ganha: conta como transferência, e não para o Cassino, a missão rara nem o cargo de apostador.
+      if(solo){this.special.bet(w,held.amount,pay+back);this.countBet(guild,user,pay+back-held.amount);}
+      else if(amount!==held.amount)this.countWeekly(guild,user,amount<held.amount?'pay:sent':'pay:received',Math.abs(amount-held.amount));
+      this.save(w);this.sql('DELETE FROM stake WHERE guild=? AND user=?').run(guild,user);
       return [user,{pay,bonus,back}];
     })));
   }
@@ -720,7 +726,15 @@ class Economy{
   }
 
   // Empregos abertos: a própria pessoa escolhe, um por vez.
-  async takeJob(guild,member,id){
+  async takeJob(guild,member,id){return this.oneJobChange(guild,member,fresh=>this.changeJob(guild,fresh,id));}
+  // Uma troca por vez para cada pessoa, sempre com os cargos que ela tem agora.
+  async oneJobChange(guild,member,run){
+    const key='job:'+guild.id+':'+member.id;
+    if(this.busy.has(key))fail('Sua última troca de emprego ainda está terminando.');
+    this.busy.add(key);
+    try{return await run(await guild.members.fetch({user:member.id,force:true}));}finally{this.busy.delete(key);}
+  }
+  async changeJob(guild,member,id){
     const cfg=this.config(guild.id),open=cfg.jobs.filter(j=>j.open),job=id===null?null:open.find(j=>j.id===id);
     if(id!==null&&!job)fail('Essa vaga não existe mais.');
     if(job&&!safeRole(guild.roles.cache.get(job.roleId),guild))fail('Não consigo entregar o cargo desse emprego. Avise um administrador.');
@@ -737,7 +751,8 @@ class Economy{
     const own=this.special.row(guild,member.id);
     return [...own?[{id:'p:'+own.job,name:JOBS[own.job].name,tier:JOBS[own.job].tier}]:[],...this.jobsOf(guild,member).map(j=>({id:'j:'+j.id,name:j.name}))];
   }
-  async resign(guild,member,id){
+  async resign(guild,member,id){return this.oneJobChange(guild,member,fresh=>this.leaveJob(guild,fresh,id));}
+  async leaveJob(guild,member,id){
     const job=this.heldJobs(guild.id,member).find(j=>j.id===id)||fail('Você não tem mais esse emprego.');
     // O salário comum que já venceu cai antes de sair.
     this.account(guild.id,member.id,member);

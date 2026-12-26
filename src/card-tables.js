@@ -43,6 +43,7 @@ class CardTables{
         if(player)fail('Você já está nesta mesa.');
         if(game.players.length>=PLAYERS)fail('Essa mesa está cheia.');
         if(!this.economy.enabled(game.guild))fail('A economia está desligada neste servidor. Um administrador liga no site, na página Economia.');
+        this.economy.checkTable(game.guild,[...game.players.map(p=>p.id),i.user.id],game.amount);
         this.economy.stake(game.guild,i.user.id,game.amount,i.member);this.seat(game,i.member,i);
         // As cartas saem por esta interação, então ela precisa ser confirmada antes.
         await i.deferUpdate();
