@@ -4,11 +4,15 @@ const {createHash}=require('node:crypto');
 const {SlashCommandBuilder,MessageFlags,ModalBuilder,TextInputBuilder,TextInputStyle,ActionRowBuilder,escapeMarkdown}=require('discord.js');
 const {translator,locale,localizations}=require('./i18n');
 const {EconomyError,RULES,POWERS}=require('./economy');
-const {JOBS,SEATS,LATE_PRIZE}=require('./privileged');
+const {JOBS,TIERS,SEATS,LATE_PRIZE}=require('./privileged');
 const {siteUrl}=require('./site');
 const {CardTables}=require('./card-tables');
+const {Trades}=require('./trades');
 const {colorOf,handImage,wheelImage}=require('./cards');
-const PREFIX='eco:',PER_PAGE=7,MAX_BET=RULES.bet.tiers.at(-1).max,COLOR=0xf16b9f,GOLD=0xffc93c;
+const PREFIX='eco:',PER_PAGE=7,MAX_BET=RULES.bet.tiers.at(-1).max,COLOR=0xf16b9f;
+const RESIGN_TIME=60000;
+// O cartão de cada raridade de missão.
+const TIER_LOOK={rare:{color:0x4aa8ff,icon:'estrela'},epic:{color:0xa45cff,icon:'diamante'},legendary:{color:0xffc93c,icon:'coroa'}};
 const POWER_TEXT={
   bomb:['bomba','Imunidade a bomba','Nenhuma bomba te pega por 24 horas.'],
   xp:['xp','XP em dobro','Todo o seu XP no servidor vale o dobro por 1 hora.'],
@@ -25,7 +29,7 @@ const POWER_TEXT={
 };
 const MISSION_TEXT={messages:['conversa','Mande {n} mensagens'],voice:['call','Fique {n} minutos em call com alguém'],daily:['calendario','Pegue o /daily'],deposit:['banco','Deposite mimos no banco'],rep:['estrela','Dê reputação a alguém com /rep'],bet:['aposta','Faça uma aposta']};
 const RARE_TEXT={messages:MISSION_TEXT.messages[1],voice:MISSION_TEXT.voice[1],wager:'Aposte {n} mimos, sem contar o 21 com outras pessoas'};
-const PRIVILEGED_ICONS={banker:'banco',tycoon:'emprego',boss:'roubo',casino:'slots',magnate:'loja',sheriff:'escudo',bombs:'bomba',star:'estrela'};
+const PRIVILEGED_ICONS={bitcoin:'bitcoin',banker:'banco',tycoon:'emprego',boss:'roubo',casino:'slots',magnate:'loja',sheriff:'escudo',bombs:'bomba',star:'estrela'};
 // Itens guardados até a hora de usar.
 const STORED_TEXT={luck:'próxima aposta',glove:'seu próximo roubo',trap:'próxima tentativa de te roubar',insurance:'próxima bomba'};
 const PAY_TEXT={hour:'{n} por hora',day:'{n} por dia'},PERCENT_TEXT={day:'{n}% ao dia',month:'{n}% ao mês',year:'{n}% ao ano'};
@@ -43,7 +47,9 @@ const commands=[
   build('daily','daily','daily','Pega o prêmio de hoje',"Claim today's reward",'Reclama el premio de hoy'),
   build('missoes','missions','misiones','Mostra as missões de hoje',"Show today's missions",'Muestra las misiones de hoy'),
   build('emprego','job','empleo','Mostra os empregos e os salários','Show jobs and salaries','Muestra los empleos y los salarios'),
-  build('pay','pay','pay','Manda mimos para outro membro','Send mimos to another member','Envía mimos a otro miembro').addUserOption(userOption).addIntegerOption(amountOption(RULES.maxPay)),
+  build('demitir','resign','renunciar','Pede demissão de um emprego seu','Resign from one of your jobs','Renuncia a uno de tus empleos'),
+  build('pay','pay','pay','Manda mimos para outro membro','Send mimos to another member','Envía mimos a otro miembro').addUserOption(userOption).addIntegerOption(amountOption(RULES.weekTransfer.sent)),
+  build('trocar','trade','intercambiar','Troca itens, mimos ou uma missão com outro membro','Trade items, mimos or a mission with another member','Intercambia objetos, mimos o una misión con otro miembro').addUserOption(userOption),
   build('apostar','bet','apostar','Aposta mimos no cara ou coroa','Bet mimos on a coin flip','Apuesta mimos a cara o cruz').addIntegerOption(amountOption(MAX_BET))
     .addStringOption(o=>opt(o,'lado','side','lado','Cara ou coroa','Heads or tails','Cara o cruz').setRequired(true).addChoices({name:'Cara',name_localizations:names('Heads','Cara','Cara'),value:'heads'},{name:'Coroa',name_localizations:names('Tails','Cruz','Coroa'),value:'tails'})),
   build('21','21','21','Joga 21 valendo mimos','Play 21 for mimos','Juega al 21 por mimos').addIntegerOption(amountOption(MAX_BET)),
@@ -56,7 +62,7 @@ const commands=[
   build('inventario','inventory','inventario','Mostra seus poderes e itens','Show your powers and items','Muestra tus poderes y objetos'),
   build('vender','sell','vender','Mercadores: coloca um item ou cargo à venda','Merchants: put an item or role up for sale','Mercaderes: pone a la venta un objeto o rol')
     .addStringOption(o=>opt(o,'nome','name','nombre','Nome do item','Item name','Nombre del objeto').setMaxLength(60))
-    .addIntegerOption(o=>opt(o,'preco','price','precio','Preço em mimos','Price in mimos','Precio en mimos').setMinValue(1).setMaxValue(RULES.maxPrice))
+    .addIntegerOption(o=>opt(o,'preco','price','precio','Preço em mimos','Price in mimos','Precio en mimos').setMinValue(1).setMaxValue(RULES.weekTransfer.sent))
     .addStringOption(o=>opt(o,'descricao','description','descripcion','O que é o item','What the item is','Qué es el objeto').setMaxLength(200))
     .addIntegerOption(o=>opt(o,'estoque','stock','existencias','Quantos tem. Vazio: sem limite','How many. Empty: no limit','Cuántos hay. Vacío: sin límite').setMinValue(1).setMaxValue(100000))
     .addRoleOption(o=>opt(o,'cargo','role','rol','Um cargo seu, para vender o cargo','One of your roles, to sell the role','Un rol tuyo, para vender el rol'))
@@ -67,7 +73,7 @@ const commands=[
 // e troca os que mudaram de desenho: basta trocar o PNG. O arquivo de estado guarda qual desenho cada emoji tem.
 const ASSETS=path.join(__dirname,'..','assets','economy');
 const COIN={name:'mimo',fallback:'🎁'};
-const ICONS=['loja','bomba','xp','escudo','raio','pata','cofre','caixa','banco','conversa','call','calendario','estrela','missao','feito','emprego','mochila','banca','aposta','coracao','roubo','cartas','slots','roleta','luva','armadilha','relogio','seguro','refresh','bilhete','coroa','voltar','avancar'];
+const ICONS=['loja','bomba','xp','escudo','raio','pata','cofre','caixa','banco','conversa','call','calendario','estrela','missao','feito','emprego','mochila','banca','aposta','coracao','roubo','cartas','slots','roleta','luva','armadilha','relogio','seguro','refresh','bilhete','coroa','troca','diamante','bitcoin','voltar','avancar'];
 let coinId=null;
 const iconIds=new Map();
 const EMOJI_STATE=path.join(__dirname,'..','data','emojis.json');
@@ -116,7 +122,8 @@ const fill=(string,vars)=>string.replace(/\{(\w+)\}/g,(m,k)=>vars[k]??m);
 const when=(ms,style='R')=>'<t:'+Math.floor(ms/1000)+':'+style+'>';
 
 class EconomyUI{
-  constructor(economy,store,{image=handImage,wheel=wheelImage}={}){this.economy=economy;this.store=store;this.wheel=wheel;economy.onDraw=(guild,result)=>this.announceDraw(guild,result);economy.onPrivileged=(guild,news)=>this.announcePrivileged(guild,news);this.tables=new CardTables(economy,{tools:id=>this.tools(id),text,line,row,button,card,icon,when,luckLine:(id,r)=>this.luckLine(id,r),celebrate:(i,member)=>this.celebrate(i,member)},{image});}
+  constructor(economy,store,{image=handImage,wheel=wheelImage}={}){this.economy=economy;this.resigning=new Map();this.store=store;this.wheel=wheel;economy.onDraw=(guild,result)=>this.announceDraw(guild,result);economy.onPrivileged=(guild,news)=>this.announcePrivileged(guild,news);this.tables=new CardTables(economy,{tools:id=>this.tools(id),text,line,row,button,card,icon,when,luckLine:(id,r)=>this.luckLine(id,r),celebrate:(i,member)=>this.celebrate(i,member)},{image});
+    this.trades=new Trades(economy,{tools:id=>this.tools(id),text,line,row,button,card,icon,when,safe,powerName:(t,id)=>this.powerName(t,id),task:(id,p)=>this.tools(id).say(RARE_TEXT[p.task],{n:p.goal})});}
   tools(guildId){
     const config=this.store.get(guildId),t=translator(config),n=value=>typeof value==='number'?value.toLocaleString(locale(config)):value;
     const say=(key,vars={})=>fill(t(key),Object.fromEntries(Object.entries(vars).map(([k,v])=>[k,n(v)])));
@@ -179,28 +186,28 @@ class EconomyUI{
       text((all?icon('feito'):'')+say('Complete todas e ganhe mais {money}.',{money:money(bonus)})+'\n-# '+say('Novas missões {when}.',{when:when(reset)})),
       row(...this.refreshButton(guildId,member),button('bank',t('Banco')),button('shop:roles:0',t('Loja'))))];
   }
-  // A missão rara fica em um cartão dourado, acima das outras.
+  // A missão rara, épica ou lendária fica em um cartão próprio, acima das outras.
   rareCard(guildId,member){
     const {t,n,say}=this.tools(guildId),rare=this.economy.special.rare(guildId,member.id);if(!rare)return [];
-    const filled=Math.min(10,Math.floor(rare.progress/rare.goal*10));
-    return [{type:17,accent_color:GOLD,components:[text('# '+icon('coroa')+t('Missão rara')),
+    const filled=Math.min(10,Math.floor(rare.progress/rare.goal*10)),{tier}=JOBS[rare.job],look=TIER_LOOK[tier];
+    return [{type:17,accent_color:look.color,components:[text('# '+icon(look.icon)+t(TIERS[tier].name)),
       text('**'+say(RARE_TEXT[rare.kind],{n:rare.goal})+'**\n`'+'█'.repeat(filled)+'░'.repeat(10-filled)+'` '+n(rare.progress)+' / '+n(rare.goal)),line(),
       text('*'+t(JOBS[rare.job].hint)+'*\n-# '+say('Acaba {when}.',{when:when(rare.until)}))]}];
   }
   privilegedName(t,job){return icon(PRIVILEGED_ICONS[job])+t(JOBS[job].name);}
   privileged(guildId,member){
     const {t,say,money}=this.tools(guildId),s=this.economy.special,own=s.of(guildId,member.id);
-    return card(text('## '+icon('coroa')+t('Empregos privilegiados')),text(t('Só dá para ganhar em uma missão rara.')),line(),
-      text(s.active(guildId).map(job=>'**'+this.privilegedName(t,job)+'**'+(own?.job===job?' '+icon('feito').trim():'')+'\n'+t(JOBS[job].about)+'\n-# '+say('Vagas livres: {n} de {max}.',{n:Math.max(0,SEATS-s.holders(guildId,job).length),max:SEATS})).join('\n')||t('Nenhum está ligado neste servidor.')),
+    return card(text('## '+icon('coroa')+t('Empregos privilegiados')),text(t('Só dá para ganhar em uma missão rara, épica ou lendária.')),line(),
+      text(s.active(guildId).map(job=>'**'+this.privilegedName(t,job)+'**'+(own?.job===job?' '+icon('feito').trim():'')+'\n'+t(JOBS[job].about)+'\n-# '+t(TIERS[JOBS[job].tier].name)+' · '+say('Vagas livres: {n} de {max}.',{n:Math.max(0,SEATS-s.holders(guildId,job).length),max:SEATS})).join('\n')||t('Nenhum está ligado neste servidor.')),
       own?.last>0&&text(say('Seu último pagamento: {money}',{money:money(own.last)})),row(button('jobs',t('Empregos'))));
   }
   async announcePrivileged(guild,{type,user,job,roleId,channel}){
     const target=channel&&guild.channels.cache.get(channel);if(!target?.send)return;
-    const {t,say,money}=this.tools(guild.id);
-    const body={found:()=>[t('Missão rara'),say('<@{user}>, apareceu uma missão rara para você!',{user})+'\n*'+t(JOBS[job].hint)+'*'],
-      won:()=>[t('Emprego privilegiado'),say('<@{user}> completou a missão rara e agora é {name}!',{user,name:icon(PRIVILEGED_ICONS[job])+'<@&'+roleId+'>'})+'\n'+t(JOBS[job].about)],
-      late:()=>[t('Missão rara'),say('<@{user}> completou a missão rara, mas outra pessoa chegou antes. O prêmio foi {money}.',{user,money:money(LATE_PRIZE)})]}[type]();
-    await target.send({components:[{type:17,accent_color:GOLD,components:[text('## '+icon('coroa')+body[0]),text(body[1]),...(type==='found'?[row(button('raremission',t('Ver missão'),3))]:[])]}],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:[user]}});
+    const {t,say,money}=this.tools(guild.id),{tier}=JOBS[job],look=TIER_LOOK[tier],title=t(TIERS[tier].name),mission='**'+title+'**';
+    const body={found:()=>[title,say('<@{user}>, esta missão apareceu para você: {mission}!',{user,mission})+'\n*'+t(JOBS[job].hint)+'*'],
+      won:()=>[t('Emprego privilegiado'),say('<@{user}> completou a {mission} e agora é {name}!',{user,mission,name:icon(PRIVILEGED_ICONS[job])+'<@&'+roleId+'>'})+'\n'+t(JOBS[job].about)],
+      late:()=>[title,say('<@{user}> completou a {mission}, mas outra pessoa chegou antes. O prêmio foi {money}.',{user,mission,money:money(LATE_PRIZE)})]}[type]();
+    await target.send({components:[{type:17,accent_color:look.color,components:[text('## '+icon(look.icon)+body[0]),text(body[1]),...(type==='found'?[row(button('raremission',t('Ver missão'),3))]:[])]}],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:[user]}});
   }
   wage(guildId,job){const {say}=this.tools(guildId);return job.pay==='fixed'?say(PAY_TEXT[job.every],{n:job.amount})+' '+coin():say(PERCENT_TEXT[job.every],{n:job.amount})+' '+this.tools(guildId).t('do que você tem');}
   jobs(guildId,member,notice){
@@ -212,6 +219,19 @@ class EconomyUI{
     const current=open.find(has),options=open.map(j=>({label:j.name,value:j.id,default:j===current}));
     return card(text('## '+icon('emprego')+t('Empregos')),notice&&text(notice),line(),jobs.length?groups:text(t('Nenhum emprego criado ainda. Um administrador cria no site, na página Economia.')),
       open.length>0&&row({type:3,custom_id:PREFIX+'job',placeholder:t('Escolher um emprego'),options}),(current||e.special.active(guildId).length>0)&&row(...(current?[button('quit',t('Sair do emprego'),4)]:[]),...(e.special.active(guildId).length?[button('privileged',t('Empregos privilegiados'))]:[])));
+  }
+  // Demissão: só acontece no botão vermelho, em até um minuto. O prazo vai no próprio botão.
+  resignation(guildId,member,id){
+    const {t,say}=this.tools(guildId),jobs=this.economy.heldJobs(guildId,member),job=id?jobs.find(j=>j.id===id):jobs.length===1&&jobs[0];
+    const name=j=>j.tier?this.privilegedName(t,j.id.slice(2)):safe(j.name),until=this.economy.clock()+RESIGN_TIME;
+    if(!jobs.length)throw new EconomyError('Você não tem nenhum emprego.');
+    if(!job)return card(text('## '+icon('emprego')+t('Pedir demissão')),row({type:3,custom_id:PREFIX+'demitir:qual',placeholder:t('De qual emprego?'),options:jobs.slice(0,25).map(j=>({label:t(j.name).slice(0,100),value:j.id}))}));
+    return card(text('## '+icon('emprego')+t('Pedir demissão')),text(say('Sair do emprego {name}?',{name:'**'+name(job)+'**'})+'\n'+t(job.tier?'Não dá para desfazer: sua vaga abre para outra pessoa, o pagamento de hoje se perde e só outra missão dá um emprego desses.':'Não dá para desfazer: para voltar, você precisa ser contratado de novo.')),
+      row(button('demitir:sim:'+until+':'+job.id,t('Me demitir'),4),button('demitir:nao',t('Cancelar'))));
+  }
+  expireResignation(i){
+    const key=i.guildId+':'+i.user.id;clearTimeout(this.resigning.get(key));
+    const timer=setTimeout(()=>{this.resigning.delete(key);i.editReply({components:card(text(this.tools(i.guildId).t('O tempo acabou. Você continua no emprego.')))}).catch(()=>{});},RESIGN_TIME);timer.unref();this.resigning.set(key,timer);
   }
   bag(guildId,member,notice){
     const {t,say}=this.tools(guildId),e=this.economy,powers=e.activePowers(guildId,member.id),items=e.inventory(guildId,member.id);
@@ -298,6 +318,7 @@ class EconomyUI{
     if(!i.inGuild()||!i.guild){await i.reply({content:translator({})('Use este comando em um servidor.'),flags:MessageFlags.Ephemeral});return true;}
     const g=i.guildId,{t,say,money}=this.tools(g),member=i.member,e=this.economy;
     if(component&&i.customId.startsWith(PREFIX+'mesa:')){await this.tables.press(i);return true;}
+    if(component&&i.customId.startsWith(PREFIX+'troca:')){await this.trades.press(i);return true;}
     // replied: o que já foi confirmado precisa de editReply em vez de update.
     const show=(components,mentions=none)=>{
       if(i.deferred||i.replied)return i.editReply({components,allowedMentions:mentions,...(slash?{flags:V2}:{})});
@@ -331,6 +352,7 @@ class EconomyUI{
       case 'banco':return show(this.bank(g,member));
       case 'missoes':return show(this.missions(g,member));
       case 'emprego':return show(this.jobs(g,member));
+      case 'demitir':await show(this.resignation(g,member));return this.expireResignation(i);
       case 'inventario':return show(this.bag(g,member));
       case 'loteria':return show(this.lottery(g,member));
       case 'daily':{
@@ -341,6 +363,7 @@ class EconomyUI{
         const to=await person(),amount=e.pay(g,member.id,to,i.options.getInteger('valor',true),member);
         return open(card(text('## '+icon('coracao')+t('Que mimo!')),text(say('<@{from}> mandou {money} para <@{to}>.',{from:member.id,to,money:money(amount)}))),{parse:[],users:[to]});
       }
+      case 'trocar':return this.trades.begin(i,member.id,await person());
       case 'apostar':{
         const side=i.options.getString('lado',true);
         await open(this.betCard(g,member,e.bet(g,member.id,i.options.getInteger('valor',true),side,member),side));return this.celebrate(i,member);
@@ -411,6 +434,16 @@ class EconomyUI{
         catch(error){if(error instanceof EconomyError)throw error;console.error('Falha ao trocar de emprego:',error.message);throw new EconomyError('Não consigo entregar o cargo desse emprego. Avise um administrador.');}
         return show(this.jobs(g,await i.guild.members.fetch({user:member.id,force:true}),job?icon('feito')+say('Agora você trabalha como {name}.',{name:'**'+safe(job.name)+'**'}):icon('feito')+t('Você saiu do emprego.')));
       }
+      case 'demitir':{
+        if(a==='qual'){await show(this.resignation(g,member,i.values[0]));return this.expireResignation(i);}
+        const key=g+':'+member.id;
+        if(a==='sim'&&e.clock()>Number(b))throw new EconomyError('O tempo acabou. Você continua no emprego.');
+        clearTimeout(this.resigning.get(key));this.resigning.delete(key);
+        if(a!=='sim')return show(card(text(t('Você continua no emprego.'))));
+        await i.deferUpdate();
+        const job=await e.resign(i.guild,await i.guild.members.fetch({user:member.id,force:true}),i.customId.split(':').slice(4).join(':'));
+        return show(card(text(icon('feito')+say('Você se demitiu do emprego {name}.',{name:'**'+safe(t(job.name))+'**'}))));
+      }
       case 'use':{
         const item=e.useItem(g,member.id,Number(i.values[0]));
         await show(this.bag(g,member));
@@ -432,4 +465,4 @@ class EconomyUI{
     }
   }
 }
-module.exports={EconomyUI,commands,loadEmojis,coin,ICONS,POWER_TEXT,MISSION_TEXT,RARE_TEXT,PRIVILEGED_ICONS};
+module.exports={EconomyUI,commands,loadEmojis,coin,ICONS,POWER_TEXT,MISSION_TEXT,RARE_TEXT,PRIVILEGED_ICONS,TIER_LOOK};
