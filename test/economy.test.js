@@ -2,7 +2,8 @@
 const {test,beforeEach,afterEach}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {PermissionFlagsBits:P,PermissionsBitField,Collection}=require('discord.js');
 const {Economy,EconomyError,RULES,POWERS,dayOf}=require('../src/economy');
-const {EconomyUI,commands,loadEmojis,ICONS,POWER_TEXT,MISSION_TEXT}=require('../src/economy-ui');
+const {EconomyUI,commands,loadEmojis,ICONS,POWER_TEXT,MISSION_TEXT,RARE_TEXT,PRIVILEGED_ICONS}=require('../src/economy-ui');
+const {JOBS,TASKS,LATE_PRIZE,CEILING}=require('../src/privileged');
 const dict=require('../src/economy-i18n');
 const {Activity,activityStats}=require('../src/activity');
 const {Store}=require('../src/store');
@@ -212,7 +213,7 @@ test('emojis: cadastra só os que faltam, um que falha não derruba o resto, e a
   await loadEmojis({application},{file:path.join(dir,'emojis.json')});const all=[ui.bank('1',a),ui.shop('1',a,'powers'),ui.missions('1',a),ui.jobs('1',a),ui.bag('1',a),ui.selling('1',a)].map(validate).join('\n');
   assert.match(all,/<:eco_xp:/);assert.doesNotMatch(all,/\p{Extended_Pictographic}/u);
   const source=fs.readFileSync(path.join(__dirname,'..','src','economy-ui.js'),'utf8');
-  for(const name of [...source.matchAll(/(?:icon|arrow)\('(\w+)'/g)].map(m=>m[1]).concat(Object.values({...POWER_TEXT,...MISSION_TEXT}).map(p=>p[0])))assert.ok(ICONS.includes(name),name);
+  for(const name of [...source.matchAll(/(?:icon|arrow)\('(\w+)'/g)].map(m=>m[1]).concat(Object.values({...POWER_TEXT,...MISSION_TEXT}).map(p=>p[0]),Object.values(PRIVILEGED_ICONS)))assert.ok(ICONS.includes(name),name);
 });
 test('emojis: um desenho trocado substitui só o emoji dele, e uma falha não deixa ninguém sem emoji',async()=>{
   const assets=path.join(dir,'assets'),file=path.join(dir,'emojis.json');fs.cpSync(path.join(__dirname,'..','assets','economy'),assets,{recursive:true});
@@ -302,6 +303,82 @@ test('limite de salário: 2.000 por dia somando os empregos, também nos que já
   // Um emprego pequeno ao lado de um grande continua rendendo.
   const small=earn([job('p','work',{amount:1}),job('q','vip',{every:'day',amount:2000})],DAY,'work','vip');assert.ok(small>=1998&&small<=2000);
 });
+// Empregos privilegiados
+const ALL=Object.fromEntries(Object.keys(JOBS).map(id=>[id,{on:true,roleId:null}]));
+const old=(id,...roles)=>Object.assign(member(id,...roles),{joinedTimestamp:now-60*DAY,user:{id,bot:false,createdTimestamp:now-400*DAY}});
+const hire=(user,job)=>eco.sql('INSERT INTO privileged(guild,user,job,day,low) VALUES(?,?,?,?,?)').run('1',user,job,dayOf(now),eco.wallet('1',user).cash+eco.wallet('1',user).bank);
+const talk=m=>eco.message({guild,channelId:'ch',author:m.user,member:m});
+const client=()=>({guilds:{cache:new Collection([['1',guild]])}});
+test('privilegiados: desligados no começo, e a missão rara sai 1 vez em 500 só para contas antigas',()=>{
+  const a=old('a'),rare=u=>eco.special.rare('1',u);
+  rolls=[1,499];talk(a);assert.equal(rare('a'),null);assert.deepEqual(eco.special.active('1'),[]);rolls=[];
+  setup({privileged:ALL,interest:0});now+=DAY;
+  const fresh=member('n');fresh.joinedTimestamp=now-DAY;fresh.user.createdTimestamp=now-400*DAY;rolls=[1];talk(fresh);assert.equal(rare('n'),null);
+  rolls=[1,498,0,0];talk(a);assert.equal(rare('a'),null);assert.equal(rolls.length,0);now+=6000;talk(a);assert.equal(rare('a'),null);
+  now+=DAY;rolls=[1,0,499,1];talk(a);assert.equal(rare('a').job,'tycoon');assert.equal(rare('a').progress,1);
+  now+=DAY+1;assert.equal(rare('a'),null);
+  // Bombas desligadas, loja vazia e vagas cheias tiram o emprego do sorteio.
+  const can=()=>eco.special.available('1');assert.ok(!can().includes('bombs'));store.set('1',{...store.get('1'),enabled:true,channelIds:['c']});assert.ok(can().includes('bombs'));
+  setup({messageMax:0,voice:0});assert.ok(!can().includes('star'));setup({messageMax:3});assert.ok(can().includes('star'));
+  setup({powers:Object.fromEntries(Object.keys(POWERS).map(id=>[id,{on:false,price:9}]))});assert.ok(!can().includes('magnate'));
+  hire('x','banker');assert.ok(can().includes('banker'));hire('y','banker');assert.ok(!can().includes('banker'));
+});
+test('missão rara: destaque, cargo entregue, prêmio para quem chega tarde e vaga liberada',async()=>{
+  setup({privileged:ALL,interest:0,messageMax:0});const ui=new EconomyUI(eco,store),sent=[],a=old('a'),b=old('b');guild.channels.cache.set('ch',{send:async p=>{sent.push(p);}});
+  rolls=[499,1];talk(a);await eco.sweep(client());assert.match(validate(sent[0].components),/apareceu uma missão rara[^]*último andar/);for(const c of [sent[0].components,ui.missions('1',a)])assert.doesNotMatch(validate(c),/Empresário|20\.000/);assert.deepEqual(sent[0].allowedMentions.users,['a']);
+  const view=ui.missions('1',a);assert.equal(view.length,2);assert.notEqual(view[0].accent_color,view[1].accent_color);assert.match(validate(view),/^# [^]*Missão rara[^]*400 mensagens[^]*1 \/ 400[^]*último andar[^]*Missões de hoje/);assert.equal(ui.missions('1',b).length,1);
+  const finish=m=>{eco.sql('INSERT OR REPLACE INTO rare VALUES(?,?,?,?,400,399,?)').run('1',m.id,'tycoon','messages',now+DAY);now+=6000;talk(m);};
+  a.refuse=true;const error=console.error;console.error=()=>{};finish(a);await eco.sweep(client());console.error=error;assert.ok(eco.special.is('1','a','tycoon'));a.refuse=false;
+  await eco.sweep(client());const role=eco.config('1').privileged.tycoon.roleId;assert.ok(a.roles.cache.has(role));assert.match(validate(sent.at(-1).components),/completou a missão rara e agora é/);
+  assert.match(validate(ui.privileged('1',a)),/Empresário\*\*[^]*Vagas livres: 1 de 2/);
+  hire('x','tycoon');member('x').roles.cache.set(role,{});eco.sql("UPDATE privileged SET granted=1 WHERE user='x'").run();const before=cash('b');finish(b);await eco.sweep(client());assert.equal(eco.special.row('1','b'),undefined);assert.ok(cash('b')-before>=LATE_PRIZE);assert.match(validate(sent.at(-1).components),/chegou antes/);assert.doesNotMatch(validate(sent.at(-1).components),/Empresário/);
+  assert.deepEqual(TASKS.map(x=>x.kind).sort(),Object.keys(RARE_TEXT).sort());
+  // Quem já tem um não recebe outra missão.
+  now+=DAY;rolls=[];talk(a);assert.equal(eco.special.rare('1','a'),null);
+  members.delete('x');await eco.sweep(client());assert.equal(eco.special.row('1','x'),undefined);
+  a.roles.cache.delete(role);await eco.sweep(client());assert.equal(eco.special.row('1','a'),undefined);
+});
+test('privilegiados: pagamentos na virada do dia, com os limites',async()=>{
+  setup({privileged:ALL,interest:0});const ids=['bk','ty','bo','ca','ma','sh','bb','st'];for(const id of ids)member(id);
+  give('bk',5000,195000);Object.keys(JOBS).forEach((job,n)=>hire(ids[n],job));const pay=()=>{now+=DAY;const before=ids.map(cash);eco.special.payday('1');return Object.fromEntries(ids.map((id,n)=>[id,cash(id)-before[n]]));};
+  let got=pay();assert.deepEqual([got.bk,got.ty,got.sh,got.ca,got.bo],[10000,20000,12000,0,0]);eco.special.payday('1');
+  // Banqueiro: emprestar dinheiro só para a virada não conta, e há um teto.
+  give('bk',1000);give('bk',5000000);got=pay();assert.equal(got.bk,50);got=pay();assert.equal(got.bk,CEILING);
+  // Cassino: só o prejuízo do dia, com limite por pessoa, sem a própria aposta e sem mesas entre pessoas.
+  const bet=(user,win,amount=1000)=>{now+=6000;rolls=[win?1:0];eco.bet('1',user,amount,'heads');rolls=[];};
+  for(const id of ['p','q','ca'])give(id,90000);bet('p',false);bet('p',true);bet('q',false);bet('q',false);bet('ca',false);
+  for(const id of ['p','q'])eco.stake('1',id,1000);eco.settle('1',new Map([['p',0],['q',2000]]));got=pay();assert.equal(got.ca,200);
+  for(let n=0;n<50;n++)bet('p',false);got=pay();assert.equal(got.ca,JOBS.casino.each);
+  // Magnata: 20% da loja, menos o que devolve mimos e o que é de mercadores.
+  give('p',90000);eco.buyPower('1','p','shield',1000);eco.buyPower('1','p','box',300);eco.buyPower('1','p','luck',24000);
+  const merc=member('m','merc');eco.addItem(guild,merc,{name:'Troca',price:5000});await eco.buyItem(guild,member('p'),eco.items('1').at(-1).id,5000);
+  eco.addItem(guild,null,{name:'Livro',price:500});await eco.buyItem(guild,member('p'),eco.items('1').find(x=>!x.seller).id,500);got=pay();assert.equal(got.ma,300);
+  // Rei das Bombas: não perde, e dois dividem o que os outros perderam.
+  give('bb',10000);assert.deepEqual(eco.bomb('1','bb'),{lost:0,insured:false});give('p',2000);assert.equal(eco.bomb('1','p').lost,100);got=pay();assert.equal(got.bb,100);
+  hire('b2','bombs');give('p',2000);eco.bomb('1','p');got=pay();assert.equal(got.bb,50);
+  // Sem a economia ou com o emprego desligado, os dias parados não se acumulam.
+  setup({privileged:{...ALL,tycoon:{on:false}}});got=pay();assert.equal(got.ty,0);setup({privileged:ALL});got=pay();assert.equal(got.ty,20000);
+  for(const {fixed,cap} of Object.values(JOBS))assert.ok((cap||fixed)<=CEILING);
+});
+test('Chefão, Delegado e Estrela',()=>{
+  setup({privileged:ALL,interest:0});const boss=member('b');give('b',0);hire('b','boss');
+  const rob=(victim,...r)=>{now+=61*60000;rolls=r;const x=eco.rob('1',boss,victim);rolls=[];return x;};
+  now=(dayOf(now)+1)*DAY+3*HOUR;let stolen=0;for(let n=0;n<4;n++){give('v'+n,100000);const r=rob('v'+n,74,25);assert.ok(r.won);assert.equal(r.amount,n<3?10000:5000);stolen+=r.amount;}
+  assert.equal(stolen,CEILING);give('v9',100000);refuses(()=>rob('v9'),/máximo de hoje/);now+=DAY;assert.equal(rob('v9',75).won,false);
+  hire('d','sheriff');give('d',5000);refuses(()=>rob('d'),/Delegado/);refuses(()=>eco.rob('1',member('z'),'v9'),/profissão que rouba/);
+  const star=member('s');hire('s','star');rolls=[3];talk(star);assert.equal(cash('s'),30);
+  const state=id=>guild.voiceStates.cache.set(id,{channelId:'v',member:members.get(id)||member(id),deaf:false});
+  state('s');state('k');eco.voiceMinute(guild);assert.equal(cash('s'),31);state('w');eco.voiceMinute(guild);assert.equal(cash('s'),41);
+  setup({voice:100});for(let n=0;n<40;n++)eco.voiceMinute(guild);assert.equal(eco.special.row('1','s').count,JOBS.star.cap);
+});
+test('site: privilegiados só ligam e desligam, com cargo próprio que não se vende nem vira emprego',async()=>{
+  const {config,privileged}=eco.describe(guild);assert.equal(privileged.length,8);assert.ok(Object.values(config.privileged).every(on=>on===false));
+  const b=structuredClone(config);b.privileged.banker=true;b.privileged.outro=true;await eco.configure(guild,b);const saved=eco.config('1').privileged;assert.deepEqual(Object.keys(saved),Object.keys(JOBS));
+  const role=saved.banker.roleId;assert.equal(guild.roles.cache.get(role).name,'Banqueiro');assert.equal(saved.boss.roleId,undefined);
+  refuses(()=>eco.addItem(guild,null,{name:'x',price:5,role}),/não podem ser vendidos/);
+  const c=structuredClone(eco.describe(guild).config);c.jobs=[{name:'J',roleId:role,pay:'fixed',every:'day',amount:5,open:true}];await assert.rejects(eco.configure(guild,c),/privilegiados/);
+  c.jobs=[];delete c.privileged;await eco.configure(guild,c);assert.equal(eco.config('1').privileged.banker.on,true);
+});
 test('Hora extra: dobra só o salário que vence nela, com teto, mesmo que a pessoa volte depois',async()=>{
   const client={guilds:{cache:new Collection([['1',guild]])}},a=member('a','work'),start=(amount,extra)=>{setup({jobs:[job('p','work',{amount,...extra})],interest:0});give('a',5000);eco.sql('DELETE FROM paycheck').run();eco.account('1','a',a);};
   refuses(()=>eco.buyPower('1','z','overtime',900,member('z')),/emprego|só tem/);
@@ -386,12 +463,12 @@ test('telas respeitam os limites do Discord e os textos têm tradução',async()
   const texts={};
   for(const lang of ['pt-br','en','es']){
     store.set('1',{...store.get('1'),lang});texts[lang]=[];
-    for(const m of [a,buyer])for(const c of [ui.bank('1',m),ui.shop('1',m),ui.shop('1',m,'powers'),ui.shop('1',m,'items',2),ui.shop('1',m,'items',99),ui.missions('1',m),ui.jobs('1',m),ui.bag('1',m),ui.selling('1',m),ui.shop('1',m,'powers',1),ui.lottery('1',m)])texts[lang].push(validate(c));
+    for(const m of [a,buyer])for(const c of [ui.bank('1',m),ui.shop('1',m),ui.shop('1',m,'powers'),ui.shop('1',m,'items',2),ui.shop('1',m,'items',99),ui.missions('1',m),ui.jobs('1',m),ui.bag('1',m),ui.selling('1',m),ui.shop('1',m,'powers',1),ui.lottery('1',m),ui.privileged('1',m)])texts[lang].push(validate(c));
   }
   assert.match(texts.en[0],/Wallet/);assert.doesNotMatch(texts.en.join('\n'),/Carteira|Missões|Poderes|Vendido por|Ninguém/);
-  const source=['economy.js','economy-ui.js','card-tables.js'].map(f=>fs.readFileSync(path.join(__dirname,'..','src',f),'utf8')).join('\n');
+  const source=['economy.js','privileged.js','economy-ui.js','card-tables.js'].map(f=>fs.readFileSync(path.join(__dirname,'..','src',f),'utf8')).join('\n');
   const {translator}=require('../src/i18n'),used=[...source.matchAll(/(?:fail|\bt|say|EconomyError)\((?:[^()']*\?)?'([^']{3,})'(?::'([^']{3,})')?/g)].flatMap(m=>[m[1],m[2]]).filter(Boolean);
-  assert.ok(used.length>80);for(const key of [...used,...Object.values(POWER_TEXT).flatMap(p=>p.slice(1)),...Object.values(MISSION_TEXT).map(p=>p[1]),...require('../src/cards').SUITS,'vermelho','preto','próximas {n} bombas','seu próximo roubo','próxima tentativa de te roubar','próxima bomba','próxima aposta','O Seguro de bomba protegeu seus mimos.'])assert.ok(dict[key]||translator('en')(key)!==key,'sem tradução: '+key);
+  assert.ok(used.length>80);for(const key of [...used,...Object.values(POWER_TEXT).flatMap(p=>p.slice(1)),...Object.values(MISSION_TEXT).map(p=>p[1]),...require('../src/cards').SUITS,...Object.values(RARE_TEXT),...Object.values(JOBS).flatMap(j=>[j.name,j.about,j.hint]),'vermelho','preto','próximas {n} bombas','seu próximo roubo','próxima tentativa de te roubar','próxima bomba','próxima aposta','O Seguro de bomba protegeu seus mimos.'])assert.ok(dict[key]||translator('en')(key)!==key,'sem tradução: '+key);
   for(const [key,{en,es}] of Object.entries(dict))for(const other of [en,es])assert.deepEqual((other.match(/\{\w+\}/g)||[]).sort(),(key.match(/\{\w+\}/g)||[]).sort(),key);
 });
 test('comandos: /daily público, /banco privado, /pay avisa só quem recebe, e erro explica',async()=>{
