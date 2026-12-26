@@ -29,14 +29,15 @@ const SHAPES=[
   '<path d="M0-48C8-28 46-8 46 14 46 34 18 38 6 22 8 34 12 40 20 48H-20C-12 40-8 34-6 22-18 38-46 34-46 14-46-8-8-28 0-48Z"/>'
 ];
 const INK=['#e5337a','#e5337a','#33203a','#33203a'];
-const mark=(s,x,y,k)=>'<g transform="translate('+x+' '+y+') scale('+k+')" fill="'+INK[s]+'">'+SHAPES[s]+'</g>';
-const label=(s,value,x,y,size)=>'<text x="'+x+'" y="'+y+'" font-family="Inter" font-weight="900" font-size="'+size+'" text-anchor="middle" fill="'+INK[s]+'"'+(value==='10'?' letter-spacing="-3"':'')+'>'+value+'</text>';
+// Topo e altura de cada desenho acima: todo naipe sai com a mesma altura e centralizado no ponto pedido.
+const BOX=[[-42.2,86.2],[-48,96],[-44,90],[-48,96]];
+const mark=(s,x,y,height)=>{const [top,full]=BOX[s],k=height/full;return '<g transform="translate('+x+' '+(y-(top+full/2)*k).toFixed(2)+') scale('+k.toFixed(4)+')" fill="'+INK[s]+'">'+SHAPES[s]+'</g>';};
+const label=(s,value,x,y,size)=>'<text x="'+x+'" y="'+y+'" font-family="Inter" font-weight="900" font-size="'+size+'" text-anchor="middle" fill="'+INK[s]+'"'+(value==='10'?' letter-spacing="-3" dx="1.5"':'')+'>'+value+'</text>';
 function drawCard(card,x,y){
   const at='<g transform="translate('+x.toFixed(1)+' '+y+')">',base='<rect x="0" y="4" width="'+W+'" height="'+H+'" rx="16" fill="#000" opacity=".3"/>';
-  if(card===null)return at+base+'<rect width="'+W+'" height="'+H+'" rx="16" fill="#fff6fa"/><rect x="8" y="8" width="'+(W-16)+'" height="'+(H-16)+'" rx="10" fill="#f16b9f"/><g fill="none" stroke="#ffb3cf" stroke-width="5"><rect x="20" y="20" width="'+(W-40)+'" height="'+(H-40)+'" rx="6"/></g><g transform="translate('+W/2+' '+H/2+') scale(.62)" fill="#fff6fa">'+SHAPES[0]+'</g></g>';
-  const s=suit(card),r=rank(card),name=RANKS[r],corner=label(s,name,27,43,36)+mark(s,27,64,.3);
-  const middle=r>=9&&r<12?label(s,name,W/2,H/2+30,84)+mark(s,W/2,H/2+58,.34):mark(s,W/2+4,H/2+8,r===12?1.1:.82);
-  return at+base+'<rect width="'+W+'" height="'+H+'" rx="16" fill="#fff9fc"/>'+corner+'<g transform="rotate(180 '+W/2+' '+H/2+')">'+corner+'</g>'+middle+'</g>';
+  if(card===null)return at+base+'<rect width="'+W+'" height="'+H+'" rx="16" fill="#fff6fa"/><rect x="8" y="8" width="'+(W-16)+'" height="'+(H-16)+'" rx="10" fill="#f16b9f"/><g fill="none" stroke="#ffb3cf" stroke-width="5"><rect x="20" y="20" width="'+(W-40)+'" height="'+(H-40)+'" rx="6"/></g><g transform="translate('+W/2+' '+(H/2-.6)+') scale(.67)" fill="#fff6fa">'+SHAPES[0]+'</g></g>';
+  const s=suit(card),r=rank(card),name=RANKS[r],corner=label(s,name,28,43,36)+mark(s,28,63,24);
+  return at+base+'<rect width="'+W+'" height="'+H+'" rx="16" fill="#fff9fc"/>'+corner+'<g transform="rotate(180 '+W/2+' '+H/2+')">'+corner+'</g>'+mark(s,W/2,H/2,58)+'</g>';
 }
 function handSvg(cards){
   const step=Math.min(W+10,(WIDTH-40-W)/Math.max(1,cards.length-1)),left=(WIDTH-W-step*(cards.length-1))/2;
