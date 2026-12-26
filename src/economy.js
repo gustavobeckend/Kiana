@@ -35,15 +35,18 @@ const RULES={
 const POWERS={
   bomb:{price:300,ms:DAY},
   xp:{price:500,ms:HOUR},
-  shield:{price:400,ms:12*HOUR},
-  daily:{price:600,ms:3*DAY},
+  // Custa o mesmo que o maior roubo possível.
+  shield:{price:1000,ms:12*HOUR},
+  // Rende de 330 a 600 em três dias, conforme os dias seguidos.
+  daily:{price:500,ms:3*DAY},
   // Vale para a próxima aposta, ganhando ou perdendo. Empate não gasta.
   // O preço cobre o ganho médio na maior aposta (cerca de 23.600, um número na roleta com 30.000).
   luck:{price:24000,ms:null},
   vault:{price:1500,instant:true},
-  box:{price:250,instant:true}
+  box:{price:300,instant:true}
 };
 const ROULETTE={red:n=>colorOf(n)==='red',black:n=>colorOf(n)==='black',even:n=>n%2===0,odd:n=>n%2===1,low:n=>n<19,high:n=>n>18};
+const OLD_PRICES={shield:400,daily:600,box:250};
 // O Pé de coelho fica fora: vale muito mais do que a caixa custa.
 const BOX_POWERS=['bomb','xp','shield'];
 const FOREVER=8.64e15;
@@ -546,14 +549,16 @@ class Economy{
   }
 
   // Tarefas de tempo
-  // Quem salvou a página Economia guardou o preço antigo do Pé de coelho. Sobe uma vez só; depois vale o que o administrador escolher.
-  raiseLuckPrice(guildId){
-    const saved=this.store.get(guildId),eco=saved.economy;if(!eco||eco.luckRepriced)return;
-    const luck=eco.powers?.luck,powers=luck?{...eco.powers,luck:{...luck,price:Math.max(luck.price||0,POWERS.luck.price)}}:eco.powers||{};
-    this.store.set(guildId,{...saved,economy:{...eco,powers,luckRepriced:true}});
+  // Quem salvou a página Economia guardou os preços da época. Cada reajuste corrige uma vez só; depois vale o que o administrador escolher.
+  reprice(guildId){
+    const saved=this.store.get(guildId),eco=saved.economy;if(!eco||eco.luckRepriced&&eco.pricesRevised)return;
+    const powers=structuredClone(eco.powers||{});
+    if(!eco.luckRepriced&&powers.luck)powers.luck.price=Math.max(powers.luck.price||0,POWERS.luck.price);
+    if(!eco.pricesRevised)for(const [id,price] of Object.entries(OLD_PRICES))if(powers[id]?.price===price)powers[id].price=POWERS[id].price;
+    this.store.set(guildId,{...saved,economy:{...eco,powers,luckRepriced:true,pricesRevised:true}});
   }
   start(client){
-    for(const id of client.guilds.cache.keys())this.raiseLuckPrice(id);
+    for(const id of client.guilds.cache.keys())this.reprice(id);
     // Partidas que um reinício interrompeu: a aposta volta.
     for(const row of this.sql('SELECT guild,user FROM stake').all())this.refund(row.guild,row.user);
     this.timer=setInterval(()=>{
@@ -602,7 +607,7 @@ class Economy{
     const number=(value,min,max,what,whole=true)=>{if(typeof value!=='number'||!Number.isFinite(value)||whole&&!Number.isInteger(value)||value<min||value>max)throw Error(what+': use um número de '+min+' a '+max+'.');return value;};
     if(!b||typeof b.enabled!=='boolean'||!Array.isArray(b.jobs)||!b.powers||typeof b.powers!=='object')throw Error('Configuração inválida.');
     const merchantName=clean(b.merchantName,100);if(!merchantName)throw Error('Informe o nome do cargo de mercador.');
-    const old=this.config(guild.id),next={...old,luckRepriced:true,enabled:b.enabled,merchantName,messageMax:number(b.messageMax,0,100,'Mimos por mensagem'),voice:number(b.voice,0,100,'Mimos por minuto em call'),interest:number(b.interest,0,5,'Rendimento do banco',false)};
+    const old=this.config(guild.id),next={...old,luckRepriced:true,pricesRevised:true,enabled:b.enabled,merchantName,messageMax:number(b.messageMax,0,100,'Mimos por mensagem'),voice:number(b.voice,0,100,'Mimos por minuto em call'),interest:number(b.interest,0,5,'Rendimento do banco',false)};
     if(b.jobs.length>25)throw Error('Máximo de 25 empregos.');
     next.jobs=b.jobs.map(job=>{
       const name=clean(job?.name,60),every=PAY[job?.pay];
