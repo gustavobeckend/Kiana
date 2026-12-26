@@ -60,7 +60,7 @@ test('daily: sorteio de 200 a 5.800, mais raro quanto maior, uma vez por dia de 
 });
 test('banco: limite, cofre maior e rendimento por tempo exato',()=>{
   give('a',9000);
-  assert.equal(eco.deposit('1','a','all'),5000);assert.equal(cash('a'),4000+(eco.missionsFor('1').some(m=>m.kind==='deposit')?60:0));
+  assert.equal(eco.deposit('1','a','all'),5000);assert.equal(cash('a'),4000+(eco.missionsFor('1').some(m=>m.kind==='deposit')?200:0));
   refuses(()=>eco.deposit('1','a',10),/cheio/);
   give('a',2000,2000);eco.buyPower('1','a','vault',1500);assert.equal(eco.account('1','a').limit,10000);
   now+=DAY;assert.equal(eco.account('1','a').bank,2010);
@@ -135,10 +135,11 @@ test('subir de nível paga cada nível atravessado',()=>{assert.equal(eco.levelU
 test('missões pagam ao completar e o bônus só com as três',()=>{
   const list=eco.missionsFor('1');assert.equal(new Set(list.map(m=>m.kind)).size,3);
   const run=(kind,n)=>eco.tx(()=>{const w=eco.wallet('1','a');for(let i=0;i<n;i++)eco.advance(w,kind);eco.save(w);});
-  run(list[0].kind,list[0].goal+5);assert.equal(cash('a'),60);run(list[1].kind,list[1].goal);assert.equal(cash('a'),120);
-  run(list[2].kind,list[2].goal);assert.equal(cash('a'),280);run(list[2].kind,1);assert.equal(cash('a'),280);assert.equal(eco.missions('1','a').all,true);
+  run(list[0].kind,list[0].goal+5);assert.equal(cash('a'),list[0].reward);run(list[1].kind,list[1].goal);assert.equal(cash('a'),list[0].reward+list[1].reward);
+  run(list[2].kind,list[2].goal);assert.equal(cash('a'),list.reduce((n,m)=>n+m.reward,RULES.missions.bonus));run(list[2].kind,1);assert.equal(cash('a'),list.reduce((n,m)=>n+m.reward,RULES.missions.bonus));assert.equal(eco.missions('1','a').all,true);
   now+=DAY;assert.equal(eco.missions('1','a').all,false);
   const kinds=new Set();for(let d=0;d<6;d++)for(const m of eco.missionsFor('1',d))kinds.add(m.kind);kinds.add('bet');assert.deepEqual([...kinds].sort(),Object.keys(MISSION_TEXT).sort());
+  for(let d=0;d<6;d++)for(const m of eco.missionsFor('1',d))assert.ok(m.reward>=200&&m.reward<=800);
 });
 test('mercador vende item próprio, recebe o valor, e o estoque acaba',async()=>{
   const s=member('s','merc'),b=member('b'),c=member('c');give('b',500);give('c',500);
@@ -289,9 +290,10 @@ test('itens novos: luva, armadilha, seguro e refresh',()=>{
   give('v',5000);buy(v,'insurance');give('v',5000);assert.match(validate(new EconomyUI(eco,store).bag('1',v)),/próximas 3 bombas/);for(let n=0;n<3;n++)assert.deepEqual(eco.bomb('1','v'),{lost:0,insured:true});assert.equal(cash('v'),5000);assert.deepEqual(eco.bomb('1','v'),{lost:250,insured:false});
   const ui=new EconomyUI(eco,store);assert.match(ui.powerResult('1',{id:'insurance'}),/próximas 3 bombas/);assert.match(ui.powerResult('1',{id:'trap'}),/próxima tentativa/);
   const first=eco.missions('1','v').list,run=()=>{for(const m of eco.missions('1','v').list)eco.tx(()=>{const w=eco.wallet('1','v');for(let i=0;i<m.goal;i++)eco.advance(w,m.kind);eco.save(w);});};
-  give('v',0);run();assert.equal(cash('v'),280);give('v',500);buy(v,'refresh');const second=eco.missions('1','v');assert.ok(!second.all&&second.list.every(m=>m.progress===0));assert.notDeepEqual(second.list.map(m=>m.kind+m.goal),first.map(m=>m.kind+m.goal));
+  const worth=list=>list.reduce((n,m)=>n+m.reward,RULES.missions.bonus);
+  give('v',0);run();assert.equal(cash('v'),worth(first));give('v',1000);buy(v,'refresh');const second=eco.missions('1','v');assert.ok(!second.all&&second.list.every(m=>m.progress===0));assert.notDeepEqual(second.list.map(m=>m.kind+m.goal),first.map(m=>m.kind+m.goal));
   for(let n=0;n<2;n++)assert.notEqual(second.list[n].goal,first[n].goal);assert.ok(['deposit','bet'].includes(second.list[2].kind)&&second.list[2].kind!==first[2].kind);
-  give('v',500);refuses(()=>buy(v,'refresh'),/já trocou/);assert.equal(cash('v'),500);give('v',0);run();assert.equal(cash('v'),560);assert.deepEqual(eco.missions('1','t').list.map(m=>m.kind),first.map(m=>m.kind));
+  give('v',1000);refuses(()=>buy(v,'refresh'),/já trocou/);assert.equal(cash('v'),1000);give('v',0);run();assert.equal(cash('v'),worth(second.list));assert.deepEqual(eco.missions('1','t').list.map(m=>m.kind),first.map(m=>m.kind));
 });
 test('limite de salário: 2.000 por dia somando os empregos, também nos que já existiam',()=>{
   const earn=(jobs,time,...roles)=>{setup({jobs,interest:0});const m=member('a',...roles);give('a',0);eco.sql('DELETE FROM paycheck').run();eco.account('1','a',m);now+=time;return eco.account('1','a',m).cash;};
