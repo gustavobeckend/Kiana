@@ -4,10 +4,11 @@ const {createHash}=require('node:crypto');
 const {SlashCommandBuilder,MessageFlags,ModalBuilder,TextInputBuilder,TextInputStyle,ActionRowBuilder,escapeMarkdown}=require('discord.js');
 const {translator,locale,localizations}=require('./i18n');
 const {EconomyError,RULES,POWERS}=require('./economy');
+const {JOBS,SEATS,LATE_PRIZE}=require('./privileged');
 const {siteUrl}=require('./site');
 const {CardTables}=require('./card-tables');
 const {colorOf,handImage,wheelImage}=require('./cards');
-const PREFIX='eco:',PER_PAGE=7,MAX_BET=RULES.bet.tiers.at(-1).max,COLOR=0xf16b9f;
+const PREFIX='eco:',PER_PAGE=7,MAX_BET=RULES.bet.tiers.at(-1).max,COLOR=0xf16b9f,GOLD=0xffc93c;
 const POWER_TEXT={
   bomb:['bomba','Imunidade a bomba','Nenhuma bomba te pega por 24 horas.'],
   xp:['xp','XP em dobro','Todo o seu XP no servidor vale o dobro por 1 hora.'],
@@ -23,6 +24,8 @@ const POWER_TEXT={
   box:['caixa','Caixa surpresa','Pode vir mimos, um poder ou nada.']
 };
 const MISSION_TEXT={messages:['conversa','Mande {n} mensagens'],voice:['call','Fique {n} minutos em call com alguém'],daily:['calendario','Pegue o /daily'],deposit:['banco','Deposite mimos no banco'],rep:['estrela','Dê reputação a alguém com /rep'],bet:['aposta','Faça uma aposta']};
+const RARE_TEXT={messages:MISSION_TEXT.messages[1],voice:MISSION_TEXT.voice[1],wager:'Aposte {n} mimos, sem contar o 21 com outras pessoas'};
+const PRIVILEGED_ICONS={banker:'banco',tycoon:'emprego',boss:'roubo',casino:'slots',magnate:'loja',sheriff:'escudo',bombs:'bomba',star:'estrela'};
 // Itens guardados até a hora de usar.
 const STORED_TEXT={luck:'próxima aposta',glove:'seu próximo roubo',trap:'próxima tentativa de te roubar',insurance:'próxima bomba'};
 const PAY_TEXT={hour:'{n} por hora',day:'{n} por dia'},PERCENT_TEXT={day:'{n}% ao dia',month:'{n}% ao mês',year:'{n}% ao ano'};
@@ -64,7 +67,7 @@ const commands=[
 // e troca os que mudaram de desenho: basta trocar o PNG. O arquivo de estado guarda qual desenho cada emoji tem.
 const ASSETS=path.join(__dirname,'..','assets','economy');
 const COIN={name:'mimo',fallback:'🎁'};
-const ICONS=['loja','bomba','xp','escudo','raio','pata','cofre','caixa','banco','conversa','call','calendario','estrela','missao','feito','emprego','mochila','banca','aposta','coracao','roubo','cartas','slots','roleta','luva','armadilha','relogio','seguro','refresh','bilhete','voltar','avancar'];
+const ICONS=['loja','bomba','xp','escudo','raio','pata','cofre','caixa','banco','conversa','call','calendario','estrela','missao','feito','emprego','mochila','banca','aposta','coracao','roubo','cartas','slots','roleta','luva','armadilha','relogio','seguro','refresh','bilhete','coroa','voltar','avancar'];
 let coinId=null;
 const iconIds=new Map();
 const EMOJI_STATE=path.join(__dirname,'..','data','emojis.json');
@@ -113,7 +116,7 @@ const fill=(string,vars)=>string.replace(/\{(\w+)\}/g,(m,k)=>vars[k]??m);
 const when=(ms,style='R')=>'<t:'+Math.floor(ms/1000)+':'+style+'>';
 
 class EconomyUI{
-  constructor(economy,store,{image=handImage,wheel=wheelImage}={}){this.economy=economy;this.store=store;this.wheel=wheel;economy.onDraw=(guild,result)=>this.announceDraw(guild,result);this.tables=new CardTables(economy,{tools:id=>this.tools(id),text,line,row,button,card,icon,when,luckLine:(id,r)=>this.luckLine(id,r),celebrate:(i,member)=>this.celebrate(i,member)},{image});}
+  constructor(economy,store,{image=handImage,wheel=wheelImage}={}){this.economy=economy;this.store=store;this.wheel=wheel;economy.onDraw=(guild,result)=>this.announceDraw(guild,result);economy.onPrivileged=(guild,news)=>this.announcePrivileged(guild,news);this.tables=new CardTables(economy,{tools:id=>this.tools(id),text,line,row,button,card,icon,when,luckLine:(id,r)=>this.luckLine(id,r),celebrate:(i,member)=>this.celebrate(i,member)},{image});}
   tools(guildId){
     const config=this.store.get(guildId),t=translator(config),n=value=>typeof value==='number'?value.toLocaleString(locale(config)):value;
     const say=(key,vars={})=>fill(t(key),Object.fromEntries(Object.entries(vars).map(([k,v])=>[k,n(v)])));
@@ -164,10 +167,33 @@ class EconomyUI{
   }
   missions(guildId,member){
     const {t,n,say,money}=this.tools(guildId),{list,all,reset,reward,bonus}=this.economy.missions(guildId,member.id);
-    return card(text('## '+icon('missao')+t('Missões de hoje')),line(),
+    return [...this.rareCard(guildId,member),...card(text('## '+icon('missao')+t('Missões de hoje')),line(),
       list.map(m=>text((m.progress>=m.goal?icon('feito')+'~~':icon(MISSION_TEXT[m.kind][0])+'**')+say(MISSION_TEXT[m.kind][1],{n:m.goal})+(m.progress>=m.goal?'~~':'**')+'\n-# '+n(m.progress)+' / '+n(m.goal)+' · +'+n(reward)+' '+coin())),line(),
       text((all?icon('feito'):'')+say('Complete todas e ganhe mais {money}.',{money:money(bonus)})+'\n-# '+say('Novas missões {when}.',{when:when(reset)})),
-      row(button('bank',t('Banco')),button('shop:roles:0',t('Loja'))));
+      row(button('bank',t('Banco')),button('shop:roles:0',t('Loja'))))];
+  }
+  // A missão rara fica em um cartão dourado, acima das outras.
+  rareCard(guildId,member){
+    const {t,n,say}=this.tools(guildId),rare=this.economy.special.rare(guildId,member.id);if(!rare)return [];
+    const filled=Math.min(10,Math.floor(rare.progress/rare.goal*10));
+    return [{type:17,accent_color:GOLD,components:[text('# '+icon('coroa')+t('Missão rara')),
+      text('**'+say(RARE_TEXT[rare.kind],{n:rare.goal})+'**\n`'+'█'.repeat(filled)+'░'.repeat(10-filled)+'` '+n(rare.progress)+' / '+n(rare.goal)),line(),
+      text('*'+t(JOBS[rare.job].hint)+'*\n-# '+say('Acaba {when}.',{when:when(rare.until)}))]}];
+  }
+  privilegedName(t,job){return icon(PRIVILEGED_ICONS[job])+t(JOBS[job].name);}
+  privileged(guildId,member){
+    const {t,say,money}=this.tools(guildId),s=this.economy.special,own=s.of(guildId,member.id);
+    return card(text('## '+icon('coroa')+t('Empregos privilegiados')),text(t('Só dá para ganhar em uma missão rara.')),line(),
+      text(s.active(guildId).map(job=>'**'+this.privilegedName(t,job)+'**'+(own?.job===job?' '+icon('feito').trim():'')+'\n'+t(JOBS[job].about)+'\n-# '+say('Vagas livres: {n} de {max}.',{n:Math.max(0,SEATS-s.holders(guildId,job).length),max:SEATS})).join('\n')||t('Nenhum está ligado neste servidor.')),
+      own?.last>0&&text(say('Seu último pagamento: {money}',{money:money(own.last)})),row(button('jobs',t('Empregos'))));
+  }
+  async announcePrivileged(guild,{type,user,job,roleId,channel}){
+    const target=channel&&guild.channels.cache.get(channel);if(!target?.send)return;
+    const {t,say,money}=this.tools(guild.id);
+    const body={found:()=>[t('Missão rara'),say('<@{user}>, apareceu uma missão rara para você!',{user})+'\n*'+t(JOBS[job].hint)+'*'],
+      won:()=>[t('Emprego privilegiado'),say('<@{user}> completou a missão rara e agora é {name}!',{user,name:icon(PRIVILEGED_ICONS[job])+'<@&'+roleId+'>'})+'\n'+t(JOBS[job].about)],
+      late:()=>[t('Missão rara'),say('<@{user}> completou a missão rara, mas outra pessoa chegou antes. O prêmio foi {money}.',{user,money:money(LATE_PRIZE)})]}[type]();
+    await target.send({components:[{type:17,accent_color:GOLD,components:[text('## '+icon('coroa')+body[0]),text(body[1]),...(type==='found'?[row(button('raremission',t('Ver missão'),3))]:[])]}],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:[user]}});
   }
   wage(guildId,job){const {say}=this.tools(guildId);return job.pay==='fixed'?say(PAY_TEXT[job.every],{n:job.amount})+' '+coin():say(PERCENT_TEXT[job.every],{n:job.amount})+' '+this.tools(guildId).t('do que você tem');}
   jobs(guildId,member,notice){
@@ -178,7 +204,7 @@ class EconomyUI{
     const groups=[];for(let i=0;i<lines.length;i+=5)groups.push(text(lines.slice(i,i+5).join('\n')));
     const current=open.find(has),options=open.map(j=>({label:j.name,value:j.id,default:j===current}));
     return card(text('## '+icon('emprego')+t('Empregos')),notice&&text(notice),line(),jobs.length?groups:text(t('Nenhum emprego criado ainda. Um administrador cria no site, na página Economia.')),
-      open.length>0&&row({type:3,custom_id:PREFIX+'job',placeholder:t('Escolher um emprego'),options}),current&&row(button('quit',t('Sair do emprego'),4)));
+      open.length>0&&row({type:3,custom_id:PREFIX+'job',placeholder:t('Escolher um emprego'),options}),(current||e.special.active(guildId).length>0)&&row(...(current?[button('quit',t('Sair do emprego'),4)]:[]),...(e.special.active(guildId).length?[button('privileged',t('Empregos privilegiados'))]:[])));
   }
   bag(guildId,member,notice){
     const {t,say}=this.tools(guildId),e=this.economy,powers=e.activePowers(guildId,member.id),items=e.inventory(guildId,member.id);
@@ -260,6 +286,7 @@ class EconomyUI{
   async handle(i){
     const slash=i.isChatInputCommand()&&commands.some(c=>c.name===i.commandName),component=!slash&&!!i.customId?.startsWith(PREFIX);
     if(!slash&&!component)return false;
+    if(i.inGuild()&&i.channelId)this.economy.special.places.set(i.guildId+':'+i.user.id,i.channelId);
     const V2=MessageFlags.IsComponentsV2,none={parse:[]};
     if(!i.inGuild()||!i.guild){await i.reply({content:translator({})('Use este comando em um servidor.'),flags:MessageFlags.Ephemeral});return true;}
     const g=i.guildId,{t,say,money}=this.tools(g),member=i.member,e=this.economy;
@@ -353,6 +380,9 @@ class EconomyUI{
         return i.showModal(new ModalBuilder().setCustomId(PREFIX+'ticket').setTitle(t('Loteria')).addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('numbers').setLabel(say('{n} números de 1 a {max}',{n:RULES.lottery.pick,max:RULES.lottery.from})).setPlaceholder('3 8 14 21 30').setStyle(TextInputStyle.Short).setMaxLength(40).setRequired(true))));
       case 'quick':return show(this.ticket(i,member,null));
       case 'missions':return show(this.missions(g,member));
+      case 'raremission':return i.reply({components:this.missions(g,member),flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral,allowedMentions:{parse:[]}});
+      case 'jobs':return show(this.jobs(g,member));
+      case 'privileged':return show(this.privileged(g,member));
       case 'bag':return show(this.bag(g,member));
       case 'shop':return show(this.shop(g,member,['roles','powers','items'].includes(a)?a:'roles',Number(b)));
       case 'deposit':case 'withdraw':
@@ -394,4 +424,4 @@ class EconomyUI{
     }
   }
 }
-module.exports={EconomyUI,commands,loadEmojis,coin,ICONS,POWER_TEXT,MISSION_TEXT};
+module.exports={EconomyUI,commands,loadEmojis,coin,ICONS,POWER_TEXT,MISSION_TEXT,RARE_TEXT,PRIVILEGED_ICONS};

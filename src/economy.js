@@ -4,6 +4,7 @@ const {randomInt}=require('node:crypto');
 const {DatabaseSync}=require('node:sqlite');
 const {PermissionFlagsBits:P}=require('discord.js');
 const {safeRole}=require('./xp-roles');
+const {Privileged,JOBS}=require('./privileged');
 const {colorOf}=require('./cards');
 
 const MINUTE=60000,HOUR=60*MINUTE,DAY=24*HOUR;
@@ -68,7 +69,7 @@ const MISSIONS={
 };
 const PAY={fixed:['hour','day'],percent:['day','month','year']};
 const DAYS={day:1,month:30,year:365},PAY_NAMES={fixed:{hour:' mimos por hora',day:' mimos por dia'},percent:{day:'% ao dia',month:'% ao mês',year:'% ao ano'}};
-const defaults=()=>({enabled:false,merchantRoleId:null,merchantName:'Mercador',gamblerRoles:[],messageMax:3,voice:1,interest:0.5,jobs:[],powers:{}});
+const defaults=()=>({enabled:false,merchantRoleId:null,merchantName:'Mercador',gamblerRoles:[],messageMax:3,voice:1,interest:0.5,jobs:[],powers:{},privileged:{}});
 
 // Erro que a pessoa pode ler: key é traduzida, vars preenchem {n}.
 class EconomyError extends Error{constructor(key,vars={}){super(key.replace(/\{(\w+)\}/g,(m,k)=>vars[k]??m));this.key=key;this.vars=vars;}}
@@ -114,6 +115,7 @@ class Economy{
       CREATE INDEX IF NOT EXISTS ticket_guild ON ticket(guild,user);
     `);
     this.statements=new Map();
+    this.special=new Privileged(this,dayOf);
   }
   sql(text){let s=this.statements.get(text);if(!s){s=this.db.prepare(text);this.statements.set(text,s);}return s;}
   tx(fn){
@@ -148,6 +150,7 @@ class Economy{
       ON CONFLICT(guild,user) DO UPDATE SET cash=excluded.cash,bank=excluded.bank,vaults=excluded.vaults,fraction=excluded.fraction,interest_at=excluded.interest_at,
       daily_day=excluded.daily_day,streak=excluded.streak,rob_at=excluded.rob_at,robbed_at=excluded.robbed_at`)
       .run(w.guild,w.user,w.cash,w.bank,w.vaults,w.fraction,w.interest_at,w.daily_day,w.streak,w.rob_at,w.robbed_at);
+    this.special.balance(w);
   }
   bankLimit(w){return RULES.bank.limit+w.vaults*RULES.bank.vault;}
   // O rendimento conta o tempo exato: depositar pouco antes da virada não rende o dia todo.
@@ -163,7 +166,7 @@ class Economy{
   // Abre a carteira com rendimento e salário em dia.
   open(guild,user,member){
     const w=this.wallet(guild,user);this.accrue(w);
-    if(member)this.salary(w,member);
+    if(member){Object.defineProperty(w,'member',{value:member});this.salary(w,member);}
     return w;
   }
   account(guild,user,member){return this.tx(()=>{const w=this.open(guild,user,member);this.save(w);return {...w,limit:this.bankLimit(w)};});}
@@ -208,9 +211,10 @@ class Economy{
     const user=message.author.id,key=guild+':'+user,now=this.clock();
     const earns=now-(this.lastEarn.get(key)??-Infinity)>=RULES.messageCooldown,counts=now-(this.lastMission.get(key)??-Infinity)>=RULES.missionMessageGap;
     if(!earns&&!counts)return;
+    this.special.places.set(key,message.channelId);
     this.tx(()=>{
       const w=this.open(guild,user,message.member);
-      if(earns&&cfg.messageMax>0)w.cash+=this.random(1,cfg.messageMax+1);
+      if(earns&&cfg.messageMax>0){const coins=this.random(1,cfg.messageMax+1);w.cash+=coins+this.special.starBonus(guild,user,coins);}
       if(counts)this.advance(w,'messages');
       this.save(w);
     });
@@ -230,8 +234,9 @@ class Economy{
       if(!state.channelId||state.channelId===guild.afkChannelId||!state.member||state.member.user.bot||state.deaf||this.excluded(guild,state.channelId))continue;
       rooms.set(state.channelId,[...rooms.get(state.channelId)||[],state.member]);
     }
-    const members=[...rooms.values()].filter(list=>list.length>1).flat();
-    if(members.length)this.tx(()=>{for(const member of members){const w=this.open(guild.id,member.id,member);w.cash+=cfg.voice;this.advance(w,'voice');this.save(w);}});
+    // O bônus da Estrela pede três pessoas: com uma segunda conta não basta.
+    const members=[...rooms.values()].filter(list=>list.length>1).flat(),crowd=new Set([...rooms.values()].filter(list=>list.length>2).flat());
+    if(members.length)this.tx(()=>{for(const member of members){const w=this.open(guild.id,member.id,member);w.cash+=cfg.voice+(crowd.has(member)?this.special.starBonus(guild.id,member.id,cfg.voice):0);this.advance(w,'voice');this.save(w);}});
   }
   levelUp(guild,user,before,after){
     if(!this.enabled(guild)||after<=before)return 0;
@@ -274,6 +279,7 @@ class Economy{
   missionPay(guild,user){const {reward,bonus,refreshed}=RULES.missions,times=this.refreshed(guild,user)?refreshed:1;return {reward:reward*times,bonus:bonus*times};}
   // Roda dentro de uma transação; o prêmio cai na hora em que a missão completa.
   advance(w,kind){
+    this.special.step(w,kind);
     const day=dayOf(this.clock()),mission=this.missionsFor(w.guild,day,w.user).find(m=>m.kind===kind);if(!mission)return;
     const row=this.sql('SELECT progress FROM mission WHERE guild=? AND user=? AND day=? AND kind=?').get(w.guild,w.user,day,kind)?.progress||0;
     if(row>=mission.goal)return;
@@ -369,7 +375,7 @@ class Economy{
     const result=this.tx(()=>{
       const w=this.open(guild,user,member);this.debit(w,amount);
       const {pay:prize,...rest}=play(),{bonus,back}=this.useLuck(w,amount,prize),pay=prize+bonus;
-      w.cash+=pay+back;this.advance(w,'bet');this.save(w);this.countBet(guild,user,pay+back-amount);return {...rest,pay,amount,bonus,back,cash:w.cash};
+      w.cash+=pay+back;this.advance(w,'bet');this.special.bet(w,amount,pay+back);this.save(w);this.countBet(guild,user,pay+back-amount);return {...rest,pay,amount,bonus,back,cash:w.cash};
     });
     this.lastBet.set(key,now);return result;
   }
@@ -409,11 +415,15 @@ class Economy{
   }
   // pay: usuário e quanto recebe. Quem não recebe nada perdeu.
   settle(guild,pay){
+    const solo=pay.size===1;
     return this.tx(()=>new Map([...pay].map(([user,amount])=>{
       const held=this.sql('SELECT amount FROM stake WHERE guild=? AND user=?').get(guild,user);
       if(!held)return [user,{pay:0,bonus:0,back:0}];
       const w=this.open(guild,user),{bonus,back}=this.useLuck(w,held.amount,amount),pay=amount+bonus;
-      w.cash+=pay+back;this.advance(w,'bet');this.save(w);this.countBet(guild,user,pay+back-held.amount);this.sql('DELETE FROM stake WHERE guild=? AND user=?').run(guild,user);
+      w.cash+=pay+back;this.advance(w,'bet');
+      // Numa mesa entre pessoas, o que um perde o outro ganha: não conta para o Cassino nem para a missão rara.
+      if(solo)this.special.bet(w,held.amount,pay+back);
+      this.save(w);this.countBet(guild,user,pay+back-held.amount);this.sql('DELETE FROM stake WHERE guild=? AND user=?').run(guild,user);
       return [user,{pay,bonus,back}];
     })));
   }
@@ -426,28 +436,34 @@ class Economy{
   bomb(guild,user){
     if(!this.enabled(guild))return {lost:0,insured:false};
     return this.tx(()=>{
+      if(this.special.is(guild,user,'bombs'))return {lost:0,insured:false};
       const w=this.open(guild,user),lost=Math.min(RULES.bomb.max,Math.floor(w.cash*RULES.bomb.percent/100));
       const insured=lost>0&&this.hasPower(guild,user,'insurance');
-      if(insured)this.usePower(guild,user,'insurance');else w.cash-=lost;
+      if(insured)this.usePower(guild,user,'insurance');else{w.cash-=lost;this.special.flow(guild,'bombs',user,lost);}
       this.save(w);return {lost:insured?0:lost,insured};
     });
   }
+  canRob(guild,member){return this.special.is(guild,member.id,'boss')||this.jobsOf(guild,member).some(job=>job.canRob);}
   rob(guild,member,victimId){
     const user=member.id,now=this.clock(),R=RULES.rob;
-    if(!this.jobsOf(guild,member).some(job=>job.canRob))fail('Só quem tem uma profissão que rouba pode usar este comando.');
+    if(!this.canRob(guild,member))fail('Só quem tem uma profissão que rouba pode usar este comando.');
     if(user===victimId)fail('Escolha outro membro humano deste servidor.');
     return this.tx(()=>{
       const thief=this.open(guild,user,member),victim=this.open(guild,victimId),at=ms=>'<t:'+Math.ceil(ms/1000)+':R>';
       if(now<thief.rob_at+R.cooldown)fail('Você ainda está se escondendo. Tente de novo {when}.',{when:at(thief.rob_at+R.cooldown)});
       if(this.hasPower(guild,victimId,'shield'))fail('Essa pessoa está com um Escudo contra roubo.');
+      if(this.special.is(guild,victimId,'sheriff'))fail('Ninguém rouba o Delegado.');
+      const own=this.special.of(guild,user),boss=own?.job==='boss'?own:null,room=boss?this.special.room(boss):Infinity;
+      if(room<=0)fail('Você já roubou o máximo de hoje.');
       if(now<victim.robbed_at+R.protection)fail('Essa pessoa foi roubada há pouco tempo. Tente de novo {when}.',{when:at(victim.robbed_at+R.protection)});
       if(victim.cash<R.victimMin)fail('Essa pessoa quase não tem mimos fora do banco.');
       thief.rob_at=now;
-      const glove=this.hasPower(guild,user,'glove'),won=this.random(100)<(glove?R.gloveChance:R.chance);let amount,trapped=false;
+      const glove=this.hasPower(guild,user,'glove'),won=this.random(100)<(glove?R.gloveChance:boss?JOBS.boss.chance:R.chance);let amount,trapped=false;
       if(glove)this.dropPower(guild,user,'glove');
       if(won){
-        amount=Math.max(1,Math.min(glove?R.gloveCap:R.cap,Math.floor(victim.cash*this.random(R.min,R.max+1)/100)));
+        amount=Math.max(1,Math.min(room,boss?JOBS.boss.take:glove?R.gloveCap:R.cap,Math.floor(victim.cash*this.random(R.min,R.max+1)/100)));
         victim.cash-=amount;thief.cash+=amount;victim.robbed_at=now;
+        if(boss)this.special.count(boss,amount);
       }else{
         // A multa alcança o banco: esconder tudo lá antes de roubar não livra ninguém.
         const total=thief.cash+thief.bank;
@@ -484,7 +500,7 @@ class Economy{
     return this.tx(()=>{
       const w=this.open(guild,user,member);
       if(POWERS[id].ms===null&&this.hasPower(guild,user,id))fail('Você já tem esse item guardado.');
-      if(id==='glove'&&!this.jobsOf(guild,member).some(job=>job.canRob))fail('Só quem tem uma profissão que rouba pode usar a Luva de ladrão.');
+      if(id==='glove'&&!this.canRob(guild,member))fail('Só quem tem uma profissão que rouba pode usar a Luva de ladrão.');
       if(id==='overtime'&&!this.jobsOf(guild,member).length)fail('Você precisa de um emprego para fazer Hora extra.');
       if(id==='vault'&&w.vaults>=RULES.bank.maxVaults)fail('Seu cofre já está no tamanho máximo.');
       this.debit(w,price);
@@ -493,6 +509,7 @@ class Economy{
       if(id==='vault'){w.vaults++;result.limit=this.bankLimit(w);}
       else if(id==='box')Object.assign(result,this.openBox(w));
       else result.until=this.givePower(guild,user,id);
+      this.special.spend(w,price,id);
       this.save(w);result.cash=w.cash;return result;
     });
   }
@@ -585,6 +602,7 @@ class Economy{
     if(!safeRole(role,guild))fail('Esse cargo não pode ser vendido: ele tem permissões de administração ou está acima do cargo da Kiana.');
     const cfg=this.config(guild.id);
     if(cfg.gamblerRoles.includes(role.id))fail('Cargos de apostador não podem ser vendidos.');
+    if(Object.values(cfg.privileged).some(p=>p.roleId===role.id))fail('Cargos de emprego não podem ser vendidos.');
     if(!seller)return;
     if(!roleIds(seller).has(role.id))fail('Você só pode vender um cargo que você tem.');
     if(this.sql('SELECT 1 FROM role_grant WHERE guild=? AND user=? AND role=?').get(guild.id,seller.id,role.id))fail('Esse cargo é temporário, então não pode ser revendido.');
@@ -633,7 +651,9 @@ class Economy{
           this.sql('INSERT INTO role_grant VALUES(?,?,?,?) ON CONFLICT(guild,user,role) DO UPDATE SET until=excluded.until').run(guild.id,member.id,item.role,until);
         }else if(item.role)this.sql('DELETE FROM role_grant WHERE guild=? AND user=? AND role=?').run(guild.id,member.id,item.role);
         else this.sql('INSERT INTO inventory(guild,user,seller,name,description,bought) VALUES(?,?,?,?,?,?)').run(guild.id,member.id,item.seller,item.name,item.description,this.clock());
+        // O que um mercador vende só muda de mãos, então não conta para o Magnata.
         if(item.seller){const s=this.open(guild.id,item.seller);s.cash+=price;this.save(s);}
+        else this.special.spend({guild:guild.id,user:member.id},price);
         return {item,until,cash:this.wallet(guild.id,member.id).cash};
       });
     }finally{this.busy.delete(key);}
@@ -693,6 +713,7 @@ class Economy{
         const guild=client.guilds.cache.get(row.guild);if(!guild||guild.available===false||!this.enabled(row.guild))continue;
         try{const result=this.drawLottery(row.guild);if(result)await this.onDraw?.(guild,result);}catch(error){console.error('Falha no sorteio da loteria:',error.message);}
       }
+      await this.special.sweep(client);
       this.sql('DELETE FROM mission WHERE day<?').run(dayOf(now)-1);
       for(const row of this.sql('SELECT * FROM role_grant WHERE until<=?').all(now)){
         const guild=client.guilds.cache.get(row.guild);
@@ -716,7 +737,8 @@ class Economy{
     const cfg=this.config(guild.id);
     return {
       payMax:RULES.salary.max,
-      config:{enabled:cfg.enabled,messageMax:cfg.messageMax,voice:cfg.voice,interest:cfg.interest,jobs:cfg.jobs,merchantName:guild.roles.cache.get(cfg.merchantRoleId)?.name||cfg.merchantName,
+      privileged:this.special.describe(guild),
+      config:{enabled:cfg.enabled,messageMax:cfg.messageMax,voice:cfg.voice,interest:cfg.interest,jobs:cfg.jobs,privileged:Object.fromEntries(Object.keys(JOBS).map(id=>[id,cfg.privileged[id]?.on===true])),merchantName:guild.roles.cache.get(cfg.merchantRoleId)?.name||cfg.merchantName,
         powers:Object.fromEntries(Object.keys(POWERS).map(id=>{const {price,on}=this.power(guild.id,id);return [id,{price,on}];}))},
       items:this.allItems(guild.id).map(({id,seller,name,description,price,role,days,stock})=>({id,name,description,price,role,days,stock,merchant:!!seller,sellerName:seller?guild.members.cache.get(seller)?.displayName||null:null})),
       roles:guild.roles.cache.filter(r=>r.id!==guild.id).map(r=>({id:r.id,name:r.name,color:r.hexColor,safe:safeRole(r,guild)}))
@@ -740,12 +762,16 @@ class Economy{
     });
     if(new Set(next.jobs.map(j=>j.roleId)).size!==next.jobs.length||next.jobs.some(j=>j.roleId===old.merchantRoleId))throw Error('Use um cargo diferente para cada emprego.');
     if(next.jobs.some(j=>old.gamblerRoles.includes(j.roleId)))throw Error('Cargos de apostador não podem ser usados em um emprego.');
+    if(next.jobs.some(j=>Object.values(old.privileged).some(p=>p.roleId===j.roleId)))throw Error('Cargos de empregos privilegiados não podem ser usados em outro emprego.');
     if(new Set(next.jobs.map(j=>j.id)).size!==next.jobs.length)throw Error('Emprego repetido.');
     next.powers=Object.fromEntries(Object.keys(POWERS).map(id=>[id,{on:b.powers[id]?.on===true,price:number(b.powers[id]?.price,1,RULES.maxPrice,'Preço dos poderes')}]));
     if(next.enabled)next.merchantRoleId=await this.merchantRole(guild,old.merchantRoleId,merchantName);
     // Pode ter sido criado enquanto o cargo de mercador era conferido.
-    next.gamblerRoles=this.config(guild.id).gamblerRoles;
+    const current=this.config(guild.id);next.gamblerRoles=current.gamblerRoles;
+    // Um site antigo não manda os privilegiados: fica como estava.
+    next.privileged=Object.fromEntries(Object.keys(JOBS).map(id=>[id,{...current.privileged[id],on:b.privileged?b.privileged[id]===true:current.privileged[id]?.on===true}]));
     this.store.set(guild.id,{...this.store.get(guild.id),economy:next});
+    if(next.enabled)for(const id of Object.keys(JOBS))if(next.privileged[id].on)await this.special.role(guild,id);
   }
   // Criado ao ligar o sistema. Quem renomear no servidor não perde nada: a Kiana guarda o ID.
   async merchantRole(guild,id,name){
