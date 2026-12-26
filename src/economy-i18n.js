@@ -285,6 +285,7 @@ const rows=[
 ['Seus mimos','Your mimos','Tus mimos'],
 ['Sua banca','Your stall','Tu puesto'],
 ['Sua última compra ainda está terminando.','Your last purchase is still finishing.','Tu última compra todavía está terminando.'],
+['Sua última troca de emprego ainda está terminando.','Your last job change is still finishing.','Tu último cambio de empleo todavía está terminando.'],
 ['Só cabem mais {n} no seu banco.','Only {n} more fit in your bank.','Solo caben {n} más en tu banco.'],
 ['Só quem tem o cargo de mercador pode vender. Peça a um administrador.','Only members with the merchant role can sell. Ask an administrator.','Solo quien tiene el rol de mercader puede vender. Pídelo a un administrador.'],
 ['Só quem tem uma profissão que rouba pode usar este comando.','Only members with a job that steals can use this command.','Solo quien tiene una profesión que roba puede usar este comando.'],

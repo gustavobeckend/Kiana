@@ -129,7 +129,7 @@ test('caixa surpresa: nada, poder, prêmio grande e mimos, sempre abaixo do pre�
 });
 test('XP em dobro vale só no servidor e termina',()=>{
   const a=new Activity(path.join(dir,'activity.json'),()=>now,{boost:(g,u)=>eco.hasPower(g,u,'xp')?2:1}),m={guild:{id:'1'},author:{id:'a',bot:false}};
-  a.message(m);eco.givePower('1','a','xp');a.message(m);assert.equal(activityStats(a.guildData('1'),'a').xp,9);
+  a.message(m);eco.givePower('1','a','xp');now+=30000;a.message(m);assert.equal(activityStats(a.guildData('1'),'a').xp,9);
   assert.equal(activityStats(a.globalData(),'a').xp,6);now+=HOUR;a.message(m);assert.equal(activityStats(a.guildData('1'),'a').xp,12);a.close();
 });
 test('subir de nível paga cada nível atravessado',()=>{assert.equal(eco.levelUp('1','a',0,3),120);assert.equal(cash('a'),120);assert.equal(eco.levelUp('1','a',3,3),0);});
@@ -176,6 +176,13 @@ test('empregos abertos: um por vez, e os fechados não são escolhidos',async()=
   setup({jobs:[job('p','work',{open:true}),job('l','thief',{open:true,canRob:true}),job('f','vip')]});const a=member('a');
   await eco.takeJob(guild,a,'p');await eco.takeJob(guild,a,'l');assert.deepEqual([...a.roles.cache.keys()],['thief']);
   await assert.rejects(eco.takeJob(guild,a,'f'),/não existe/);await eco.takeJob(guild,a,null);assert.equal(a.roles.cache.size,0);
+});
+test('trocar de emprego duas vezes ao mesmo tempo deixa só um',async()=>{
+  setup({jobs:[job('p','work',{open:true}),job('l','thief',{open:true,canRob:true})]});const a=member('a'),{add}=a.roles;
+  a.roles.add=async r=>{await new Promise(setImmediate);return add(r);};
+  const [first,second]=await Promise.allSettled([eco.takeJob(guild,a,'p'),eco.takeJob(guild,a,'l')]);
+  assert.equal(first.status,'fulfilled');assert.match(second.reason.message,/ainda está terminando/);assert.deepEqual([...a.roles.cache.keys()],['work']);
+  await eco.takeJob(guild,a,'l');assert.deepEqual([...a.roles.cache.keys()],['thief']);
 });
 test('configurar cria o mercador ao ligar, renomeia, e recusa dados ruins',async()=>{
   const base=()=>{const {config}=eco.describe(guild);return structuredClone(config);};
@@ -590,6 +597,19 @@ test('21 em grupo: a melhor mão leva tudo, empate divide, todos estourando devo
   const T=table();for(const m of list)give(m.id,100);await T.open(a,50);await T.press(b,'join');assert.equal(cash('b'),50);await T.press(b,'leave');assert.equal(cash('b'),100);await T.press(a,'leave');assert.equal(cash('a'),100);assert.equal(T.ui.tables.games.size,0);
   const many=['a','b','c','d','e'].map(id=>member(id));for(const m of many)give(m.id,100);const F=table();const x=await F.open(many[0],10);for(const m of many.slice(1))await F.press(m,'join');
   assert.equal(F.seen.game.state,'playing');for(const p of F.seen.game.players)p.done=true;F.ui.tables.check(F.seen.game);await F.seen.game.queue;const last=x.sent.filter(s=>s[0]==='editReply').at(-1)[1];validate(last.components);assert.equal(last.files.length,5);
+});
+test('21 entre pessoas conta no limite semanal e não conta para o cargo de apostador',async()=>{
+  const a=member('a'),b=member('b'),play=async()=>{const T=table();await T.open(a,1000);const x=await T.press(b,'join');if(T.seen.game.players.length<2){await T.press(a,'leave');return x;}
+    await T.press(a,'start');T.seen.game.players.forEach((p,n)=>{p.hand=n?[8,5]:[8,9];p.done=false;});await T.press(a,'stand');await T.press(b,'stand');};
+  give('a',1000);give('b',5000);await play();assert.deepEqual([cash('a'),cash('b')],[2000,4000]);
+  assert.deepEqual([eco.weekly('1','b','pay:sent'),eco.weekly('1','a','pay:received'),eco.weekly('1','a','pay:sent')],[1000,1000,0]);
+  assert.equal(eco.betProfit('1','a'),0);assert.equal(eco.betProfit('1','b'),0);
+  eco.countWeekly('1','b','pay:sent',RULES.weekTransfer.sent-1999);
+  assert.match(validate((await play()).sent[0][1].components),/só pode mandar mais 999/);assert.deepEqual([cash('a'),cash('b')],[2000,4000]);
+  // Contra a Kiana segue livre.
+  const T=table();await T.open(b,1000);await T.press(b,'start');assert.ok(['playing','done'].includes(T.seen.game.state));
+  const c=member('c');give('c',1000);eco.countWeekly('1','a','pay:received',RULES.weekTransfer.received-1500);
+  const F=table();await F.open(c,1000);assert.match(validate((await F.press(a,'join')).sent[0][1].components),/só pode receber mais 500/);
 });
 test('roleta e caça-níquel nas telas: pedido inválido explica, e só quem apostou repete',async()=>{
   const a=member('a');give('a',500);const {ui,act}=table(),run=async(kind,m,data)=>{const x=act(kind,m,data);await ui.handle(x.i);return x.sent;};

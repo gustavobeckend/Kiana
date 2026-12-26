@@ -3,6 +3,8 @@ const {ActivityDB}=require('./activity-db');
 const path = require('node:path');
 const {progress}=require('./levels');
 const MESSAGE_XP=3, VOICE_XP=5, MINUTE=60000;
+// Mensagens seguidas contam no total, mas só uma a cada intervalo dá XP.
+const MESSAGE_COOLDOWN=30000;
 function activityStats(data,id) {
   const entry=data?.[id]||{};
   const messages=entry.messages||0, voiceMs=entry.voiceMs||0;
@@ -48,7 +50,7 @@ class Activity {
   constructor(file=path.join(__dirname,'..','data','activity.json'),clock=Date.now,options={}) {
     this.config=options.config||(()=>({}));this.isEnabled=options.isEnabled||(()=>true);this.onLevelUp=options.onLevelUp;this.boost=options.boost||(()=>1);
     this.file=file;this.clock=clock;this.storage=new ActivityDB(file);this.data=this.storage.load();
-    this.sessions=new Map();this.changes=new Map();this.resets=new Set();this.dirty=false;
+    this.sessions=new Map();this.lastMessage=new Map();this.changes=new Map();this.resets=new Set();this.dirty=false;
     for(const rows of Object.values(this.data))track(rows);
   }
   globalData(){return this.data.__global;}
@@ -57,12 +59,14 @@ class Activity {
     const users=this.changes.get(guildId)||new Set();users.add(userId);this.changes.set(guildId,users);
     if(this.data[guildId])invalidate(this.data[guildId]);this.dirty=true;
   }
-  add(guildId,userId,messages=0,voiceMs=0,channelId=null,member=null){
+  add(guildId,userId,messages=0,voiceMs=0,channelId=null,member=null,earns=true){
     if((!messages&&!voiceMs)||!this.isEnabled(guildId))return;
     const guild=track(this.data[guildId]??=(Object.create(null)));
     const entry=guild[userId]??={messages:0,voiceMs:0};
     const before=activityStats(guild,userId);before.progress=progress(before.xp);
-    const cfg=this.config(guildId),blocked=(cfg.xpExcluded||[]).includes(channelId)||(cfg.xpExcluded||[]).includes(member?.guild?.channels?.cache?.get(channelId)?.parentId);const power=this.boost(guildId,userId),boost=power*Math.max(1,...Object.entries(cfg.xpBoosts||{}).filter(([id])=>member?.roles?.cache?.has(id)).map(([,v])=>Number(v)||1));if(!blocked){const g=this.data.__global[userId]??={messages:0,voiceMs:0};g.messages+=messages;g.voiceMs+=voiceMs;this.mark("__global",userId);if(cfg.xpMessageRate===undefined&&cfg.xpVoiceRate===undefined&&entry.earnedXp===undefined&&!Object.keys(cfg.xpBoosts||{}).length&&!cfg.xpExcluded?.length&&power===1){}else{entry.earnedXp??=before.xp;entry.earnedXp+=(messages*(cfg.xpMessageRate??MESSAGE_XP)+voiceMs/MINUTE*(cfg.xpVoiceRate??VOICE_XP))*boost;}}else entry.earnedXp??=before.xp;entry.messages+=messages;entry.voiceMs+=voiceMs;this.mark(guildId,userId);
+    const cfg=this.config(guildId),blocked=(cfg.xpExcluded||[]).includes(channelId)||(cfg.xpExcluded||[]).includes(member?.guild?.channels?.cache?.get(channelId)?.parentId);const power=this.boost(guildId,userId),boost=power*Math.max(1,...Object.entries(cfg.xpBoosts||{}).filter(([id])=>member?.roles?.cache?.has(id)).map(([,v])=>Number(v)||1));if(!blocked){const g=this.data.__global[userId]??={messages:0,voiceMs:0};const known=g.earnedXp??(earns?undefined:activityStats(this.data.__global,userId).xp);
+      g.messages+=messages;g.voiceMs+=voiceMs;if(known!==undefined)g.earnedXp=known+(earns?messages*MESSAGE_XP+voiceMs/MINUTE*VOICE_XP:0);this.mark("__global",userId);
+      if(!earns)entry.earnedXp??=before.xp;else if(cfg.xpMessageRate===undefined&&cfg.xpVoiceRate===undefined&&entry.earnedXp===undefined&&!Object.keys(cfg.xpBoosts||{}).length&&!cfg.xpExcluded?.length&&power===1){}else{entry.earnedXp??=before.xp;entry.earnedXp+=(messages*(cfg.xpMessageRate??MESSAGE_XP)+voiceMs/MINUTE*(cfg.xpVoiceRate??VOICE_XP))*boost;}}else entry.earnedXp??=before.xp;entry.messages+=messages;entry.voiceMs+=voiceMs;this.mark(guildId,userId);
     const after=activityStats(guild,userId);after.progress=progress(after.xp);
     if(after.progress.level>before.progress.level&&this.onLevelUp){
       // Só em cruzamentos reais de XP, nunca ao carregar dados antigos.
@@ -71,25 +75,38 @@ class Activity {
   }
   message(message){
     if(!message.guild||!message.author||message.author.bot||message.webhookId||message.system)return;
-    this.add(message.guild.id,message.author.id,1,0,message.channelId||message.channel?.id||null,message.member);
+    const key=message.guild.id+':'+message.author.id,now=this.clock(),earns=!(now-this.lastMessage.get(key)<MESSAGE_COOLDOWN);
+    if(earns)this.lastMessage.set(key,now);
+    this.add(message.guild.id,message.author.id,1,0,message.channelId||message.channel?.id||null,message.member,earns);
   }
+  // Sozinho na call o tempo conta, mas não dá XP.
+  accompanied(s){for(const other of this.sessions.values())if(other!==s&&other.guildId===s.guildId&&other.channelId===s.channelId)return true;return false;}
+  // Antes de alguém entrar ou sair, fecha a conta de quem está na call com a companhia que tinha até aqui.
+  settleChannel(guildId,channelId,now){for(const [key,s] of this.sessions)if(s.guildId===guildId&&s.channelId===channelId)this.settle(key,now);}
   settle(key,now){
     const s=this.sessions.get(key);if(!s)return;
-    this.add(s.guildId,s.userId,0,Math.max(0,now-s.since),s.channelId,s.member);s.since=now;
+    this.add(s.guildId,s.userId,0,Math.max(0,now-s.since),s.channelId,s.member,this.accompanied(s));s.since=now;
   }
   voice(state,now=this.clock()){
     const guild=state.guild,userId=state.id,key=guild.id+':'+userId;
-    this.settle(key,now);this.sessions.delete(key);
+    const from=this.sessions.get(key)?.channelId;
+    for(const id of new Set([from,state.channelId]))if(id)this.settleChannel(guild.id,id,now);
+    this.sessions.delete(key);
     if(this.isEnabled(guild.id)&&guild.available!==false&&state.channelId&&state.channelId!==guild.afkChannelId&&state.member?.user&&!state.member.user.bot){
       this.sessions.set(key,{guildId:guild.id,userId,shardId:guild.shardId,channelId:state.channelId,member:state.member,since:now});
     }
   }
   tick(now=this.clock()){for(const key of this.sessions.keys())this.settle(key,now);}
+  pause(match,now){
+    const keys=[...this.sessions].filter(([,s])=>match(s)).map(([key])=>key);
+    for(const key of keys)this.settle(key,now);
+    for(const key of keys)this.sessions.delete(key);
+  }
   pauseShard(shardId,now=this.clock()){
-    for(const [key,s] of this.sessions)if(s.shardId===shardId){this.settle(key,now);this.sessions.delete(key);}
+    this.pause(s=>s.shardId===shardId,now);
   }
   pauseGuild(guildId,now=this.clock()){
-    for(const [key,s] of this.sessions)if(s.guildId===guildId){this.settle(key,now);this.sessions.delete(key);}
+    this.pause(s=>s.guildId===guildId,now);
   }
   syncGuild(guild,now=this.clock()){
     this.pauseGuild(guild.id,now);
@@ -103,10 +120,11 @@ class Activity {
     this.dirty=true;this.flush();
   }
   flush(){
+    const now=this.clock();for(const [key,at] of this.lastMessage)if(now-at>=MESSAGE_COOLDOWN)this.lastMessage.delete(key);
     if(!this.dirty)return;
     this.storage.flush(this.data,this.changes,this.resets);
     this.changes.clear();this.resets.clear();this.dirty=false;
   }
   close(){this.flush();this.storage.close();}
 }
-module.exports={Activity,activityStats,activityRanking,activityRank,voiceTime,MESSAGE_XP,VOICE_XP};
+module.exports={Activity,activityStats,activityRanking,activityRank,voiceTime,MESSAGE_XP,VOICE_XP,MESSAGE_COOLDOWN};
