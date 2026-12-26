@@ -12,7 +12,7 @@ const POWER_TEXT={
   xp:['xp','XP em dobro','Todo o seu XP no servidor vale o dobro por 1 hora.'],
   shield:['escudo','Escudo contra roubo','Ninguém te rouba por 12 horas.'],
   daily:['raio','Daily turbinado','O /daily rende o dobro por 3 dias.'],
-  luck:['pata','Pé de coelho','Se perder a próxima aposta, metade volta, até 500. Vale para uma derrota.'],
+  luck:['pata','Pé de coelho','Na próxima aposta, o lucro vem 1,5 vez maior se ganhar, e 35% da aposta volta se perder.'],
   vault:['cofre','Cofre maior','Seu banco guarda mais 5.000 para sempre.'],
   box:['caixa','Caixa surpresa','Pode vir mimos, um poder ou nada.']
 };
@@ -81,7 +81,7 @@ const fill=(string,vars)=>string.replace(/\{(\w+)\}/g,(m,k)=>vars[k]??m);
 const when=(ms,style='R')=>'<t:'+Math.floor(ms/1000)+':'+style+'>';
 
 class EconomyUI{
-  constructor(economy,store,{image=handImage,wheel=wheelImage}={}){this.economy=economy;this.store=store;this.wheel=wheel;this.tables=new CardTables(economy,{tools:id=>this.tools(id),text,line,row,button,card,icon,when,celebrate:(i,member)=>this.celebrate(i,member)},{image});}
+  constructor(economy,store,{image=handImage,wheel=wheelImage}={}){this.economy=economy;this.store=store;this.wheel=wheel;this.tables=new CardTables(economy,{tools:id=>this.tools(id),text,line,row,button,card,icon,when,luckLine:(id,r)=>this.luckLine(id,r),celebrate:(i,member)=>this.celebrate(i,member)},{image});}
   tools(guildId){
     const config=this.store.get(guildId),t=translator(config),n=value=>typeof value==='number'?value.toLocaleString(locale(config)):value;
     const say=(key,vars={})=>fill(t(key),Object.fromEntries(Object.entries(vars).map(([k,v])=>[k,n(v)])));
@@ -126,7 +126,7 @@ class EconomyUI{
     const {t,say,money}=this.tools(guildId);
     if(r.id==='box')return icon('caixa')+(r.prize==='nothing'?t('A caixa estava vazia. Mais sorte na próxima!'):r.prize==='coins'?say('A caixa tinha {money}!',{money:money(r.coins)}):say('A caixa tinha {name}!',{name:'**'+this.powerName(t,r.power)+'**'}));
     if(r.id==='vault')return icon('cofre')+say('Seu banco agora guarda até {n}.',{n:r.limit});
-    if(r.id==='luck')return icon('pata')+t('Pé de coelho guardado para a próxima derrota.');
+    if(r.id==='luck')return icon('pata')+t('Pé de coelho guardado para a próxima aposta.');
     return say('{name} ativo até {when}.',{name:'**'+this.powerName(t,r.id)+'**',when:when(r.until,'f')});
   }
   missions(guildId,member){
@@ -152,7 +152,7 @@ class EconomyUI{
     const grouped=new Map();for(const item of items){const key=JSON.stringify([item.name,item.description,item.seller]);grouped.set(key,{...item,count:(grouped.get(key)?.count||0)+1});}
     const shown=[...grouped.values()].slice(0,15);
     return card(text('## '+icon('mochila')+t('Inventário')),notice&&text(notice),line(),
-      text('**'+t('Poderes')+'**\n'+(powers.map(p=>this.powerName(t,p.power)+' · '+(p.power==='luck'?t('próxima derrota'):say('acaba {when}',{when:when(p.until)}))).join('\n')||t('Nenhum poder ativo.'))),
+      text('**'+t('Poderes')+'**\n'+(powers.map(p=>this.powerName(t,p.power)+' · '+(p.power==='luck'?t('próxima aposta'):say('acaba {when}',{when:when(p.until)}))).join('\n')||t('Nenhum poder ativo.'))),
       text('**'+t('Itens')+'**\n'+(shown.map(x=>safe(x.name)+(x.count>1?' ×'+x.count:'')+(x.description?'\n-# '+safe(x.description):'')).join('\n')||t('Nenhum item.'))),
       shown.length>0&&row({type:3,custom_id:PREFIX+'use',placeholder:t('Usar um item'),options:shown.map(x=>({label:x.name,value:String(x.id)}))}),
       row(button('bank',t('Banco')),button('shop:powers:0',t('Loja'))));
@@ -163,9 +163,13 @@ class EconomyUI{
       text(items.map(x=>(x.role?'<@&'+x.role+'>':'**'+safe(x.name)+'**')+' · '+n(x.price)+' '+coin()+(x.stock===null?'':' · '+t('estoque')+' '+n(x.stock))).join('\n')||t('Você não está vendendo nada. Use /vender com nome e preço.')),
       items.length>0&&row({type:3,custom_id:PREFIX+'unsell',placeholder:t('Tirar da loja'),options:items.map(x=>({label:x.name,value:String(x.id)}))}));
   }
+  luckLine(guildId,r){
+    const {say,money}=this.tools(guildId);if(!r.bonus&&!r.back)return '';
+    return '\n'+icon('pata')+(r.bonus?say('O Pé de coelho aumentou o prêmio em {money}.',{money:money(r.bonus)}):say('O Pé de coelho devolveu {money}.',{money:money(r.back)}));
+  }
   betCard(guildId,member,r,side){
     const {t,say,money}=this.tools(guildId);
-    return card(text('## '+icon('aposta')+t('Cara ou coroa')),text(say(r.landed==='heads'?'Deu **cara**.':'Deu **coroa**.')+' '+say(r.won?'<@{user}> ganhou {money}!':'<@{user}> perdeu {money}.',{user:member.id,money:money(r.won?r.amount:r.amount-r.back)})+(r.back?'\n'+icon('pata')+say('O Pé de coelho devolveu {money}.',{money:money(r.back)}):'')),
+    return card(text('## '+icon('aposta')+t('Cara ou coroa')),text(say(r.landed==='heads'?'Deu **cara**.':'Deu **coroa**.')+' '+say(r.won?'<@{user}> ganhou {money}!':'<@{user}> perdeu {money}.',{user:member.id,money:money(Math.abs(r.pay+r.back-r.amount))})+this.luckLine(guildId,r)),
       row(button(['bet',member.id,r.amount,side].join(':'),t('Apostar de novo'))));
   }
   // Depois de cada aposta: quem chegou à meta recebe o cargo e o canal fica sabendo.
@@ -177,7 +181,7 @@ class EconomyUI{
   slotsCard(guildId,member,r){
     const {t,say,money}=this.tools(guildId),face=name=>name==='mimo'?coin():icon(name).trim()||name,net=r.pay+r.back-r.amount;
     return card(text('## '+icon('slots')+t('Caça-níquel')),text('# '+r.reels.map(face).join('  ')),
-      text(say(net>=0?'<@{user}> ganhou {money}!':'<@{user}> perdeu {money}.',{user:member.id,money:money(Math.abs(net))})+(r.back?'\n'+icon('pata')+say('O Pé de coelho devolveu {money}.',{money:money(r.back)}):'')),
+      text(say(net>=0?'<@{user}> ganhou {money}!':'<@{user}> perdeu {money}.',{user:member.id,money:money(Math.abs(net))})+this.luckLine(guildId,r)),
       row(button(['spin',member.id,r.amount].join(':'),t('Girar de novo'))));
   }
   // O sorteio já foi feito quando a roda é desenhada, então a pessoa nunca espera para saber se apostou.
@@ -188,7 +192,7 @@ class EconomyUI{
     const color={red:'vermelho',black:'preto',green:'zero'}[colorOf(r.landed)],result=r.landed?r.landed+' '+t(color):'0',net=r.pay+r.back-r.amount;
     const chosen=ROULETTE_TEXT[pick]?t(ROULETTE_TEXT[pick][0]):pick;
     await i.editReply({components:card(text('## '+icon('roleta')+t('Roleta')),wheel&&{type:12,items:[{media:{url:'attachment://roleta.png'},description:result}]},
-      text(say('Deu {result}.',{result:'**'+result+'**'})+' '+say(r.pay?'<@{user}> ganhou {money}!':'<@{user}> perdeu {money}.',{user:member.id,money:money(Math.abs(net))})+'\n-# '+say('Apostou {money} em {pick}.',{money:money(r.amount),pick:chosen})+(r.back?'\n'+icon('pata')+say('O Pé de coelho devolveu {money}.',{money:money(r.back)}):'')),
+      text(say('Deu {result}.',{result:'**'+result+'**'})+' '+say(r.pay?'<@{user}> ganhou {money}!':'<@{user}> perdeu {money}.',{user:member.id,money:money(Math.abs(net))})+'\n-# '+say('Apostou {money} em {pick}.',{money:money(r.amount),pick:chosen})+this.luckLine(g,r)),
       row(button(['wheel',member.id,r.amount,pick].join(':'),t('Apostar de novo')))),files:wheel?[{attachment:wheel,name:'roleta.png'}]:[],attachments:[],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
     return this.celebrate(i,member);
   }

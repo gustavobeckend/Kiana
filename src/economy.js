@@ -15,12 +15,13 @@ const RULES={
   bank:{limit:5000,vault:5000,maxVaults:10,maxIdleDays:30},
   bomb:{percent:5,max:500},
   // Quem lucra goal em apostas ganha o cargo, que sobe a aposta máxima. Do menor para o maior.
-  // luckMax segura o Pé de coelho: sem teto, ele devolveria 15.000 numa aposta de 30.000.
-  bet:{max:1000,luckMax:500,cooldown:5000,tiers:[
+  bet:{max:1000,cooldown:5000,tiers:[
     {name:'Apostador',goal:50000,max:5000},
     {name:'Apostador Experiente',goal:200000,max:15000},
     {name:'Grande Apostador',goal:500000,max:30000}
   ]},
+  // Pé de coelho, em %: quanto o lucro cresce ao ganhar e quanto da aposta volta ao perder, até backMax.
+  luck:{bonus:50,back:35,backMax:10500},
   // Prêmios em vezes a aposta. No longo prazo a máquina devolve cerca de 90%.
   slots:{symbols:['mimo','coracao','estrela','raio','pata','caixa'],jackpot:20,three:8,two:1.5},
   roulette:{number:36,even:2},
@@ -36,13 +37,15 @@ const POWERS={
   xp:{price:500,ms:HOUR},
   shield:{price:400,ms:12*HOUR},
   daily:{price:600,ms:3*DAY},
-  // Vale para uma aposta: sem isso, apostar daria lucro garantido.
-  luck:{price:300,ms:null},
+  // Vale para a próxima aposta, ganhando ou perdendo. Empate não gasta.
+  // O preço cobre o ganho médio na maior aposta (cerca de 23.600, um número na roleta com 30.000).
+  luck:{price:24000,ms:null},
   vault:{price:1500,instant:true},
   box:{price:250,instant:true}
 };
 const ROULETTE={red:n=>colorOf(n)==='red',black:n=>colorOf(n)==='black',even:n=>n%2===0,odd:n=>n%2===1,low:n=>n<19,high:n=>n>18};
-const BOX_POWERS=['bomb','xp','shield','luck'];
+// O Pé de coelho fica fora: vale muito mais do que a caixa custa.
+const BOX_POWERS=['bomb','xp','shield'];
 const FOREVER=8.64e15;
 const MISSIONS={
   messages:{goals:[20,30,50]},
@@ -319,15 +322,16 @@ class Economy{
     this.betAmount(guild,member,amount);
     const result=this.tx(()=>{
       const w=this.open(guild,user,member);this.debit(w,amount);
-      const {pay,...rest}=play(),back=pay?0:this.consolation(w,amount);
-      w.cash+=pay+back;this.save(w);this.countBet(guild,user,pay+back-amount);return {...rest,pay,amount,back,cash:w.cash};
+      const {pay:prize,...rest}=play(),{bonus,back}=this.useLuck(w,amount,prize),pay=prize+bonus;
+      w.cash+=pay+back;this.save(w);this.countBet(guild,user,pay+back-amount);return {...rest,pay,amount,bonus,back,cash:w.cash};
     });
     this.lastBet.set(key,now);return result;
   }
-  // Pé de coelho: metade da aposta perdida volta, até luckMax, uma vez.
-  consolation(w,amount){
-    if(!this.hasPower(w.guild,w.user,'luck'))return 0;
-    this.dropPower(w.guild,w.user,'luck');return Math.min(RULES.bet.luckMax,Math.floor(amount/2));
+  useLuck(w,amount,pay){
+    const L=RULES.luck;
+    if(pay===amount||!this.hasPower(w.guild,w.user,'luck'))return {bonus:0,back:0};
+    this.dropPower(w.guild,w.user,'luck');
+    return pay>amount?{bonus:Math.floor((pay-amount)*L.bonus/100),back:0}:{bonus:0,back:Math.min(L.backMax,Math.floor(amount*L.back/100))};
   }
   bet(guild,user,amount,side,member){
     return this.wager(guild,user,amount,member,()=>{const landed=this.random(2)?'heads':'tails',won=landed===side;return {landed,won,pay:won?amount*2:0};});
@@ -361,10 +365,10 @@ class Economy{
   settle(guild,pay){
     return this.tx(()=>new Map([...pay].map(([user,amount])=>{
       const held=this.sql('SELECT amount FROM stake WHERE guild=? AND user=?').get(guild,user);
-      if(!held)return [user,{pay:0,back:0}];
-      const w=this.open(guild,user),back=amount?0:this.consolation(w,held.amount);
-      w.cash+=amount+back;this.save(w);this.countBet(guild,user,amount+back-held.amount);this.sql('DELETE FROM stake WHERE guild=? AND user=?').run(guild,user);
-      return [user,{pay:amount,back}];
+      if(!held)return [user,{pay:0,bonus:0,back:0}];
+      const w=this.open(guild,user),{bonus,back}=this.useLuck(w,held.amount,amount),pay=amount+bonus;
+      w.cash+=pay+back;this.save(w);this.countBet(guild,user,pay+back-held.amount);this.sql('DELETE FROM stake WHERE guild=? AND user=?').run(guild,user);
+      return [user,{pay,bonus,back}];
     })));
   }
   refund(guild,user){
@@ -435,7 +439,7 @@ class Economy{
     const B=RULES.box,roll=this.random(100);
     if(roll<B.nothing)return {prize:'nothing'};
     if(roll<B.nothing+B.power){
-      const choices=BOX_POWERS.filter(id=>id!=='luck'||!this.hasPower(w.guild,w.user,'luck')),power=choices[this.random(choices.length)];
+      const power=BOX_POWERS[this.random(BOX_POWERS.length)];
       return {prize:'power',power,until:this.givePower(w.guild,w.user,power)};
     }
     const coins=roll<B.nothing+B.power+B.jackpot?B.jackpotPrize:this.random(B.min,B.max+1);
@@ -542,7 +546,14 @@ class Economy{
   }
 
   // Tarefas de tempo
+  // Quem salvou a página Economia guardou o preço antigo do Pé de coelho. Sobe uma vez só; depois vale o que o administrador escolher.
+  raiseLuckPrice(guildId){
+    const saved=this.store.get(guildId),eco=saved.economy;if(!eco||eco.luckRepriced)return;
+    const luck=eco.powers?.luck,powers=luck?{...eco.powers,luck:{...luck,price:Math.max(luck.price||0,POWERS.luck.price)}}:eco.powers||{};
+    this.store.set(guildId,{...saved,economy:{...eco,powers,luckRepriced:true}});
+  }
   start(client){
+    for(const id of client.guilds.cache.keys())this.raiseLuckPrice(id);
     // Partidas que um reinício interrompeu: a aposta volta.
     for(const row of this.sql('SELECT guild,user FROM stake').all())this.refund(row.guild,row.user);
     this.timer=setInterval(()=>{
@@ -591,7 +602,7 @@ class Economy{
     const number=(value,min,max,what,whole=true)=>{if(typeof value!=='number'||!Number.isFinite(value)||whole&&!Number.isInteger(value)||value<min||value>max)throw Error(what+': use um número de '+min+' a '+max+'.');return value;};
     if(!b||typeof b.enabled!=='boolean'||!Array.isArray(b.jobs)||!b.powers||typeof b.powers!=='object')throw Error('Configuração inválida.');
     const merchantName=clean(b.merchantName,100);if(!merchantName)throw Error('Informe o nome do cargo de mercador.');
-    const old=this.config(guild.id),next={...old,enabled:b.enabled,merchantName,messageMax:number(b.messageMax,0,100,'Mimos por mensagem'),voice:number(b.voice,0,100,'Mimos por minuto em call'),interest:number(b.interest,0,5,'Rendimento do banco',false)};
+    const old=this.config(guild.id),next={...old,luckRepriced:true,enabled:b.enabled,merchantName,messageMax:number(b.messageMax,0,100,'Mimos por mensagem'),voice:number(b.voice,0,100,'Mimos por minuto em call'),interest:number(b.interest,0,5,'Rendimento do banco',false)};
     if(b.jobs.length>25)throw Error('Máximo de 25 empregos.');
     next.jobs=b.jobs.map(job=>{
       const name=clean(job?.name,60),every=PAY[job?.pay];
