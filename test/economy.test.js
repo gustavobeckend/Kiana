@@ -49,7 +49,7 @@ test('call paga por minuto só com companhia, fora do AFK',()=>{
 test('daily: sorteio de 200 a 5.800, mais raro quanto maior, uma vez por dia de Brasília',()=>{
   const D=RULES.daily,claim=(...r)=>{rolls=r;return eco.daily('1','a').amount;};
   assert.equal(claim(0,200),200);refuses(claim,/já pegou/);
-  for(const [roll,value] of [[699,400],[700,401],[929,800],[930,801],[980,2001],[995,4000],[996,4001],[999,5800]]){now+=DAY;assert.equal(claim(roll,value),value);}
+  for(const [roll,value] of [[699,400],[700,401],[929,800],[930,801],[983,2000],[984,2001],[997,4000],[998,4001],[999,5800]]){now+=DAY;assert.equal(claim(roll,value),value);}
   eco.givePower('1','a','daily');now+=DAY;assert.equal(claim(0,300),600);
   assert.equal(D.reduce((n,x)=>n+x.chance,0),1000);assert.deepEqual([D[0].min,D.at(-1).max],[200,5800]);
   for(let n=1;n<D.length;n++){assert.equal(D[n].min,D[n-1].max+1);assert.ok(D[n].chance/(D[n].max-D[n].min+1)<D[n-1].chance/(D[n-1].max-D[n-1].min+1));}
