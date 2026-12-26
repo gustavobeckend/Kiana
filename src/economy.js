@@ -269,7 +269,7 @@ class Economy{
   refreshed(guild,user,day=dayOf(this.clock())){return !!this.sql("SELECT 1 FROM mission WHERE guild=? AND user=? AND day=? AND kind='refresh'").get(guild,user,day);}
   refreshMissions(guild,user){
     const day=dayOf(this.clock());
-    if(this.refreshed(guild,user,day))fail('Você já trocou as missões de hoje.');
+    if(this.refreshed(guild,user,day))fail('Você já comprou o Refresh de hoje. Compre de novo {when}.',{when:'<t:'+nextDay(this.clock())/1000+':R>'});
     this.sql('DELETE FROM mission WHERE guild=? AND user=? AND day=?').run(guild,user,day);
     this.sql("INSERT INTO mission VALUES(?,?,?,'refresh',1)").run(guild,user,day);
   }
