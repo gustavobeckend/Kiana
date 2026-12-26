@@ -16,7 +16,7 @@ const POWER_TEXT={
   luck:['pata','Pé de coelho','Na próxima aposta, o lucro vem 1,5 vez maior se ganhar, e 35% da aposta volta se perder.'],
   glove:['luva','Luva de ladrão','A chance do seu próximo roubo sobe de 50% para 75%.'],
   trap:['armadilha','Armadilha','O próximo que falhar ao te roubar paga multa em dobro para você.'],
-  overtime:['relogio','Hora extra','Seu salário vem em dobro por 24 horas, até 1.000 a mais.'],
+  overtime:['relogio','Hora extra','Seu salário vem em dobro por 24 horas, até 2.000 a mais.'],
   insurance:['seguro','Seguro de bomba','Na próxima bomba, você não perde mimos.'],
   refresh:['refresh','Refresh de missão','Troca suas três missões de hoje por outras. Uma vez por dia.'],
   vault:['cofre','Cofre maior','Seu banco guarda mais 5.000 para sempre.'],

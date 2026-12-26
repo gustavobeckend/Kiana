@@ -291,7 +291,7 @@ test('Hora extra: dobra só o salário que vence nela, com teto, mesmo que a pes
   const client={guilds:{cache:new Collection([['1',guild]])}},a=member('a','work'),start=(amount,extra)=>{setup({jobs:[job('p','work',{amount,...extra})],interest:0});give('a',5000);eco.sql('DELETE FROM paycheck').run();eco.account('1','a',a);};
   refuses(()=>eco.buyPower('1','z','overtime',900,member('z')),/emprego|só tem/);
   start(10);eco.buyPower('1','a','overtime',900,a);now+=2*DAY;await eco.sweep(client);assert.equal(eco.account('1','a',a).cash,4100+480+240);assert.equal(eco.powerUntil('1','a','overtime'),0);now+=HOUR;assert.equal(eco.account('1','a',a).cash,4100+480+240+10);
-  start(10000,{every:'day'});now+=DAY/2;eco.buyPower('1','a','overtime',900,a);now+=DAY;assert.equal(eco.account('1','a',a).cash,4100+10000+1000);
+  start(10000,{every:'day'});now+=DAY/2;eco.buyPower('1','a','overtime',900,a);now+=DAY;assert.equal(eco.account('1','a',a).cash,4100+10000+2000);
   start(10);eco.buyPower('1','a','overtime',900,a);for(let n=0;n<5;n++){now+=5*HOUR;eco.account('1','a',a);}assert.equal(cash('a'),4100+250+240);
 });
 test('loteria: bilhetes, sorteio de domingo, divisão, acúmulo e anúncio',async()=>{
