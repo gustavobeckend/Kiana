@@ -8,10 +8,10 @@ const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
     ['21, caça-níquel e roleta','Jogue 21 contra a Kiana ou com até 5 pessoas, gire o caça-níquel ou aposte na roleta.',['21','slots','roleta']],
+    ['Cargos de apostador','Lucre em apostas para virar Apostador, Apostador Experiente e Grande Apostador, e apostar até 30.000.',['apostar','21','slots','roleta']],
     ['Mimos, banco e loja','Ganhe mimos conversando, em call, subindo de nível e nas missões do dia. Guarde no banco ou gaste em cargos, poderes e itens.',['loja','banco','daily','missoes']],
     ['Empregos e roubo','Cada emprego paga um salário, e algumas profissões roubam quem deixa mimos fora do banco.',['emprego','roubar']],
     ['Placar fixo','Deixa um leaderboard num canal, que se atualiza sozinho.',['placar']],
-    ['Setas e páginas nos leaderboards','Setas mostram quem subiu ou desceu, e botões trocam a página.',['leaderboard-xp','leaderboard-call','leaderboard-messages','leaderboard-bomb']],
     ['Perfil por servidor','No site, administradores tocam na foto da Kiana para mudar o apelido, a foto, o banner e a bio dela só no servidor escolhido.',['site']],
     ['Editar perfil','Botão no seu próprio perfil que abre a personalização no site.',['profile']]
   ]},
@@ -54,7 +54,7 @@ const categories=[
     ['missoes','Mostra as três missões do dia e o seu progresso.','missoes','misiones','missions'],
     ['emprego','Mostra os empregos e salários e deixa escolher uma vaga aberta.','emprego','empleo','job'],
     ['pay','Manda mimos para outro membro.','pay','pay','pay','pay'],
-    ['apostar','Aposta até 1.000 mimos no cara ou coroa.','apostar','apostar','bet','bet'],
+    ['apostar','Aposta até 1.000 mimos no cara ou coroa. O lucro em apostas dá cargos que sobem o limite em todos os jogos: 50.000 para apostar até 5.000, 200.000 para 15.000 e 500.000 para 30.000.','apostar','apostar','bet','bet'],
     ['21','Abre uma mesa de 21. Sozinho, você joga contra a Kiana; com até 5 pessoas, a melhor mão leva tudo. As cartas aparecem só para você.','21','21','21','stake'],
     ['slots','Gira o caça-níquel. Dois iguais pagam 1,5 vez a aposta, três pagam 8, e três Mimos pagam 20.','slots','slots','slots','stake'],
     ['roleta','Aposta na roleta. Cor, par ou ímpar e metade pagam 2 vezes a aposta; acertar o número paga 36.','roleta','ruleta','roulette','wheel'],

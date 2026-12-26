@@ -21,7 +21,7 @@ class CardTables{
     try{await i.reply({components:(await this.table(game)).components,flags:V2,allowedMentions:none});}
     catch(error){this.cancel(game,false);throw error;}
   }
-  seat(game,member,i){game.players.push({id:member.id,i,hand:[],done:false,views:[],queue:Promise.resolve()});}
+  seat(game,member,i){game.players.push({id:member.id,member,i,hand:[],done:false,views:[],queue:Promise.resolve()});}
   timer(game,ms,fn){
     clearTimeout(game.timer);
     game.until=Date.now()+ms;
@@ -112,7 +112,7 @@ class CardTables{
       winners.forEach((p,n)=>pay.set(p.id,Math.floor(pot/winners.length)+(n<pot%winners.length?1:0)));
     }
     game.result=this.economy.settle(game.guild,pay);
-    this.redraw(game);
+    void this.redraw(game).then(async()=>{for(const p of game.players)await this.kit.celebrate(game.i,p.member);}).catch(error=>console.error('Falha ao anunciar o cargo:',error.message));
     void game.delivery.then(()=>Promise.all(game.players.map(p=>this.refresh(game,p)))).catch(error=>console.error('Falha ao mostrar o resultado:',error.message));
     return true;
   }
