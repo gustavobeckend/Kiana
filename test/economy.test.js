@@ -269,6 +269,7 @@ test('Pé de coelho: o preço salvo antigo sobe uma vez, e o novo não dá lucro
   const price=()=>eco.power('1','luck').price,client={guilds:{cache:new Collection([['1',guild],['2',{}]])}},boot=()=>{eco.start(client);eco.stop();};
   assert.equal(price(),24000);setup({powers:{luck:{on:false,price:300}}});assert.equal(price(),300);boot();assert.equal(price(),24000);assert.equal(eco.power('1','luck').on,false);
   setup({luckRepriced:true,pricesRevised:undefined,powers:{shield:{on:true,price:400},daily:{on:true,price:750},box:{on:true,price:250},luck:{on:true,price:900}}});boot();assert.deepEqual(['shield','daily','box','luck'].map(id=>eco.power('1',id).price),[1000,750,300,900]);
+  setup({luckRepriced:true,pricesRevised:true,itemsRepriced:undefined,powers:{glove:{on:true,price:400},trap:{on:true,price:350}}});boot();assert.deepEqual(['glove','trap'].map(id=>eco.power('1',id).price),[800,350]);boot();assert.equal(eco.power('1','trap').price,350);
   assert.equal(store.get('2').economy,undefined);
   const config=structuredClone(eco.describe(guild).config);config.powers.luck.price=900;await eco.configure(guild,config);boot();assert.equal(price(),900);
   // Melhor caso: um número na roleta com a maior aposta.
@@ -284,14 +285,14 @@ test('itens novos: luva, armadilha, seguro e refresh valem uma vez',()=>{
   const first=eco.missions('1','v').list,run=()=>{for(const m of eco.missions('1','v').list)eco.tx(()=>{const w=eco.wallet('1','v');for(let i=0;i<m.goal;i++)eco.advance(w,m.kind);eco.save(w);});};
   give('v',0);run();assert.equal(cash('v'),280);give('v',500);buy(v,'refresh');const second=eco.missions('1','v');assert.ok(!second.all&&second.list.every(m=>m.progress===0));assert.notDeepEqual(second.list.map(m=>m.kind+m.goal),first.map(m=>m.kind+m.goal));
   for(let n=0;n<2;n++)assert.notEqual(second.list[n].goal,first[n].goal);assert.ok(['deposit','bet'].includes(second.list[2].kind)&&second.list[2].kind!==first[2].kind);
-  give('v',300);refuses(()=>buy(v,'refresh'),/já trocou/);assert.equal(cash('v'),300);give('v',0);run();assert.equal(cash('v'),280);assert.deepEqual(eco.missions('1','t').list.map(m=>m.kind),first.map(m=>m.kind));
+  give('v',500);refuses(()=>buy(v,'refresh'),/já trocou/);assert.equal(cash('v'),500);give('v',0);run();assert.equal(cash('v'),280);assert.deepEqual(eco.missions('1','t').list.map(m=>m.kind),first.map(m=>m.kind));
 });
 test('Hora extra: dobra só o salário que vence nela, com teto, mesmo que a pessoa volte depois',async()=>{
   const client={guilds:{cache:new Collection([['1',guild]])}},a=member('a','work'),start=(amount,extra)=>{setup({jobs:[job('p','work',{amount,...extra})],interest:0});give('a',5000);eco.sql('DELETE FROM paycheck').run();eco.account('1','a',a);};
-  refuses(()=>eco.buyPower('1','z','overtime',500,member('z')),/emprego|só tem/);
-  start(10);eco.buyPower('1','a','overtime',500,a);now+=2*DAY;await eco.sweep(client);assert.equal(eco.account('1','a',a).cash,4500+480+240);assert.equal(eco.powerUntil('1','a','overtime'),0);now+=HOUR;assert.equal(eco.account('1','a',a).cash,4500+480+240+10);
-  start(10000,{every:'day'});now+=DAY/2;eco.buyPower('1','a','overtime',500,a);now+=DAY;assert.equal(eco.account('1','a',a).cash,4500+10000+1000);
-  start(10);eco.buyPower('1','a','overtime',500,a);for(let n=0;n<5;n++){now+=5*HOUR;eco.account('1','a',a);}assert.equal(cash('a'),4500+250+240);
+  refuses(()=>eco.buyPower('1','z','overtime',900,member('z')),/emprego|só tem/);
+  start(10);eco.buyPower('1','a','overtime',900,a);now+=2*DAY;await eco.sweep(client);assert.equal(eco.account('1','a',a).cash,4100+480+240);assert.equal(eco.powerUntil('1','a','overtime'),0);now+=HOUR;assert.equal(eco.account('1','a',a).cash,4100+480+240+10);
+  start(10000,{every:'day'});now+=DAY/2;eco.buyPower('1','a','overtime',900,a);now+=DAY;assert.equal(eco.account('1','a',a).cash,4100+10000+1000);
+  start(10);eco.buyPower('1','a','overtime',900,a);for(let n=0;n<5;n++){now+=5*HOUR;eco.account('1','a',a);}assert.equal(cash('a'),4100+250+240);
 });
 test('loteria: bilhetes, sorteio de domingo, divisão, acúmulo e anúncio',async()=>{
   const sent=[],client={guilds:{cache:new Collection([['1',guild]])}},ui=new EconomyUI(eco,store),list=['a','b','c'].map(id=>member(id)),[a,b,c]=list;guild.channels.cache.set('ch',{send:async p=>{sent.push(p);}});for(const m of list)give(m.id,5000);

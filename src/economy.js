@@ -46,17 +46,16 @@ const POWERS={
   // Vale para a próxima aposta, ganhando ou perdendo. Empate não gasta.
   // O preço cobre o ganho médio na maior aposta (cerca de 23.600, um número na roleta com 30.000).
   luck:{price:24000,ms:null},
-  // Só vale a pena para quem rouba ou é roubado de carteira cheia: a luva rende no máximo 375 por uso.
-  glove:{price:400,ms:null},
-  trap:{price:300,ms:null},
-  overtime:{price:500,ms:DAY},
-  insurance:{price:400,ms:null},
-  refresh:{price:200,instant:true},
+  glove:{price:800,ms:null},
+  trap:{price:600,ms:null},
+  overtime:{price:900,ms:DAY},
+  insurance:{price:700,ms:null},
+  refresh:{price:400,instant:true},
   vault:{price:1500,instant:true},
   box:{price:300,instant:true}
 };
 const ROULETTE={red:n=>colorOf(n)==='red',black:n=>colorOf(n)==='black',even:n=>n%2===0,odd:n=>n%2===1,low:n=>n<19,high:n=>n>18};
-const OLD_PRICES={shield:400,daily:600,box:250};
+const OLD_PRICES={shield:400,daily:600,box:250},OLD_ITEM_PRICES={glove:400,trap:300,overtime:500,insurance:400,refresh:200};
 // O Pé de coelho sai por um sorteio à parte: vale muito mais do que a caixa custa.
 const BOX_POWERS=['bomb','xp','shield'];
 const FOREVER=8.64e15;
@@ -643,11 +642,11 @@ class Economy{
   // Tarefas de tempo
   // Quem salvou a página Economia guardou os preços da época. Cada reajuste corrige uma vez só; depois vale o que o administrador escolher.
   reprice(guildId){
-    const saved=this.store.get(guildId),eco=saved.economy;if(!eco||eco.luckRepriced&&eco.pricesRevised)return;
+    const saved=this.store.get(guildId),eco=saved.economy;if(!eco||eco.luckRepriced&&eco.pricesRevised&&eco.itemsRepriced)return;
     const powers=structuredClone(eco.powers||{});
     if(!eco.luckRepriced&&powers.luck)powers.luck.price=Math.max(powers.luck.price||0,POWERS.luck.price);
-    if(!eco.pricesRevised)for(const [id,price] of Object.entries(OLD_PRICES))if(powers[id]?.price===price)powers[id].price=POWERS[id].price;
-    this.store.set(guildId,{...saved,economy:{...eco,powers,luckRepriced:true,pricesRevised:true}});
+    for(const [id,price] of Object.entries({...!eco.pricesRevised&&OLD_PRICES,...!eco.itemsRepriced&&OLD_ITEM_PRICES}))if(powers[id]?.price===price)powers[id].price=POWERS[id].price;
+    this.store.set(guildId,{...saved,economy:{...eco,powers,luckRepriced:true,pricesRevised:true,itemsRepriced:true}});
   }
   start(client){
     for(const id of client.guilds.cache.keys())this.reprice(id);
@@ -704,7 +703,7 @@ class Economy{
     const number=(value,min,max,what,whole=true)=>{if(typeof value!=='number'||!Number.isFinite(value)||whole&&!Number.isInteger(value)||value<min||value>max)throw Error(what+': use um número de '+min+' a '+max+'.');return value;};
     if(!b||typeof b.enabled!=='boolean'||!Array.isArray(b.jobs)||!b.powers||typeof b.powers!=='object')throw Error('Configuração inválida.');
     const merchantName=clean(b.merchantName,100);if(!merchantName)throw Error('Informe o nome do cargo de mercador.');
-    const old=this.config(guild.id),next={...old,luckRepriced:true,pricesRevised:true,enabled:b.enabled,merchantName,messageMax:number(b.messageMax,0,100,'Mimos por mensagem'),voice:number(b.voice,0,100,'Mimos por minuto em call'),interest:number(b.interest,0,5,'Rendimento do banco',false)};
+    const old=this.config(guild.id),next={...old,luckRepriced:true,pricesRevised:true,itemsRepriced:true,enabled:b.enabled,merchantName,messageMax:number(b.messageMax,0,100,'Mimos por mensagem'),voice:number(b.voice,0,100,'Mimos por minuto em call'),interest:number(b.interest,0,5,'Rendimento do banco',false)};
     if(b.jobs.length>25)throw Error('Máximo de 25 empregos.');
     next.jobs=b.jobs.map(job=>{
       const name=clean(job?.name,60),every=PAY[job?.pay];
