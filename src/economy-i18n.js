@@ -56,7 +56,7 @@ const rows=[
 ['Seguro de bomba','Bomb insurance','Seguro de bomba'],
 ['Nas próximas 3 bombas, você não perde mimos.','On the next 3 bombs, you lose no mimos.','En las próximas 3 bombas, no pierdes mimos.'],
 ['Refresh de missão','Mission refresh','Refresh de misión'],
-['Troca suas três missões de hoje por outras que pagam o dobro. Uma vez por dia.','Swaps your three missions of today for others that pay double. Once a day.','Cambia tus tres misiones de hoy por otras que pagan el doble. Una vez al día.'],
+['Troca suas três missões de hoje por outras. Uma vez por dia.','Swaps your three missions of today for others. Once a day.','Cambia tus tres misiones de hoy por otras. Una vez al día.'],
 ['Faça uma aposta','Place a bet','Haz una apuesta'],
 ['Você já trocou as missões de hoje.',"You already swapped today's missions.",'Ya cambiaste las misiones de hoy.'],
 ['Missões trocadas. Veja as novas em /missoes.','Missions swapped. See the new ones in /missions.','Misiones cambiadas. Mira las nuevas en /misiones.'],

@@ -36,7 +36,7 @@ const RULES={
   salary:{maxDays:7,capPerDay:2000,percentCapPerDay:1000,max:{fixed:{hour:83,day:2000},percent:{day:1,month:30,year:100}}},
   // rare: uma caixa em mil traz o Pé de coelho.
   box:{rare:1000,nothing:30,power:20,jackpot:5,jackpotPrize:1000,min:50,max:400},
-  missions:{reward:60,bonus:100,refreshed:2},
+  missions:{bonus:100},
   maxPrice:1000000,maxPay:1000000,merchantItems:10,serverItems:50
 };
 const POWERS={
@@ -53,7 +53,8 @@ const POWERS={
   trap:{price:600,ms:null},
   overtime:{price:900,ms:DAY},
   insurance:{price:700,ms:null,uses:3},
-  refresh:{price:400,instant:true},
+  // As três missões novas pagam de 1.100 a 1.550, com o bônus.
+  refresh:{price:1000,instant:true},
   vault:{price:1500,instant:true},
   box:{price:300,instant:true}
 };
@@ -63,9 +64,10 @@ const OLD_PRICES={shield:400,box:250},OLD_ITEM_PRICES={glove:400,trap:300,overti
 const BOX_POWERS=['bomb','xp','shield'];
 const FOREVER=8.64e15;
 const MISSIONS={
-  messages:{goals:[20,30,50]},
-  voice:{goals:[20,30,60]},
-  daily:{goals:[1]},deposit:{goals:[1]},rep:{goals:[1]},bet:{goals:[1]}
+  // Cada meta tem o seu prêmio, de 200 a 800: quanto mais difícil, mais paga.
+  messages:{goals:[20,30,50],rewards:[300,450,700]},
+  voice:{goals:[20,30,60],rewards:[350,500,800]},
+  daily:{goals:[1],rewards:[200]},deposit:{goals:[1],rewards:[200]},rep:{goals:[1],rewards:[250]},bet:{goals:[1],rewards:[250]}
 };
 const PAY={fixed:['hour','day'],percent:['day','month','year']};
 const DAYS={day:1,month:30,year:365},PAY_NAMES={fixed:{hour:' mimos por hora',day:' mimos por dia'},percent:{day:'% ao dia',month:'% ao mês',year:'% ao ano'}};
@@ -262,7 +264,7 @@ class Economy{
     const seed=Number(BigInt(/^\d+$/.test(guild)?guild:0)%9973n)+day,extra=['daily','deposit','rep'][seed%3];
     // Quem usou o Refresh tem outras três. A terceira é sempre algo que ainda dá para fazer no mesmo dia.
     const fresh=user&&this.refreshed(guild,user,day)?1:0,kinds=['messages','voice',fresh?extra==='deposit'?'bet':'deposit':extra];
-    return kinds.map((kind,i)=>({kind,goal:MISSIONS[kind].goals[(seed+i+fresh)%MISSIONS[kind].goals.length]}));
+    return kinds.map((kind,i)=>{const {goals,rewards}=MISSIONS[kind],n=(seed+i+fresh)%goals.length;return {kind,goal:goals[n],reward:rewards[n]};});
   }
   refreshed(guild,user,day=dayOf(this.clock())){return !!this.sql("SELECT 1 FROM mission WHERE guild=? AND user=? AND day=? AND kind='refresh'").get(guild,user,day);}
   refreshMissions(guild,user){
@@ -273,10 +275,8 @@ class Economy{
   }
   missions(guild,user){
     const day=dayOf(this.clock()),list=this.missionsFor(guild,day,user).map(m=>({...m,progress:Math.min(m.goal,this.sql('SELECT progress FROM mission WHERE guild=? AND user=? AND day=? AND kind=?').get(guild,user,day,m.kind)?.progress||0)}));
-    return {list,all:list.every(m=>m.progress>=m.goal),reset:nextDay(this.clock()),...this.missionPay(guild,user)};
+    return {list,all:list.every(m=>m.progress>=m.goal),reset:nextDay(this.clock()),bonus:RULES.missions.bonus};
   }
-  // As missões trocadas com o Refresh pagam o dobro.
-  missionPay(guild,user){const {reward,bonus,refreshed}=RULES.missions,times=this.refreshed(guild,user)?refreshed:1;return {reward:reward*times,bonus:bonus*times};}
   // Roda dentro de uma transação; o prêmio cai na hora em que a missão completa.
   advance(w,kind){
     this.special.step(w,kind);
@@ -285,8 +285,7 @@ class Economy{
     if(row>=mission.goal)return;
     this.sql('INSERT INTO mission VALUES(?,?,?,?,1) ON CONFLICT(guild,user,day,kind) DO UPDATE SET progress=progress+1').run(w.guild,w.user,day,kind);
     if(row+1<mission.goal)return;
-    const state=this.missions(w.guild,w.user);
-    w.cash+=state.reward+(state.all?state.bonus:0);
+    w.cash+=mission.reward+(this.missions(w.guild,w.user).all?RULES.missions.bonus:0);
   }
   rep(guild,user){if(this.enabled(guild))this.tx(()=>{const w=this.open(guild,user);this.advance(w,'rep');this.save(w);});}
 
@@ -683,12 +682,13 @@ class Economy{
   // Tarefas de tempo
   // Quem salvou a página Economia guardou os preços da época. Cada reajuste corrige uma vez só; depois vale o que o administrador escolher.
   reprice(guildId){
-    const saved=this.store.get(guildId),eco=saved.economy;if(!eco||eco.luckRepriced&&eco.pricesRevised&&eco.itemsRepriced&&eco.dailyRepriced)return;
+    const saved=this.store.get(guildId),eco=saved.economy;if(!eco||eco.luckRepriced&&eco.pricesRevised&&eco.itemsRepriced&&eco.dailyRepriced&&eco.refreshRepriced)return;
     const powers=structuredClone(eco.powers||{});
     if(!eco.luckRepriced&&powers.luck)powers.luck.price=Math.max(powers.luck.price||0,POWERS.luck.price);
     if(!eco.dailyRepriced&&powers.daily)powers.daily.price=Math.max(powers.daily.price||0,POWERS.daily.price);
     for(const [id,price] of Object.entries({...!eco.pricesRevised&&OLD_PRICES,...!eco.itemsRepriced&&OLD_ITEM_PRICES}))if(powers[id]?.price===price)powers[id].price=POWERS[id].price;
-    this.store.set(guildId,{...saved,economy:{...eco,powers,luckRepriced:true,pricesRevised:true,itemsRepriced:true,dailyRepriced:true}});
+    if(!eco.refreshRepriced&&powers.refresh)powers.refresh.price=Math.max(powers.refresh.price||0,POWERS.refresh.price);
+    this.store.set(guildId,{...saved,economy:{...eco,powers,luckRepriced:true,pricesRevised:true,itemsRepriced:true,dailyRepriced:true,refreshRepriced:true}});
   }
   start(client){
     for(const id of client.guilds.cache.keys())this.reprice(id);
@@ -748,7 +748,7 @@ class Economy{
     const number=(value,min,max,what,whole=true)=>{if(typeof value!=='number'||!Number.isFinite(value)||whole&&!Number.isInteger(value)||value<min||value>max)throw Error(what+': use um número de '+min+' a '+max+'.');return value;};
     if(!b||typeof b.enabled!=='boolean'||!Array.isArray(b.jobs)||!b.powers||typeof b.powers!=='object')throw Error('Configuração inválida.');
     const merchantName=clean(b.merchantName,100);if(!merchantName)throw Error('Informe o nome do cargo de mercador.');
-    const old=this.config(guild.id),next={...old,luckRepriced:true,pricesRevised:true,itemsRepriced:true,dailyRepriced:true,enabled:b.enabled,merchantName,messageMax:number(b.messageMax,0,100,'Mimos por mensagem'),voice:number(b.voice,0,100,'Mimos por minuto em call'),interest:number(b.interest,0,5,'Rendimento do banco',false)};
+    const old=this.config(guild.id),next={...old,luckRepriced:true,pricesRevised:true,itemsRepriced:true,dailyRepriced:true,refreshRepriced:true,enabled:b.enabled,merchantName,messageMax:number(b.messageMax,0,100,'Mimos por mensagem'),voice:number(b.voice,0,100,'Mimos por minuto em call'),interest:number(b.interest,0,5,'Rendimento do banco',false)};
     if(b.jobs.length>25)throw Error('Máximo de 25 empregos.');
     next.jobs=b.jobs.map(job=>{
       const name=clean(job?.name,60),every=PAY[job?.pay];
