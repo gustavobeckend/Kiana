@@ -27,7 +27,7 @@ test('help rejeita interação sem sessão sem enviar aviso',async()=>{
 
 test('ajuda lista todos os comandos, permissões e informações atuais',()=>{
   const names=categories.flatMap(c=>c.items.map(i=>commandSyntax(i,'pt-BR').name));
-  assert.deepEqual([...new Set(names)].sort(),['bombas','leaderboard-bomb','perfil','leaderboard-xp','leaderboard-call','leaderboard-messages','leaderboard-global-xp','leaderboard-global-bomb','background','moldura','layout','rep','casar','divorciar','xp','placar','lang','reset-user','reset-server','log','help','site','embed','loja','banco','daily','missoes','emprego','pay','apostar','21','slots','roleta','loteria','roubar','inventario','vender'].sort());
+  assert.deepEqual([...new Set(names)].sort(),['bombas','leaderboard-bomb','perfil','leaderboard-xp','leaderboard-call','leaderboard-messages','leaderboard-global-xp','leaderboard-global-bomb','background','moldura','layout','rep','casar','divorciar','xp','placar','lang','reset-user','reset-server','log','help','site','embed','loja','banco','daily','missoes','emprego','pay','trocar','demitir','apostar','21','slots','roleta','loteria','roubar','inventario','vender'].sort());
   const page=n=>helpComponents({lang:'pt-br'},'123','abc',n,'pt-BR',1000000)[0].components.map(x=>x.content||'').join('\n');
   assert.match(page(3),/\/background/);assert.match(page(3),/Duality/);
   assert.match(page(4),/Gerenciar Servidor e Gerenciar Cargos/);
@@ -48,7 +48,7 @@ test('ajuda abre nas novidades, com comandos e textos no idioma do servidor',()=
   const text=(lang,locale)=>helpComponents({lang},'1','a',0,locale,1)[0].components.map(x=>x.content||'').join('\n');
   const pt=text('pt-br','pt-BR');
   assert.match(pt,/^# Novidades/);
-  for(const name of ['missoes','site','loja','banco','emprego'])assert.ok(pt.includes('`/'+name+'`'),name);
+  for(const name of ['missoes','trocar','demitir','loja','banco','emprego'])assert.ok(pt.includes('`/'+name+'`'),name);
   assert.match(text('en','en-US'),/# What's new[^]*`\/missions`/);
   for(const lang of ['en','es'])for(const [title,description] of categories[0].news){
     if(title!=='Editar perfil'||lang==='en')assert.ok(!text(lang,'en-US').includes('## '+title+'\n'),lang+': '+title);

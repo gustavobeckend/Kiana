@@ -37,7 +37,9 @@ const RULES={
   // rare: uma caixa em mil traz o Pé de coelho.
   box:{rare:1000,nothing:30,power:20,jackpot:5,jackpotPrize:1000,min:50,max:400},
   missions:{bonus:100},
-  maxPrice:1000000,maxPay:1000000,merchantItems:10,serverItems:50
+  maxPrice:1000000,
+  // Quanto cada pessoa pode mandar, e quanto pode receber, de outros membros por semana: /pay, trocas e lojas de mercadores.
+  weekTransfer:{sent:100000,received:150000},merchantItems:10,serverItems:50
 };
 // week: compras por semana. hold: quantos dá para juntar; nos que valem por tempo, conta o tempo que falta.
 // Sem week, a conta já não fecha a favor de quem junta: o preço cobre o ganho.
@@ -88,7 +90,7 @@ const weekOf=now=>Math.floor((dayOf(now)-4)/7);
 const nextWeek=now=>((weekOf(now)+1)*7+4)*DAY+DAY_SHIFT;
 const stamp=ms=>'<t:'+Math.ceil(ms/1000)+':R>';
 const roleIds=member=>member?.roles?.cache||new Map();
-const amountOf=(value,max=RULES.maxPay)=>{if(!Number.isSafeInteger(value)||value<1||value>max)fail('Informe um valor inteiro de 1 a {max}.',{max});return value;};
+const amountOf=(value,max=RULES.weekTransfer.sent)=>{if(!Number.isSafeInteger(value)||value<1||value>max)fail('Informe um valor inteiro de 1 a {max}.',{max});return value;};
 const clean=(value,max)=>String(value??'').replace(/[\u0000-\u001f\u007f]+/g,' ').trim().slice(0,max);
 
 class Economy{
@@ -123,6 +125,8 @@ class Economy{
       CREATE TABLE IF NOT EXISTS ticket(id INTEGER PRIMARY KEY AUTOINCREMENT,guild TEXT NOT NULL,user TEXT NOT NULL,numbers TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS ticket_guild ON ticket(guild,user);
     `);
+    // Quanto foi pago pelo item, para sugerir um preço nas trocas.
+    if(!this.db.prepare('PRAGMA table_info(inventory)').all().some(c=>c.name==='price'))this.db.exec('ALTER TABLE inventory ADD COLUMN price INTEGER');
     this.statements=new Map();
     this.special=new Privileged(this,dayOf);
   }
@@ -310,7 +314,7 @@ class Economy{
       if(room<=0)fail('Seu banco está cheio: ele guarda até {n}. O Cofre maior da loja aumenta esse limite.',{n:this.bankLimit(w)});
       if(amount<1||amount>w.cash)fail('Você só tem {n} na carteira.',{n:w.cash});
       if(amount>room)fail('Só cabem mais {n} no seu banco.',{n:room});
-      w.cash-=amount;w.bank+=amount;this.advance(w,'deposit');this.save(w);return amount;
+      this.special.moved(w,amount,false);w.cash-=amount;w.bank+=amount;this.advance(w,'deposit');this.save(w);return amount;
     });
   }
   withdraw(guild,user,amount,member){
@@ -326,8 +330,20 @@ class Economy{
       amountOf(amount);
       if(from===to)fail('Escolha outro membro humano deste servidor.');
       const a=this.open(guild,from,member),b=this.open(guild,to);
-      this.debit(a,amount);b.cash+=amount;this.save(a);this.save(b);return amount;
+      this.handOver(a,b,amount);this.save(a);this.save(b);return amount;
     });
+  }
+  // Mimos que passam de um membro para outro. Quem chama salva as duas carteiras.
+  handOver(a,b,amount){
+    if(amount>a.cash)fail('<@{user}> só tem {n} na carteira.',{user:a.user,n:a.cash});
+    this.countTransfer(a.guild,a.user,b.user,amount);this.special.moved(a,amount,true);
+    a.cash-=amount;b.cash+=amount;this.special.arrived(b,amount);
+  }
+  countTransfer(guild,from,to,amount){
+    const max=RULES.weekTransfer,when=stamp(nextWeek(this.clock())),send=Math.max(0,max.sent-this.weekly(guild,from,'pay:sent')),receive=Math.max(0,max.received-this.weekly(guild,to,'pay:received'));
+    if(amount>send)fail('<@{user}> só pode mandar mais {n} mimos nesta semana. O limite de {max} volta {when}.',{user:from,n:send,max:max.sent,when});
+    if(amount>receive)fail('<@{user}> só pode receber mais {n} mimos nesta semana. O limite de {max} volta {when}.',{user:to,n:receive,max:max.received,when});
+    this.countWeekly(guild,from,'pay:sent',amount);this.countWeekly(guild,to,'pay:received',amount);
   }
   debit(w,amount){if(amount>w.cash)fail('Você só tem {n} na carteira.',{n:w.cash});w.cash-=amount;}
 
@@ -500,7 +516,7 @@ class Economy{
   }
   activePowers(guild,user){return this.sql('SELECT power,until FROM power WHERE guild=? AND user=? AND until>?').all(guild,user,this.clock()).filter(p=>POWERS[p.power]);}
   weekly(guild,user,action){return this.sql('SELECT count FROM weekly WHERE guild=? AND user=? AND action=? AND week=?').get(guild,user,action,weekOf(this.clock()))?.count||0;}
-  countWeekly(guild,user,action){this.sql('INSERT INTO weekly VALUES(?,?,?,?,1) ON CONFLICT(guild,user,action,week) DO UPDATE SET count=count+1').run(guild,user,action,weekOf(this.clock()));}
+  countWeekly(guild,user,action,by=1){this.sql('INSERT INTO weekly VALUES(?,?,?,?,?) ON CONFLICT(guild,user,action,week) DO UPDATE SET count=count+excluded.count').run(guild,user,action,weekOf(this.clock()),by);}
   // Quantos a pessoa tem guardados. Os usos do Seguro contam como um item só.
   held(guild,user,id){return this.powerUntil(guild,user,id)<=this.clock()?0:POWERS[id].uses?1:this.usesLeft(guild,user,id);}
   // Por que a pessoa não pode ter mais um agora, ou null.
@@ -515,8 +531,10 @@ class Economy{
     if(week&&this.weekly(guild,user,'buy:'+id)>=week)return {key:'Você já comprou {n} nesta semana. Compre de novo {when}.',vars:{n:week,when:stamp(nextWeek(this.clock()))}};
     return this.full(guild,user,id);
   }
-  givePower(guild,user,id){
-    const {ms,uses,hold}=POWERS[id],left=uses||(ms===null&&hold>1?this.held(guild,user,id)+1:0);
+  takePower(guild,user,id){this.sql('DELETE FROM charge WHERE guild=? AND user=? AND power=?').run(guild,user,id);this.dropPower(guild,user,id);}
+  // uses: quantos usos ainda tem um item que veio de uma troca.
+  givePower(guild,user,id,uses=POWERS[id].uses){
+    const {ms,hold}=POWERS[id],left=uses||(ms===null&&hold>1?this.held(guild,user,id)+1:0);
     if(left)this.sql('INSERT OR REPLACE INTO charge VALUES(?,?,?,?)').run(guild,user,id,left);
     const until=ms?Math.max(this.clock(),this.powerUntil(guild,user,id))+ms:FOREVER;
     this.sql('INSERT INTO power VALUES(?,?,?,?) ON CONFLICT(guild,user,power) DO UPDATE SET until=excluded.until').run(guild,user,id,until);
@@ -618,7 +636,7 @@ class Economy{
   itemsOf(guild,seller){return this.sql('SELECT * FROM item WHERE guild=? AND active=1 AND seller=? ORDER BY id').all(guild,seller);}
   // seller null: item do próprio servidor, criado por um administrador no site.
   addItem(guild,seller,input){
-    const id=guild.id,name=clean(input.name,60),description=clean(input.description,200),price=amountOf(input.price,RULES.maxPrice);
+    const id=guild.id,name=clean(input.name,60),description=clean(input.description,200),price=amountOf(input.price,seller?RULES.weekTransfer.sent:RULES.maxPrice);
     const optional=(value,max,key)=>{if(value===null||value===undefined||value==='')return null;if(!Number.isSafeInteger(value)||value<1||value>max)fail(key,{max});return value;};
     const stock=optional(input.stock,100000,'O estoque deve ser de 1 a {max}.'),days=input.role?optional(input.days,365,'A duração deve ser de 1 a {max} dias.'):null;
     if(!name)fail('Informe o nome do item.');
@@ -664,13 +682,16 @@ class Economy{
         item=find();
         if(item.price!==price)fail('O preço mudou. Abra a loja de novo.');
         if(item.stock===0)fail('O estoque acabou.');
-        const w=this.open(guild.id,member.id,member);this.debit(w,price);this.save(w);
+        const w=this.open(guild.id,member.id,member);this.debit(w,price);
+        if(item.seller){w.cash+=price;this.countTransfer(guild.id,member.id,item.seller,price);this.special.moved(w,price,true);w.cash-=price;}
+        this.save(w);
         if(item.stock!==null)this.sql('UPDATE item SET stock=stock-1 WHERE id=?').run(id);
       });
       if(item.role&&!roleIds(member).has(item.role)){
         try{await member.roles.add(item.role,'Kiana: compra na loja');}
         catch(error){
-          this.tx(()=>{const w=this.open(guild.id,member.id);w.cash+=price;this.save(w);if(item.stock!==null)this.sql('UPDATE item SET stock=stock+1 WHERE id=?').run(id);});
+          this.tx(()=>{const w=this.open(guild.id,member.id);w.cash+=price;this.save(w);if(item.stock!==null)this.sql('UPDATE item SET stock=stock+1 WHERE id=?').run(id);
+            if(item.seller){this.special.arrived(w,price);this.countWeekly(guild.id,member.id,'pay:sent',-price);this.countWeekly(guild.id,item.seller,'pay:received',-price);}});
           console.error('Falha ao entregar cargo da loja:',error.message);
           fail('Não consegui entregar o cargo. Seus mimos foram devolvidos.');
         }
@@ -681,9 +702,9 @@ class Economy{
           until=Math.max(this.clock(),grant?.until||0)+item.days*DAY;
           this.sql('INSERT INTO role_grant VALUES(?,?,?,?) ON CONFLICT(guild,user,role) DO UPDATE SET until=excluded.until').run(guild.id,member.id,item.role,until);
         }else if(item.role)this.sql('DELETE FROM role_grant WHERE guild=? AND user=? AND role=?').run(guild.id,member.id,item.role);
-        else this.sql('INSERT INTO inventory(guild,user,seller,name,description,bought) VALUES(?,?,?,?,?,?)').run(guild.id,member.id,item.seller,item.name,item.description,this.clock());
+        else this.sql('INSERT INTO inventory(guild,user,seller,name,description,bought,price) VALUES(?,?,?,?,?,?,?)').run(guild.id,member.id,item.seller,item.name,item.description,this.clock(),price);
         // O que um mercador vende só muda de mãos, então não conta para o Magnata.
-        if(item.seller){const s=this.open(guild.id,item.seller);s.cash+=price;this.save(s);}
+        if(item.seller){const s=this.open(guild.id,item.seller);s.cash+=price;this.special.arrived(s,price);this.save(s);}
         else this.special.spend({guild:guild.id,user:member.id},price);
         return {item,until,cash:this.wallet(guild.id,member.id).cash};
       });
@@ -708,6 +729,25 @@ class Economy{
     if(job&&!roleIds(member).has(job.roleId))await member.roles.add(job.roleId,'Kiana: emprego '+job.name);
     // O salário começa a contar agora.
     if(job)this.sql('INSERT INTO paycheck VALUES(?,?,?,?) ON CONFLICT(guild,user,job) DO NOTHING').run(guild.id,member.id,job.id,this.clock());
+    return job;
+  }
+
+  // Demissão: os empregos que a pessoa tem, contando o privilegiado.
+  heldJobs(guild,member){
+    const own=this.special.row(guild,member.id);
+    return [...own?[{id:'p:'+own.job,name:JOBS[own.job].name,tier:JOBS[own.job].tier}]:[],...this.jobsOf(guild,member).map(j=>({id:'j:'+j.id,name:j.name}))];
+  }
+  async resign(guild,member,id){
+    const job=this.heldJobs(guild.id,member).find(j=>j.id===id)||fail('Você não tem mais esse emprego.');
+    // O salário comum que já venceu cai antes de sair.
+    this.account(guild.id,member.id,member);
+    const cfg=this.config(guild.id),role=job.tier?cfg.privileged[id.slice(2)]?.roleId:cfg.jobs.find(j=>'j:'+j.id===id).roleId;
+    if(role&&roleIds(member).has(role)){
+      try{await member.roles.remove(role,'Kiana: pediu demissão');}
+      catch(error){if(error.code!==10011){console.error('Falha ao tirar o cargo de quem se demitiu:',error.message);fail('Não consegui tirar o cargo desse emprego, então você continua nele. Avise um administrador.');}}
+    }
+    if(job.tier)this.special.release(guild.id,member.id);
+    else this.sql('DELETE FROM paycheck WHERE guild=? AND user=? AND job=?').run(guild.id,member.id,id.slice(2));
     return job;
   }
 
