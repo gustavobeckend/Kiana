@@ -10,7 +10,7 @@ const admin=(name,pt,en,es)=>new SlashCommandBuilder().setName(name).setDescript
 const scope=o=>o.setName('tipo').setNameLocalizations(localizations('type','tipo','tipo')).setDescription('Estatísticas a zerar').setDescriptionLocalizations(localizations('Statistics to reset','Estadísticas a reiniciar','Estatísticas a zerar')).setRequired(true)
   .addChoices({name:'XP',value:'xp'},{name:'Bombas',name_localizations:localizations('Bombs','Bombas','Bombas'),value:'bomb'},{name:'Ambos',name_localizations:localizations('Both','Ambos','Ambos'),value:'all'});
 const commands=[
-  admin('reset-user','Zera as estatísticas de um membro','Reset a member statistics','Reinicia las estadísticas de un miembro').addUserOption(o=>o.setName('usuario').setNameLocalizations(localizations('user','usuario','usuario')).setDescription('Membro do servidor').setRequired(true)).addStringOption(scope),
+  admin('reset-user','Zera as estatísticas de um membro','Reset a member statistics','Reinicia las estadísticas de un miembro').addUserOption(o=>o.setName('usuario').setNameLocalizations(localizations('user','usuario','usuario')).setDescription('Membro do servidor').setDescriptionLocalizations(localizations('Server member','Miembro del servidor','Membro do servidor')).setRequired(true)).addStringOption(scope),
   admin('reset-server','Zera as estatísticas de todo o servidor','Reset server statistics','Reinicia las estadísticas del servidor').addStringOption(scope),
   admin('log','Configura o canal privado de logs','Set the private log channel','Configura el canal privado de registros')
 ];
@@ -49,7 +49,7 @@ async function handleAdmin(i,store,activity){
   const cfg=i.guildId?store.get(i.guildId):{},t=translator(cfg);
   if(!i.inGuild()||!i.memberPermissions?.has(P.Administrator)){await reply(i,t('Você precisa da permissão Administrador.'));return true;}
   if(slash&&i.commandName==='log'){
-    let web;try{web=require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js'))}catch{}if(!web?.isReady()) {await reply(i,'Duality indisponível.');return true;}await i.reply({content:t('Configuração de logs'),components:[{type:1,components:[{type:2,style:5,label:'Duality',url:web.link(i,cfg.logChannelId||i.channelId,'log')}]}],flags:MessageFlags.Ephemeral});return true;
+    let web;try{web=require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js'))}catch{}if(!web?.isReady()) {await reply(i,t('Site indisponível.'));return true;}await i.reply({content:t('Configuração de logs'),components:[{type:1,components:[{type:2,style:5,label:'Duality',url:web.link(i,cfg.logChannelId||i.channelId,'log')}]}],flags:MessageFlags.Ephemeral});return true;
   }
   if(logComponent){await i.deferUpdate();return true;}
   if(slash){
