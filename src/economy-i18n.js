@@ -1,6 +1,13 @@
 'use strict';
 // Textos da economia: português, inglês e espanhol.
 const rows=[
+['Apostador','Gambler','Apostador'],['Apostador Experiente','Experienced gambler','Apostador experto'],['Grande Apostador','High roller','Gran apostador'],
+['Cargos de apostador','Gambler roles','Roles de apostador'],
+['Lucre em apostas para virar Apostador, Apostador Experiente e Grande Apostador, e apostar até 30.000.','Profit from bets to earn three roles, from Apostador to Grande Apostador, and bet up to 30,000.','Gana en apuestas para conseguir tres roles, de Apostador a Grande Apostador, y apostar hasta 30.000.'],
+['<@{user}> lucrou {goal} em apostas e ganhou o cargo {role}. Agora pode apostar até {max}.','<@{user}> profited {goal} from bets and got the {role} role. They can now bet up to {max}.','<@{user}> ganó {goal} netos en apuestas y recibió el rol {role}. Ahora puede apostar hasta {max}.'],
+['Lucro em apostas: {n} de {goal}','Betting profit: {n} of {goal}','Ganancia en apuestas: {n} de {goal}'],
+['Você pode apostar até {max}. O cargo {role} sobe para {next}.','You can bet up to {max}. The {role} role raises it to {next}.','Puedes apostar hasta {max}. El rol {role} lo sube a {next}.'],
+['Cargos de apostador não podem ser vendidos.','Gambler roles cannot be sold.','Los roles de apostador no se pueden vender.'],
 ['Roleta','Roulette','Ruleta'],['vermelho','red','rojo'],['preto','black','negro'],
 ['Vermelho','Red','Rojo'],['Preto','Black','Negro'],['Par','Even','Par'],['Ímpar','Odd','Impar'],['1 a 18','1 to 18','1 a 18'],['19 a 36','19 to 36','19 a 36'],
 ['Deu {result}.','It landed on {result}.','Salió {result}.'],['Apostou {money} em {pick}.','Bet {money} on {pick}.','Apostó {money} a {pick}.'],
@@ -160,7 +167,7 @@ const rows=[
 ['Daily turbinado','Boosted daily','Daily potenciado'],
 ['O /daily rende o dobro por 3 dias.','/daily pays double for 3 days.','El /daily rinde el doble por 3 días.'],
 ['Pé de coelho',"Rabbit's foot",'Pata de conejo'],
-['Se perder a próxima aposta, metade volta. Vale para uma derrota.','If you lose your next bet, half comes back. Good for one loss.','Si pierdes la próxima apuesta, vuelve la mitad. Vale para una derrota.'],
+['Se perder a próxima aposta, metade volta, até 500. Vale para uma derrota.','If you lose your next bet, half comes back, up to 500. Good for one loss.','Si pierdes la próxima apuesta, vuelve la mitad, hasta 500. Vale para una derrota.'],
 ['Cofre maior','Bigger vault','Caja fuerte mayor'],
 ['Seu banco guarda mais 5.000 para sempre.','Your bank holds 5,000 more, forever.','Tu banco guarda 5.000 más para siempre.'],
 ['Caixa surpresa','Surprise box','Caja sorpresa'],
@@ -188,7 +195,7 @@ const rows=[
 ['Mostra as três missões do dia e o seu progresso.',"Shows the day's three missions and your progress.",'Muestra las tres misiones del día y tu progreso.'],
 ['Mostra os empregos e salários e deixa escolher uma vaga aberta.','Shows jobs and salaries and lets you take an open one.','Muestra los empleos y salarios y permite elegir una vacante abierta.'],
 ['Manda mimos para outro membro.','Sends mimos to another member.','Envía mimos a otro miembro.'],
-['Aposta até 1.000 mimos no cara ou coroa.','Bets up to 1,000 mimos on a coin flip.','Apuesta hasta 1.000 mimos a cara o cruz.'],
+['Aposta até 1.000 mimos no cara ou coroa. O lucro em apostas dá cargos que sobem o limite em todos os jogos: 50.000 para apostar até 5.000, 200.000 para 15.000 e 500.000 para 30.000.','Bets up to 1,000 mimos on a coin flip. Betting profit gives roles that raise the limit in every game: 50,000 to bet up to 5,000, 200,000 for 15,000 and 500,000 for 30,000.','Apuesta hasta 1.000 mimos a cara o cruz. La ganancia en apuestas da roles que suben el límite en todos los juegos: 50.000 para apostar hasta 5.000, 200.000 para 15.000 y 500.000 para 30.000.'],
 ['Tenta roubar quem deixou mimos fora do banco. Se falhar, paga multa. Só para profissões que roubam.','Tries to rob someone who left mimos outside the bank. On failure, pays a fine. Only for jobs that steal.','Intenta robar a quien dejó mimos fuera del banco. Si falla, paga una multa. Solo para profesiones que roban.'],
 ['Mostra seus poderes ativos e os itens que você comprou.','Shows your active powers and the items you bought.','Muestra tus poderes activos y los objetos que compraste.'],
 ['Coloca à venda um item criado por você ou um cargo seu. Sem opções, mostra o que você vende.','Puts an item you created or one of your roles up for sale. Without options, shows what you sell.','Pone a la venta un objeto creado por ti o un rol tuyo. Sin opciones, muestra lo que vendes.']
