@@ -2,7 +2,7 @@
 const {test,beforeEach,afterEach}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {PermissionFlagsBits:P,PermissionsBitField,Collection}=require('discord.js');
 const {Economy,EconomyError,RULES,POWERS,dayOf}=require('../src/economy');
-const {EconomyUI,commands,POWER_TEXT,MISSION_TEXT}=require('../src/economy-ui');
+const {EconomyUI,commands,loadEmojis,ICONS,POWER_TEXT,MISSION_TEXT}=require('../src/economy-ui');
 const dict=require('../src/economy-i18n');
 const {Activity,activityStats}=require('../src/activity');
 const {Store}=require('../src/store');
@@ -195,6 +195,17 @@ function interaction(kind,m,data={}){
   for(const name of ['reply','update','editReply','followUp'])i[name]=async p=>{sent.push([name,p]);if(name!=='followUp')i.replied=true;};
   i.deferUpdate=async()=>{i.deferred=true;};i.showModal=async()=>sent.push(['modal']);return {i,sent};
 }
+test('emojis: cadastra só os que faltam, um que falha não derruba o resto, e as telas usam os próprios',async()=>{
+  const made=[],error=console.error,application={emojis:{fetch:async()=>new Map([['1',{name:'mimo',id:'1'}],['2',{name:'eco_loja',id:'2'}]]),create:async({attachment,name})=>{assert.ok(attachment.length<256*1024);assert.match(name,/^\w{2,32}$/);if(name==='eco_xp'&&!made.failed){made.failed=true;throw new Error('fora do ar');}made.push(name);return {id:'1234567890123456789'};}}};
+  setup();const ui=new EconomyUI(eco,store),a=member('a');
+  console.error=()=>{};try{await loadEmojis({application});}finally{console.error=error;}
+  assert.equal(made.length,ICONS.length-2);assert.ok(!made.includes('mimo')&&!made.includes('eco_loja'));
+  assert.match(validate(ui.shop('1',a,'powers')),/<:eco_loja:2>[^]*\*\*XP em dobro/);
+  await loadEmojis({application});const all=[ui.bank('1',a),ui.shop('1',a,'powers'),ui.missions('1',a),ui.jobs('1',a),ui.bag('1',a),ui.selling('1',a)].map(validate).join('\n');
+  assert.match(all,/<:eco_xp:/);assert.doesNotMatch(all,/\p{Extended_Pictographic}/u);
+  const source=fs.readFileSync(path.join(__dirname,'..','src','economy-ui.js'),'utf8');
+  for(const name of [...source.matchAll(/(?:icon|arrow)\('(\w+)'/g)].map(m=>m[1]).concat(Object.values({...POWER_TEXT,...MISSION_TEXT}).map(p=>p[0])))assert.ok(ICONS.includes(name),name);
+});
 test('telas respeitam os limites do Discord e os textos têm tradução',async()=>{
   const ui=new EconomyUI(eco,store),long='*'.repeat(60),desc='_'.repeat(200);
   setup({jobs:Array.from({length:25},(_,n)=>job('Emprego comprido '+n,'work',{open:true,canRob:true}))});

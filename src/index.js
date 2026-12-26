@@ -31,7 +31,7 @@ async function handleLanguage(i,store) {
   return true;
 }
 const { Economy }=require('./economy');
-const { EconomyUI,commands:economyCommands,loadCoin,coin }=require('./economy-ui');
+const { EconomyUI,commands:economyCommands,loadEmojis,coin }=require('./economy-ui');
 const { Leaderboards,command:boardCommand }=require('./leaderboards');
 const { commands: profileCommands, handleProfiles } = require('./profiles');
 const token = process.env.DISCORD_TOKEN;
@@ -83,7 +83,7 @@ client.once(Events.ClientReady, async ready => {
   stopPresence=startPresence(ready);
   leaderboards.start();
   economy.start(ready);
-  loadCoin(ready).catch(error=>console.error('Emoji da moeda indisponível:',error.message));
+  loadEmojis(ready).catch(error=>console.error('Emojis da economia indisponíveis:',error.message));
   for(const guild of ready.guilds.cache.values())if(!pausedShards.has(guild.shardId))activity.syncGuild(guild);
   try {
     await syncCommands(ready, commandList(), process.env.DISCORD_GUILD_ID);
