@@ -181,7 +181,9 @@ test('configurar cria o mercador ao ligar, renomeia, e recusa dados ruins',async
   // Nome mudado direto no servidor aparece no site e é mantido.
   guild.roles.cache.get(id).name='Vendedor';b=base();assert.equal(b.merchantName,'Vendedor');await eco.configure(guild,b);assert.equal(eco.config('1').merchantRoleId,id);
   b.jobs=[{name:'Padeiro',roleId:'work',pay:'fixed',every:'day',amount:50,open:true}];await eco.configure(guild,b);const saved=eco.config('1').jobs[0];assert.equal(saved.canRob,false);
-  b=base();b.jobs[0].amount=60;await eco.configure(guild,b);assert.equal(eco.config('1').jobs[0].id,saved.id);
+  for(const [pay,every,over,message] of [['fixed','hour',84,/máximo é 83 mimos por hora/],['fixed','day',2001,/2\.000 mimos por dia/],['percent','day',1.1,/1% ao dia/],['percent','month',31,/30% ao mês/],['percent','year',101,/100% ao ano/]]){b=base();Object.assign(b.jobs[0],{pay,every,amount:over});await assert.rejects(eco.configure(guild,b),message);b.jobs[0].amount=RULES.salary.max[pay][every];await eco.configure(guild,b);}
+  assert.deepEqual(eco.describe(guild).payMax,RULES.salary.max);
+  b=base();Object.assign(b.jobs[0],{pay:'fixed',every:'day'});b.jobs[0].amount=60;await eco.configure(guild,b);assert.equal(eco.config('1').jobs[0].id,saved.id);
   const bad=async(change,pattern)=>{const x=base();change(x);await assert.rejects(eco.configure(guild,x),pattern);};
   await bad(x=>x.jobs[0].roleId='adm',/administração/);await bad(x=>x.jobs[0].every='year',/salário/);await bad(x=>x.jobs[0].amount=0,/salário/);await bad(x=>x.jobs.push({...x.jobs[0]}),/diferente|repetido/);
   await bad(x=>x.interest=50,/Rendimento/);await bad(x=>x.powers.xp.price=0,/Preço/);await bad(x=>x.jobs[0].roleId=id,/diferente/);await bad(x=>x.merchantName=' ',/mercador/);
@@ -290,11 +292,21 @@ test('itens novos: luva, armadilha, seguro e refresh',()=>{
   for(let n=0;n<2;n++)assert.notEqual(second.list[n].goal,first[n].goal);assert.ok(['deposit','bet'].includes(second.list[2].kind)&&second.list[2].kind!==first[2].kind);
   give('v',500);refuses(()=>buy(v,'refresh'),/já trocou/);assert.equal(cash('v'),500);give('v',0);run();assert.equal(cash('v'),560);assert.deepEqual(eco.missions('1','t').list.map(m=>m.kind),first.map(m=>m.kind));
 });
+test('limite de salário: 2.000 por dia somando os empregos, também nos que já existiam',()=>{
+  const earn=(jobs,time,...roles)=>{setup({jobs,interest:0});const m=member('a',...roles);give('a',0);eco.sql('DELETE FROM paycheck').run();eco.account('1','a',m);now+=time;return eco.account('1','a',m).cash;};
+  assert.equal(earn([job('p','work',{amount:10000})],DAY,'work'),83*24);assert.equal(earn([job('p','work',{amount:10000,every:'day'})],DAY,'work'),2000);
+  const two=[job('p','work',{amount:83}),job('q','vip',{every:'day',amount:2000})],both=earn(two,DAY,'work','vip');assert.ok(both<=2000&&both>=1998,String(both));
+  // Recebendo de hora em hora, o limite é o mesmo.
+  setup({jobs:two});const m=member('a','work','vip');give('a',0);eco.sql('DELETE FROM paycheck').run();eco.account('1','a',m);for(let n=0;n<24;n++){now+=HOUR;eco.account('1','a',m);}assert.ok(cash('a')<=2000&&cash('a')>1970,String(cash('a')));
+  assert.equal(eco.config('1').jobs[0].amount,83);
+  // Um emprego pequeno ao lado de um grande continua rendendo.
+  const small=earn([job('p','work',{amount:1}),job('q','vip',{every:'day',amount:2000})],DAY,'work','vip');assert.ok(small>=1998&&small<=2000);
+});
 test('Hora extra: dobra só o salário que vence nela, com teto, mesmo que a pessoa volte depois',async()=>{
   const client={guilds:{cache:new Collection([['1',guild]])}},a=member('a','work'),start=(amount,extra)=>{setup({jobs:[job('p','work',{amount,...extra})],interest:0});give('a',5000);eco.sql('DELETE FROM paycheck').run();eco.account('1','a',a);};
   refuses(()=>eco.buyPower('1','z','overtime',900,member('z')),/emprego|só tem/);
   start(10);eco.buyPower('1','a','overtime',900,a);now+=2*DAY;await eco.sweep(client);assert.equal(eco.account('1','a',a).cash,4100+480+240);assert.equal(eco.powerUntil('1','a','overtime'),0);now+=HOUR;assert.equal(eco.account('1','a',a).cash,4100+480+240+10);
-  start(10000,{every:'day'});now+=DAY/2;eco.buyPower('1','a','overtime',900,a);now+=DAY;assert.equal(eco.account('1','a',a).cash,4100+10000+2000);
+  start(2000,{every:'day'});now+=DAY/2;eco.buyPower('1','a','overtime',900,a);now+=DAY;assert.equal(eco.account('1','a',a).cash,4100+2000+2000);
   start(10);eco.buyPower('1','a','overtime',900,a);for(let n=0;n<5;n++){now+=5*HOUR;eco.account('1','a',a);}assert.equal(cash('a'),4100+250+240);
 });
 test('loteria: bilhetes, sorteio de domingo, divisão, acúmulo e anúncio',async()=>{
