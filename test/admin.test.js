@@ -20,7 +20,7 @@ test('reset por tipo e alvo preserva outros dados e reinicia a sessão de voz',(
   const f=fixture();const {store,activity,guild}=f;
   try{
     activity.add('g','u',100,60000);activity.add('g','v',5);
-    activity.voice({guild,id:'u',channelId:'voice',member:{user:{bot:false}}});
+    for(const id of ['u','amigo'])activity.voice({guild,id,channelId:'voice',member:{user:{bot:false}}});
     f.advance(60000);
     resetStats(store,activity,'g','u','xp');
     assert.equal(store.get('g').stats.u.bombs,2);

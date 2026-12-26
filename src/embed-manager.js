@@ -13,6 +13,13 @@ const uploads=['avatar','authorIcon','thumbnail','image','footerIcon'];
 const uploadLabels=['Avatar do webhook','Imagem do autor','Thumbnail','Imagem principal','Imagem do rodapé'];
 const file=path.resolve('data/embed-manager.json');
 function load(){try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch(e){if(e.code==='ENOENT')return {};throw e;}}
+let peeked={};
+// O arquivo inteiro só é lido de novo quando muda. A cópia evita que uma mensagem montada altere o que ficou na memória.
+function peek(guild){
+ let stat;try{stat=fs.statSync(file,{bigint:true});}catch(e){if(e.code==='ENOENT')return undefined;throw e;}
+ const key=[stat.ino,stat.size,stat.mtimeNs].join();if(peeked.key!==key)peeked={key,data:load()};
+ return structuredClone(peeked.data[guild]);
+}
 function save(data){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(data),{mode:0o600});fs.renameSync(file+'.tmp',file);}
 const row=(...components)=>({type:1,components});
 const button=(s,a,label,style=2)=>({type:2,style,label,custom_id:'ke:'+s.id+':'+a});
@@ -65,7 +72,7 @@ async function hook(channel,client){const hooks=await channel.fetchWebhooks();re
 async function handleEmbed(i,store){
  const t=translator(i.guildId&&store?store.get(i.guildId):{});
  if(i.isButton?.()&&i.customId?.startsWith('kea:')){
- const id=i.customId.slice(4),db=load(),g=db[i.guildId];const record=g?.messages?.[i.message.id];const a=ownership.actionFor(g,record,id);
+ const id=i.customId.slice(4),g=peek(i.guildId);const record=g?.messages?.[i.message.id];const a=ownership.actionFor(g,record,id);
  if(!a||!record||!i.message.webhookId||record.hook!==i.message.webhookId){await i.reply({content:t('Botão indisponível.'),flags:64});return true;}
  try{
  if(a.action==='role'){const role=await i.guild.roles.fetch(a.destination);const me=i.guild.members.me;const member=await i.guild.members.fetch(i.user.id);if(!role||role.managed||role.id===i.guildId||!me.permissions.has(PermissionFlagsBits.ManageRoles)||role.position>=me.roles.highest.position||role.permissions.has(PermissionFlagsBits.Administrator)||role.permissions.has(PermissionFlagsBits.ManageGuild)||role.permissions.has(PermissionFlagsBits.ManageRoles)||role.permissions.has(PermissionFlagsBits.ManageWebhooks)||role.permissions.has(PermissionFlagsBits.BanMembers)||role.permissions.has(PermissionFlagsBits.KickMembers)||role.permissions.has(PermissionFlagsBits.ModerateMembers))throw Error('Cargo indisponível ou protegido.');const has=member.roles.cache.has(role.id);await (has?member.roles.remove(role):member.roles.add(role));await i.reply({content:t(has?'Cargo removido.':'Cargo adicionado.'),flags:64});}
@@ -98,7 +105,7 @@ async function handleEmbed(i,store){
  if(kind==='hex'){const h=v.hex.replace(/^#/,'');if(!/^[0-9a-f]{6}$/i.test(h))throw Error('HEX inválido.');next.hex=h.toUpperCase();}
  else if(kind==='field'){if(!v.fieldName||!v.fieldValue)throw Error('Preencha título e conteúdo.');next.fields??=[];if(next.fields.length>=25)throw Error('Limite de 25 campos.');next.fields.push({name:v.fieldName,value:v.fieldValue,inline:['sim','yes','sí','si'].includes(v.inline.toLowerCase())});}
  else if(kind==='link'){if(!v.linkLabel||!v.linkUrl)throw Error('Preencha texto e URL.');const internal=['switch','next','previous','private','role'].includes(s.linkType);if(!internal)url(v.linkUrl);if(s.linkType==='message'&&!/^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(v.linkUrl))throw Error('Informe o link de uma mensagem do Discord.');next.links??=[];if(next.links.length>=25)throw Error('Limite de 25 botões.');if(internal){const style={azul:1,blue:1,cinza:2,gray:2,grey:2,gris:2,verde:3,green:3,vermelho:4,red:4,rojo:4}[i.fields.getTextInputValue('linkStyle').trim().toLowerCase()]||2;next.links.push({label:v.linkLabel,emoji:v.linkEmoji,action:s.linkType,destination:v.linkUrl,id:randomUUID(),style});}else next.links.push({label:v.linkLabel,url:v.linkUrl,emoji:v.linkEmoji});}
- else if(kind==='model'){const name=ownership.modelName(v.modelName);payload(next);const db=load(),g=db[s.guild]??={models:{},messages:{},actions:{}};ownership.validateTargets(g,s.owner,next);ownership.register(g,next,s.owner);ownership.modelsFor(g,s.owner,true)[name]=next;save(db);}
+ else if(kind==='model'){const name=ownership.modelName(v.modelName);payload(next);const db=load(),g=db[s.guild]??={models:{},messages:{},actions:{}};ownership.validateTargets(g,s.owner,next);ownership.register(g,next,s.owner);ownership.saveModel(g,s.owner,name,next);save(db);}
  else {for(const [k,val] of Object.entries(v)){if(/url|icon|avatar|thumbnail|^image$/i.test(k)&&val)url(val);next[k]=val;}}
  payload(next);s.d=next;
  }else if(a==='color'){if(i.values[0]==='custom'){await i.showModal(modal(s,'hex'));return true;}s.d.hex=i.values[0];}
