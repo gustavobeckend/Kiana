@@ -664,7 +664,7 @@ const dict = {
   }
 };
 Object.assign(dict,{"Pedido indisponível para você.":{"en":"This request is unavailable to you.","es":"Esta solicitud no está disponible para ti."},"Casamento confirmado!":{"en":"Marriage confirmed!","es":"¡Matrimonio confirmado!"},"Pedido recusado.":{"en":"Request declined.","es":"Solicitud rechazada."},"Pedido indisponível.":{"en":"Request unavailable.","es":"Solicitud no disponible."},"Moldura indisponível.":{"en":"Frame unavailable.","es":"Marco no disponible."},"Moldura equipada: ":{"en":"Frame equipped: ","es":"Marco equipado: "},"Perfil atualizado.":{"en":"Profile updated.","es":"Perfil actualizado."},"Layout atualizado.":{"en":"Layout updated.","es":"Diseño actualizado."},"Nenhum divórcio confirmado.":{"en":"No divorce confirmed.","es":"Ningún divorcio confirmado."},"Casamento encerrado.":{"en":"Marriage ended.","es":"Matrimonio terminado."},"Minhas molduras":{"en":"My frames","es":"Mis marcos"},"Escolher moldura":{"en":"Choose frame","es":"Elegir marco"}," (Equipada)":{"en":" (Equipped)","es":" (Equipado)"},"Sobre mim":{"en":"About me","es":"Sobre mí"},"Cor do perfil (HEX)":{"en":"Profile color (HEX)","es":"Color del perfil (HEX)"},"Status personalizado":{"en":"Custom status","es":"Estado personalizado"},"Personalizar perfil":{"en":"Customize profile","es":"Personalizar perfil"},"Aceitar":{"en":"Accept","es":"Aceptar"},"Recusar":{"en":"Decline","es":"Rechazar"},"Reputação":{"en":"Reputation","es":"Reputación"},"Entrada no servidor":{"en":"Joined server","es":"Entrada al servidor"},"ENTRADA NO SERVIDOR":{"en":"JOINED SERVER","es":"ENTRADA AL SERVIDOR"},"Entrada em ":{"en":"Joined on ","es":"Entrada el "},"CASAMENTO":{"en":"MARRIAGE","es":"MATRIMONIO"},"SOBRE MIM":{"en":"ABOUT ME","es":"SOBRE MÍ"}," dias":{"en":" days","es":" días"},"Perfil":{"en":"Profile","es":"Perfil"},"Personaliza o perfil.":{"en":"Customize your profile.","es":"Personaliza tu perfil."},"Exibe ou equipa molduras disponíveis.":{"en":"View or equip available frames.","es":"Muestra o equipa marcos disponibles."},"Altera o layout do perfil.":{"en":"Change your profile layout.","es":"Cambia el diseño del perfil."},"Envia um pedido de casamento.":{"en":"Send a marriage proposal.","es":"Envía una propuesta de matrimonio."},"Encerra o casamento.":{"en":"End your marriage.","es":"Termina el matrimonio."}});
-Object.assign(dict,require('./economy-i18n'));
+Object.assign(dict,require('./economy-i18n'),require('./extra-i18n'));
 const languages = ['pt-br','en','es'];
 function langOf(config) { return languages.includes(config?.lang) ? config.lang : 'pt-br'; }
 function translator(config) { const lang=typeof config==='string'?langOf({lang:config}):langOf(config); return key=>dict[key]?.[lang]||key; }
@@ -682,5 +682,6 @@ function announcement(userId,minutes,config) {
   if(langOf(config)==='es') return user+' pisó una mina terrestre y ha sido silenciado durante '+time+'!';
   return user+' pisou em uma mina terrestre e foi silenciado por '+time+'!';
 }
-function localizations(en,es,pt){return {'en-US':en,'en-GB':en,'es-ES':es,'pt-BR':pt};}
-module.exports={languages,langOf,translator,locale,timeText,announcement,localizations};
+function localizations(en,es,pt){return {'en-US':en,'en-GB':en,'es-ES':es,'es-419':es,'pt-BR':pt};}
+const hasText=key=>Object.hasOwn(dict,key);
+module.exports={languages,langOf,translator,hasText,locale,timeText,announcement,localizations};

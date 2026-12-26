@@ -62,7 +62,7 @@ async function handleXp(i,store,activity,pausedShards=new Set()){
   if(action==='open'){
     // Botões de rankings antigos não podem abrir a configuração.
     if(!slash){await i.deferUpdate().catch(()=>{});return true;}
-    if(process.env.DUALITY_PATH&&process.env.DUALITY_URL){const web=require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js'));if(web.isReady()){await i.reply({content:'Configure o sistema de XP no Kiana Studio.',components:[row({type:2,style:5,label:'Configurar XP',url:web.link(i,config.xpChannelId||i.channelId,'xp')})],flags:MessageFlags.Ephemeral});return true;}}await i.reply({...systemPanel(config,i.guild),flags:MessageFlags.Ephemeral});return true;
+    if(process.env.DUALITY_PATH&&process.env.DUALITY_URL){const web=require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js'));if(web.isReady()){await i.reply({content:t('Configure o sistema de XP no site.'),components:[row({type:2,style:5,label:t('Configurar XP'),url:web.link(i,config.xpChannelId||i.channelId,'xp')})],flags:MessageFlags.Ephemeral});return true;}}await i.reply({...systemPanel(config,i.guild),flags:MessageFlags.Ephemeral});return true;
   }
   if(action==='system'&&i.isButton()){await i.update(systemPanel(config,i.guild));return true;}
   if(action==='reward-panel'&&i.isButton()){await i.update(panel(config));return true;}
