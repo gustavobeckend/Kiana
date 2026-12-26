@@ -19,7 +19,7 @@ const POWER_TEXT={
   trap:['armadilha','Armadilha','O próximo que falhar ao te roubar paga multa tripla para você.'],
   overtime:['relogio','Hora extra','Seu salário vem em dobro por 24 horas, até 2.000 a mais.'],
   insurance:['seguro','Seguro de bomba','Nas próximas 3 bombas, você não perde mimos.'],
-  refresh:['refresh','Refresh de missão','Troca suas três missões de hoje por outras que pagam o dobro. Uma vez por dia.'],
+  refresh:['refresh','Refresh de missão','Troca suas três missões de hoje por outras. Uma vez por dia.'],
   vault:['cofre','Cofre maior','Seu banco guarda mais 5.000 para sempre.'],
   box:['caixa','Caixa surpresa','Pode vir mimos, um poder ou nada.']
 };
@@ -166,9 +166,9 @@ class EconomyUI{
     return say('{name} vale até {when}.',{name:'**'+this.powerName(t,r.id)+'**',when:when(r.until,'f')});
   }
   missions(guildId,member){
-    const {t,n,say,money}=this.tools(guildId),{list,all,reset,reward,bonus}=this.economy.missions(guildId,member.id);
+    const {t,n,say,money}=this.tools(guildId),{list,all,reset,bonus}=this.economy.missions(guildId,member.id);
     return [...this.rareCard(guildId,member),...card(text('## '+icon('missao')+t('Missões de hoje')),line(),
-      list.map(m=>text((m.progress>=m.goal?icon('feito')+'~~':icon(MISSION_TEXT[m.kind][0])+'**')+say(MISSION_TEXT[m.kind][1],{n:m.goal})+(m.progress>=m.goal?'~~':'**')+'\n-# '+n(m.progress)+' / '+n(m.goal)+' · +'+n(reward)+' '+coin())),line(),
+      list.map(m=>text((m.progress>=m.goal?icon('feito')+'~~':icon(MISSION_TEXT[m.kind][0])+'**')+say(MISSION_TEXT[m.kind][1],{n:m.goal})+(m.progress>=m.goal?'~~':'**')+'\n-# '+n(m.progress)+' / '+n(m.goal)+' · +'+n(m.reward)+' '+coin())),line(),
       text((all?icon('feito'):'')+say('Complete todas e ganhe mais {money}.',{money:money(bonus)})+'\n-# '+say('Novas missões {when}.',{when:when(reset)})),
       row(button('bank',t('Banco')),button('shop:roles:0',t('Loja'))))];
   }
