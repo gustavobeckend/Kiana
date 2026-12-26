@@ -11,8 +11,8 @@ const MINUTE=60000,HOUR=60*MINUTE,DAY=24*HOUR;
 const DAY_SHIFT=3*HOUR;
 const RULES={
   messageCooldown:MINUTE,missionMessageGap:5000,levelReward:20,
-  // Sorteio do /daily: chance em mil e faixa de cada prêmio. A média é de cerca de 508 mimos.
-  daily:[{chance:700,min:200,max:400},{chance:200,min:401,max:800},{chance:80,min:801,max:2000},{chance:17,min:2001,max:4000},{chance:3,min:4001,max:5800}],
+  // Sorteio do /daily: chance em mil e faixa de cada prêmio. A média é de cerca de 486 mimos.
+  daily:[{chance:700,min:200,max:400},{chance:230,min:401,max:800},{chance:50,min:801,max:2000},{chance:16,min:2001,max:4000},{chance:4,min:4001,max:5800}],
   bank:{limit:5000,vault:5000,maxVaults:10,maxIdleDays:30},
   bomb:{percent:5,max:500},
   // Quem lucra goal em apostas ganha o cargo, que sobe a aposta máxima. Do menor para o maior.
@@ -42,8 +42,8 @@ const POWERS={
   xp:{price:500,ms:HOUR},
   // Custa o mesmo que o maior roubo possível.
   shield:{price:1000,ms:12*HOUR},
-  // Três dias pegam até quatro prêmios: cerca de 2.030 a mais, em média.
-  daily:{price:2100,ms:3*DAY},
+  // Três dias pegam até quatro prêmios: cerca de 1.940 a mais, em média.
+  daily:{price:2000,ms:3*DAY},
   // Vale para a próxima aposta, ganhando ou perdendo. Empate não gasta.
   // O preço cobre o ganho médio na maior aposta (cerca de 23.600, um número na roleta com 30.000).
   luck:{price:24000,ms:null},
