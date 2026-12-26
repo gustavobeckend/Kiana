@@ -7,13 +7,13 @@ const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o 
 const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
-    ['Empregos privilegiados','Se um administrador ligar, uma missão rara pode dar um dos oito empregos que pagam acima do limite. Cada um tem duas vagas.',['missoes','emprego']],
+    ['Trocas entre membros','Troca itens guardados, mimos ou uma missão rara com outro membro. Só vale quando os dois confirmam.',['trocar']],
+    ['Empregos privilegiados','Se um administrador ligar, uma missão rara, épica ou lendária pode dar um dos nove empregos que pagam acima do limite. Cada um tem duas vagas.',['missoes','emprego','demitir']],
     ['Loteria e itens novos','Compre bilhetes para o sorteio de domingo. Na loja: Luva de ladrão, Armadilha, Hora extra, Seguro de bomba e Refresh de missão.',['loteria','loja']],
     ['21, caça-níquel e roleta','Jogue 21 contra a Kiana ou com até 5 pessoas, gire o caça-níquel ou aposte na roleta.',['21','slots','roleta']],
     ['Cargos de apostador','Lucre em apostas para virar Apostador, Apostador Experiente e Grande Apostador, e apostar até 30.000.',['apostar','21','slots','roleta']],
     ['Mimos, banco e loja','Ganhe mimos conversando, em call, subindo de nível e nas missões do dia. Guarde no banco ou gaste em cargos, poderes e itens.',['loja','banco','daily','missoes']],
-    ['Empregos e roubo','Cada emprego paga um salário, e algumas profissões roubam quem deixa mimos fora do banco.',['emprego','roubar']],
-    ['Perfil por servidor','No site, administradores tocam na foto da Kiana para mudar o apelido, a foto, o banner e a bio dela só no servidor escolhido.',['site']]
+    ['Empregos e roubo','Cada emprego paga um salário, e algumas profissões roubam quem deixa mimos fora do banco.',['emprego','roubar']]
   ]},
   {name:'Bombas',items:[
     ['bombs','Ativa, desativa e configura bombas, durações, chances, canais e cargos imunes.','bombas','bombas','bombs'],
@@ -51,9 +51,11 @@ const categories=[
     ['loja','Abre a loja de cargos temporários, poderes e itens dos mercadores.','loja','tienda','shop'],
     ['banco','Mostra sua carteira e seu banco, com botões para depositar e sacar. Só a carteira pode ser roubada ou perder mimos na bomba.','banco','banco','bank'],
     ['daily','Sorteia o prêmio do dia, de 200 a 5.800 mimos. Quanto maior, mais raro.','daily','daily','daily'],
-    ['missoes','Mostra as três missões do dia, o seu progresso e a missão rara. É onde você usa o Refresh de missão.','missoes','misiones','missions'],
+    ['missoes','Mostra as três missões do dia, o seu progresso e a missão rara, épica ou lendária. É onde você usa o Refresh de missão.','missoes','misiones','missions'],
     ['emprego','Mostra os empregos e salários, os privilegiados, e deixa escolher uma vaga aberta.','emprego','empleo','job'],
-    ['pay','Manda mimos para outro membro.','pay','pay','pay','pay'],
+    ['pay','Manda mimos para outro membro. Por semana, cada pessoa manda até 100.000 e recebe até 150.000, contando trocas e compras de mercadores.','pay','pay','pay','pay'],
+    ['trocar','Troca itens guardados, mimos ou uma missão rara com outro membro. Só vale quando os dois confirmam.','trocar','intercambiar','trade','member'],
+    ['demitir','Pede demissão de um emprego seu, com confirmação. Quem sai de um privilegiado volta a receber missões raras, épicas e lendárias.','demitir','renunciar','resign'],
     ['apostar','Aposta até 1.000 mimos no cara ou coroa. O lucro em apostas dá cargos que sobem o limite em todos os jogos: 50.000 para apostar até 5.000, 200.000 para 15.000 e 500.000 para 30.000.','apostar','apostar','bet','bet'],
     ['21','Abre uma mesa de 21. Sozinho, você joga contra a Kiana; com até 5 pessoas, a melhor mão leva tudo. As cartas aparecem só para você.','21','21','21','stake'],
     ['slots','Gira o caça-níquel. Dois iguais pagam 1,5 vez a aposta, três pagam 8, e três Mimos pagam 20.','slots','slots','slots','stake'],
