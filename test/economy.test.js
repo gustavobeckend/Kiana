@@ -49,7 +49,7 @@ test('call paga por minuto só com companhia, fora do AFK',()=>{
 test('daily: sorteio de 200 a 5.800, mais raro quanto maior, uma vez por dia de Brasília',()=>{
   const D=RULES.daily,claim=(...r)=>{rolls=r;return eco.daily('1','a').amount;};
   assert.equal(claim(0,200),200);refuses(claim,/já pegou/);
-  for(const [roll,value] of [[699,400],[700,401],[899,800],[900,801],[980,2001],[997,4001],[999,5800]]){now+=DAY;assert.equal(claim(roll,value),value);}
+  for(const [roll,value] of [[699,400],[700,401],[929,800],[930,801],[980,2001],[995,4000],[996,4001],[999,5800]]){now+=DAY;assert.equal(claim(roll,value),value);}
   eco.givePower('1','a','daily');now+=DAY;assert.equal(claim(0,300),600);
   assert.equal(D.reduce((n,x)=>n+x.chance,0),1000);assert.deepEqual([D[0].min,D.at(-1).max],[200,5800]);
   for(let n=1;n<D.length;n++){assert.equal(D[n].min,D[n-1].max+1);assert.ok(D[n].chance/(D[n].max-D[n].min+1)<D[n-1].chance/(D[n-1].max-D[n-1].min+1));}
@@ -270,7 +270,7 @@ test('cargos de apostador: falha ao entregar não derruba o jogo, e a próxima a
 test('Pé de coelho: o preço salvo antigo sobe uma vez, e o novo não dá lucro garantido',async()=>{
   const price=()=>eco.power('1','luck').price,client={guilds:{cache:new Collection([['1',guild],['2',{}]])}},boot=()=>{eco.start(client);eco.stop();};
   assert.equal(price(),24000);setup({powers:{luck:{on:false,price:300}}});assert.equal(price(),300);boot();assert.equal(price(),24000);assert.equal(eco.power('1','luck').on,false);
-  setup({luckRepriced:true,pricesRevised:undefined,dailyRepriced:undefined,powers:{shield:{on:true,price:400},daily:{on:true,price:500},box:{on:true,price:250},luck:{on:true,price:900}}});boot();assert.deepEqual(['shield','daily','box','luck'].map(id=>eco.power('1',id).price),[1000,2100,300,900]);
+  setup({luckRepriced:true,pricesRevised:undefined,dailyRepriced:undefined,powers:{shield:{on:true,price:400},daily:{on:true,price:500},box:{on:true,price:250},luck:{on:true,price:900}}});boot();assert.deepEqual(['shield','daily','box','luck'].map(id=>eco.power('1',id).price),[1000,2000,300,900]);
   setup({luckRepriced:true,pricesRevised:true,itemsRepriced:undefined,powers:{glove:{on:true,price:400},trap:{on:true,price:350}}});boot();assert.deepEqual(['glove','trap'].map(id=>eco.power('1',id).price),[800,350]);boot();assert.equal(eco.power('1','trap').price,350);
   assert.equal(store.get('2').economy,undefined);
   const config=structuredClone(eco.describe(guild).config);config.powers.luck.price=900;await eco.configure(guild,config);boot();assert.equal(price(),900);
