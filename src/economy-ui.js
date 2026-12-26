@@ -19,7 +19,7 @@ const POWER_TEXT={
   trap:['armadilha','Armadilha','O próximo que falhar ao te roubar paga multa tripla para você.'],
   overtime:['relogio','Hora extra','Seu salário vem em dobro por 24 horas, até 2.000 a mais.'],
   insurance:['seguro','Seguro de bomba','Nas próximas 3 bombas, você não perde mimos.'],
-  refresh:['refresh','Refresh de missão','Troca suas três missões de hoje por outras. Uma vez por dia.'],
+  refresh:['refresh','Refresh de missão','Troca suas três missões de hoje por outras. Uma compra por dia.'],
   vault:['cofre','Cofre maior','Seu banco guarda mais 5.000 para sempre.'],
   box:['caixa','Caixa surpresa','Pode vir mimos, um poder ou nada.']
 };
@@ -137,7 +137,10 @@ class EconomyUI{
     const {t,n,say,money}=this.tools(guildId),e=this.economy,w=e.account(guildId,member.id,member);
     const price=(value,ask)=>({type:2,custom_id:PREFIX+ask+':'+value,label:n(value),emoji:coinButton(),style:w.cash>=value?3:2,disabled:w.cash<value});
     const list=tab==='powers'
-      ?Object.keys(POWER_TEXT).map(id=>e.power(guildId,id)).filter(p=>p.on).map(p=>section('**'+this.powerName(t,p.id)+'**\n-# '+t(POWER_TEXT[p.id][2]),price(p.price,'ask:power:'+p.id)))
+      ?Object.keys(POWER_TEXT).map(id=>e.power(guildId,id)).filter(p=>p.on).map(p=>{
+        const again=p.id==='refresh'&&e.refreshed(guildId,member.id)?e.missions(guildId,member.id).reset:0,buy=price(p.price,'ask:power:'+p.id);
+        return section('**'+this.powerName(t,p.id)+'**\n-# '+(again?say('Já comprado hoje. Compre de novo {when}.',{when:when(again)}):t(POWER_TEXT[p.id][2])),again?{...buy,style:2,disabled:true}:buy);
+      })
       :e.items(guildId,tab==='roles'?'role':'custom').map(item=>{
         const details=[item.role&&(item.days?say(item.days===1?'Vale por {n} dia':'Vale por {n} dias',{n:item.days}):t('Para sempre')),item.stock!==null&&say(item.stock===1?'Resta {n}':'Restam {n}',{n:item.stock}),item.seller&&say('Vendido por {user}',{user:'<@'+item.seller+'>'})].filter(Boolean).join(' · ');
         return section('**'+(item.role?'<@&'+item.role+'>':safe(item.name))+'**'+(item.description?'\n'+safe(item.description):'')+(details?'\n-# '+details:''),price(item.price,'ask:item:'+item.id));
