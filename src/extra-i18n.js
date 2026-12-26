@@ -68,6 +68,7 @@ const rows=[
 ['Escolha o canal de publicação.','Choose the publishing channel.','Elige el canal de publicación.'],['Selecione um canal de texto.','Select a text channel.','Elige un canal de texto.'],
 ['Kiana precisa de acesso ao canal e Gerenciar Webhooks.','Kiana needs access to the channel and Manage Webhooks.','Kiana necesita acceso al canal y Gestionar webhooks.'],
 ['Mensagem indisponível.','This message is unavailable.','Este mensaje no está disponible.'],['Canal indisponível.','This channel is unavailable.','Este canal no está disponible.'],['Selecione um embed publicado.','Select a published embed.','Elige un embed publicado.'],
+['Este embed é V2. Edite pelo Duality.','This embed is V2. Edit it on Duality.','Este embed es V2. Edítalo en Duality.'],['Este modelo é grande demais para o formato V2.','This template is too big for the V2 format.','Esta plantilla es demasiado grande para el formato V2.'],
 ['Adicione conteúdo antes de publicar.','Add some content before publishing.','Añade contenido antes de publicar.'],
 ['Para alterar o perfil de uma mensagem publicada, crie uma nova publicação.','To change the profile of a published message, publish a new one.','Para cambiar el perfil de un mensaje publicado, crea una publicación nueva.'],
 ['Dados inválidos.','Invalid data.','Datos no válidos.'],

@@ -3,6 +3,7 @@ const {SlashCommandBuilder,PermissionFlagsBits,MessageFlags,ChannelType}=require
 const {randomUUID}=require('node:crypto');
 const {translator,localizations}=require('./i18n');
 const ownership=require('./embed-ownership');
+const V2=require('./embed-v2');
 const fs=require('node:fs');
 const path=require('node:path');
 const command=new SlashCommandBuilder().setName('embed').setDescription('Gerenciar embeds e perfis de webhook').setDescriptionLocalizations(localizations('Manage embeds and webhook profiles','Gestionar embeds y perfiles de webhook','Gerenciar embeds e perfis de webhook')).setDefaultMemberPermissions(PermissionFlagsBits.Administrator).setDMPermission(false);
@@ -27,6 +28,7 @@ const fields={
 };
 function url(v){if(!v)return undefined;const u=new URL(v);if(!['https:','http:'].includes(u.protocol))throw Error('Use uma URL HTTP ou HTTPS.');return u.href;}
 function payload(d){
+ if(d.version===2)return V2.payload(d);
  const e={};for(const k of ['title','description'])if(d[k])e[k]=d[k];
  if(d.title&&d.url)e.url=url(d.url);
  if(d.hex)e.color=parseInt(d.hex,16);
@@ -67,7 +69,8 @@ async function handleEmbed(i,store){
  if(!a||!record||!i.message.webhookId||record.hook!==i.message.webhookId){await i.reply({content:t('Botão indisponível.'),flags:64});return true;}
  try{
  if(a.action==='role'){const role=await i.guild.roles.fetch(a.destination);const me=i.guild.members.me;const member=await i.guild.members.fetch(i.user.id);if(!role||role.managed||role.id===i.guildId||!me.permissions.has(PermissionFlagsBits.ManageRoles)||role.position>=me.roles.highest.position||role.permissions.has(PermissionFlagsBits.Administrator)||role.permissions.has(PermissionFlagsBits.ManageGuild)||role.permissions.has(PermissionFlagsBits.ManageRoles)||role.permissions.has(PermissionFlagsBits.ManageWebhooks)||role.permissions.has(PermissionFlagsBits.BanMembers)||role.permissions.has(PermissionFlagsBits.KickMembers)||role.permissions.has(PermissionFlagsBits.ModerateMembers))throw Error('Cargo indisponível ou protegido.');const has=member.roles.cache.has(role.id);await (has?member.roles.remove(role):member.roles.add(role));await i.reply({content:t(has?'Cargo removido.':'Cargo adicionado.'),flags:64});}
- else {const d=ownership.targetModel(g,record,a.destination);if(!d)throw Error('Modelo indisponível.');const p=payload(d);if(process.env.DUALITY_PATH&&process.env.DUALITY_URL)require(path.resolve(process.env.DUALITY_PATH,'server.js')).prepareMedia?.(p);if(a.action==='private'){await i.reply({...p,components:[],flags:64});}else{await i.deferUpdate();const h=(await i.channel.fetchWebhooks()).get(record.hook);if(!h||h.owner?.id!==i.client.user.id)throw Error('Webhook indisponível.');await h.editMessage(i.message.id,{...p,attachments:[]});const latest=load(),current=latest[i.guildId];if(current?.messages?.[i.message.id]){current.messages[i.message.id].d={...d,name:record.d.name,avatar:record.d.avatar};current.actions??={};if(record.owner!=null)ownership.register(current,d,record.owner);else for(const l of d.links||[])if(l.action&&!current.actions[l.id]?.owner)current.actions[l.id]=l;save(latest);}}}
+ else {const model=ownership.targetModel(g,record,a.destination);if(!model)throw Error('Modelo indisponível.');const hidden=a.action==='private',already=record.d.version===2||!!i.message.flags?.has(V2.FLAG);
+ const d=already&&!hidden&&model.version!==2?V2.fromV1(model):model,v2=d.version===2;if(v2&&V2.limit(V2.build(d)))throw Error('Este modelo é grande demais para o formato V2.');const p=payload(v2&&hidden?{...d,links:[]}:d);if(process.env.DUALITY_PATH&&process.env.DUALITY_URL)require(path.resolve(process.env.DUALITY_PATH,'server.js')).prepareMedia?.(p);if(hidden){await i.reply(v2?{...p,flags:64|V2.FLAG}:{...p,components:[],flags:64});}else{await i.deferUpdate();const h=(await i.channel.fetchWebhooks()).get(record.hook);if(!h||h.owner?.id!==i.client.user.id)throw Error('Webhook indisponível.');await h.editMessage(i.message.id,{...p,attachments:[],...(v2&&!already?{content:null,embeds:[]}:{})});const latest=load(),current=latest[i.guildId];if(current?.messages?.[i.message.id]){current.messages[i.message.id].d={...d,name:record.d.name,avatar:record.d.avatar};current.actions??={};if(record.owner!=null)ownership.register(current,d,record.owner);else for(const l of d.links||[])if(l.action&&!current.actions[l.id]?.owner)current.actions[l.id]=l;save(latest);}}}
  }catch(e){const p={content:t(String(e.message)).slice(0,200),flags:64};if(i.deferred||i.replied)await i.followUp(p).catch(()=>{});else await i.reply(p).catch(()=>{});}return true;
  }
  const slash=i.isChatInputCommand()&&i.commandName==='embed';
@@ -107,7 +110,7 @@ async function handleEmbed(i,store){
  const g=load()[s.guild]||{models:{},messages:{}};const entries=Object.entries(a==='manage'?ownership.messagesFor(g,s.owner):ownership.modelsFor(g,s.owner)).slice(-25);
  if(!entries.length)throw Error('Nenhum registro encontrado.');
  await i.update({content:'**'+t(a==='manage'?'Embeds publicados':'Modelos salvos')+'**',embeds:[],components:[row({type:3,custom_id:'ke:'+s.id+':'+(a==='manage'?'pickmsg':'pickmodel'),options:entries.map(([k,v],n)=>({label:(a==='manage'?(v.d.title||v.d.name||'Embed')+' '+k:k).slice(0,100),value:String(n)}))}),row(button(s,'back',t('Voltar')))]});s.choices=entries;return true;
- }else if(a==='pickmsg'||a==='pickmodel'){const choice=s.choices?.[Number(i.values[0])];if(!choice)throw Error('Registro indisponível.');const [k]=choice,g=load()[s.guild];const v=a==='pickmsg'?ownership.messageFor(g,s.owner,k):ownership.modelFor(g,s.owner,k);if(!v)throw Error('Registro indisponível.');s.d=structuredClone(a==='pickmsg'?v.d:v);s.target=a==='pickmsg'?k:null;if(s.target)s.channel=v.channel;}
+ }else if(a==='pickmsg'||a==='pickmodel'){const choice=s.choices?.[Number(i.values[0])];if(!choice)throw Error('Registro indisponível.');const [k]=choice,g=load()[s.guild];const v=a==='pickmsg'?ownership.messageFor(g,s.owner,k):ownership.modelFor(g,s.owner,k);if(!v)throw Error('Registro indisponível.');if((a==='pickmsg'?v.d:v).version===2)throw Error('Este embed é V2. Edite pelo Duality.');s.d=structuredClone(a==='pickmsg'?v.d:v);s.target=a==='pickmsg'?k:null;if(s.target)s.channel=v.channel;}
  else if(a==='publish'||a==='delete'){
  if(!s.channel)throw Error('Escolha o canal de publicação.');
  await i.deferUpdate();
@@ -139,4 +142,4 @@ async function handleEmbed(i,store){
  }catch(e){const msg={content:t(e.message?.startsWith('Invalid')?'Dados inválidos.':String(e.message||'Não foi possível concluir a operação.')).slice(0,300),flags:64};if(i.deferred||i.replied)await i.followUp(msg).catch(()=>{});else await i.reply(msg).catch(()=>{});return true;}
  finally{s.busy=false;arm(s);}
 }
-module.exports={command,handleEmbed,colors,payload};
+module.exports={command,handleEmbed,colors,payload,v2:true};
