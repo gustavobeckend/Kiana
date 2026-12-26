@@ -50,7 +50,7 @@ const categories=[
   {name:'Economia',items:[
     ['loja','Abre a loja de cargos temporários, poderes e itens dos mercadores.','loja','tienda','shop'],
     ['banco','Mostra sua carteira e seu banco, com botões para depositar e sacar. Só a carteira pode ser roubada ou perder mimos na bomba.','banco','banco','bank'],
-    ['daily','Pega o prêmio do dia, que cresce com dias seguidos.','daily','daily','daily'],
+    ['daily','Sorteia o prêmio do dia, de 200 a 5.800 mimos. Quanto maior, mais raro.','daily','daily','daily'],
     ['missoes','Mostra as três missões do dia e o seu progresso.','missoes','misiones','missions'],
     ['emprego','Mostra os empregos e salários e deixa escolher uma vaga aberta.','emprego','empleo','job'],
     ['pay','Manda mimos para outro membro.','pay','pay','pay','pay'],
