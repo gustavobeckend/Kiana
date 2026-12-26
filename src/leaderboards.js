@@ -24,7 +24,7 @@ const choice=(value,pt,en,es)=>({name:pt,name_localizations:localizations(en,es,
 const command=new SlashCommandBuilder().setName('placar').setNameLocalizations(localizations('scoreboard','marcador','placar'))
   .setDescription('Fixa num canal um leaderboard que se atualiza sozinho').setDescriptionLocalizations(localizations('Keep a leaderboard in a channel that updates itself','Fija en un canal una clasificación que se actualiza sola','Fixa num canal um leaderboard que se atualiza sozinho'))
   .setDefaultMemberPermissions(P.ManageGuild).setDMPermission(false)
-  .addStringOption(o=>o.setName('tipo').setNameLocalizations(localizations('type','tipo','tipo')).setDescription('Leaderboard').setRequired(true).addChoices(
+  .addStringOption(o=>o.setName('tipo').setNameLocalizations(localizations('type','tipo','tipo')).setDescription('Leaderboard').setDescriptionLocalizations(localizations('Leaderboard','Clasificación','Leaderboard')).setRequired(true).addChoices(
     choice('xp','XP','XP','XP'),choice('call','Call','Voice','Voz'),choice('messages','Mensagens','Messages','Mensajes'),choice('bomb','Bombas','Bombs','Bombas'),
     choice('global-xp','XP global','Global XP','XP global'),choice('global-bomb','Bombas global','Global bombs','Bombas global')))
   .addChannelOption(o=>o.setName('canal').setNameLocalizations(localizations('channel','canal','canal')).setDescription('Canal do placar. Deixe vazio para desligar').setDescriptionLocalizations(localizations('Leaderboard channel. Leave empty to turn off','Canal del marcador. Déjalo vacío para desactivar','Canal do placar. Deixe vazio para desligar')).addChannelTypes(...CHANNELS).setRequired(false));

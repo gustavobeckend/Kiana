@@ -122,7 +122,7 @@ client.on(Events.MessageCreate, async message => {
   } catch (error) { console.error('Falha no sistema de bombas:', error.message); }
 });
 client.on(Events.InteractionCreate, async interaction => {
-  try { await timed('interaction',async()=>{if (!await handleEmbed(interaction) && !await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleSite(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await leaderboards.handle(interaction) && !await economyUI.handle(interaction) && !await handleProfiles(interaction, store, activity, economy)) await handlePanel(interaction, store);}); }
+  try { await timed('interaction',async()=>{if (!await handleEmbed(interaction,store) && !await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleSite(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await leaderboards.handle(interaction) && !await economyUI.handle(interaction) && !await handleProfiles(interaction, store, activity, economy)) await handlePanel(interaction, store);}); }
   catch (error) {
     console.error('Falha no painel:', error.message);
     if (interaction.isRepliable() && interaction.deferred && !interaction.replied) {
