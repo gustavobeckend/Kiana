@@ -30,7 +30,7 @@ const RULES={
   lottery:{price:100,pick:5,from:30,maxTickets:10,seed:5000,shares:{3:10,4:30}},
   rob:{chance:50,gloveChance:75,trapFine:2,min:10,max:25,cap:1000,victimMin:50,cooldown:HOUR,protection:3*HOUR,finePercent:10,fineMin:50,fineMax:500},
   // Quem some do servidor deixa de acumular salário depois de 7 dias.
-  salary:{maxDays:7,percentCapPerDay:1000,overtimeCapPerDay:1000},
+  salary:{maxDays:7,percentCapPerDay:1000,overtimeCapPerDay:2000},
   // rare: uma caixa em mil traz o Pé de coelho.
   box:{rare:1000,nothing:30,power:20,jackpot:5,jackpotPrize:1000,min:50,max:400},
   missions:{reward:60,bonus:100},
