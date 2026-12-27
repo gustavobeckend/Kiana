@@ -664,3 +664,12 @@ test('botões: compra com confirmação, depósito pelo formulário, item usado 
   sent=await press('eco:bet:outro:50:heads');assert.equal(sent.length,0);
   sent=await press('eco:ask:item:999:1');assert.match(validate(sent[0][1].components),/à venda/);
 });
+test('21 aberto por mensagem: quem abriu recebe as cartas pelo clique em jogar, ou pelo botão da mesa',async()=>{
+  const a=member('a'),b=member('b');give('a',500);give('b',500);
+  const T=table(),x=await T.open(a,100);T.seen.game.players[0].i.fromMessage=true;
+  const clicked=await T.press(a,'start');assert.equal(clicked.sent.filter(s=>s[0]==='followUp').length,1);assert.equal(x.sent.filter(s=>s[0]==='followUp').length,0);assert.equal(T.seen.game.state,'playing');
+  T.seen.game.players[0].hand=[8,9];T.seen.game.kiana=[8,7];await T.press(a,'stand');assert.equal(T.seen.game.state,'done');
+  // Começou sem o clique de quem abriu.
+  const F=table(),y=await F.open(a,10);F.seen.game.players[0].i.fromMessage=true;await F.press(b,'join');F.ui.tables.start(F.seen.game);await F.seen.game.delivery;
+  assert.equal(y.sent.filter(s=>s[0]==='followUp').length,0);assert.equal((await F.press(a,'hand')).sent.at(-1)[1].files.length,1);
+});

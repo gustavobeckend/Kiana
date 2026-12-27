@@ -13,6 +13,7 @@ const { commands:adminCommands,handleAdmin }=require('./admin');
 const { registerLogs }=require('./logs');
 const { eligible, drawBomb, duration } = require('./bombs');
 const { handlePanel } = require('./panel');
+const { Prefix } = require('./prefix');
 const { recordBomb } = require('./stats');
 const { translator, locale, langOf, languages, announcement, localizations } = require('./i18n');
 const { explosionFile } = require('./explosions');
@@ -94,6 +95,9 @@ client.once(Events.ClientReady, async ready => {
 });
 client.on(Events.MessageCreate, async message => {
   if (!message.guild || message.author.bot || message.webhookId || message.system) return;
+  // Um comando não é conversa: não dá XP nem mimos, não conta em missões e não sorteia bomba.
+  const call = prefix().match(message);
+  if (call) { await prefix().execute(message, call).catch(error => console.error('Falha no comando por mensagem:', error.message)); return; }
   activity.message(message);
   try{economy.message(message);}catch(error){console.error('Falha na economia:',error.message);}
   void checkReward(message.member,message.channelId);
@@ -123,7 +127,8 @@ client.on(Events.MessageCreate, async message => {
     } finally { pending.delete(key); }
   } catch (error) { console.error('Falha no sistema de bombas:', error.message); }
 });
-client.on(Events.InteractionCreate, async interaction => {
+// Atende comandos de barra, botões e os comandos por mensagem (k.), que chegam com a mesma forma.
+async function answer(interaction) {
   try { await timed('interaction',async()=>{if (!await handleEmbed(interaction,store) && !await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await leaderboards.handle(interaction) && !await economyUI.handle(interaction) && !await handleProfiles(interaction, store, activity, economy)) await handlePanel(interaction, store);}); }
   catch (error) {
     console.error('Falha no painel:', error.message);
@@ -133,5 +138,13 @@ client.on(Events.InteractionCreate, async interaction => {
       await interaction.reply({ content: translator(interaction.guildId?store.get(interaction.guildId):{})('Não foi possível concluir a operação.'), flags: MessageFlags.Ephemeral }).catch(() => {});
     }
   }
+}
+// Criado no primeiro uso, quando a lista de comandos já existe.
+let prefixCommands;
+const prefix=()=>prefixCommands??=new Prefix(commandList(),store,answer);
+client.on(Events.InteractionCreate, async interaction => {
+  try { if (await prefix().press(interaction)) return; }
+  catch (error) { console.error('Falha no botão de um comando por mensagem:', error.message); return; }
+  await answer(interaction);
 });
 client.login(token).catch(error => { console.error('Falha no login:', error.message); process.exitCode = 1; });

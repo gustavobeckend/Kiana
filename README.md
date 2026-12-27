@@ -93,6 +93,8 @@ O nível começa em 0. O XP total necessário para atingir o nível L é 50 × L
 
 `/help` abre um painel privado em Components V2, com categorias, seletor e botões de navegação. Somente quem abriu pode interagir. Os controles são desativados após cinco minutos sem interação; cada navegação válida reinicia o prazo. O timeout é exclusivo do help. Os nomes de comandos e opções seguem o idioma do cliente Discord; as descrições seguem o idioma do servidor.
 
+Todo comando também funciona por mensagem, com `k.` no lugar da barra: `k.daily`, `k.perfil`, `k.pay @membro 50`. Os valores vão em ordem ou com nome (`k.vender nome:VIP preco:500`), e o nome do comando vale nos três idiomas. A resposta sai no canal, e os botões dela são só de quem enviou o comando. `k.xp`, `k.log`, `k.embed`, `k.background` e `k.perfil site` ou `disc` respondem com um botão que abre a tela só para a pessoa. Mensagens de comando não dão XP nem mimos e não sorteiam bomba. O código fica em `src/prefix.js`: um comando de barra novo já funciona com `k.`.
+
 A sincronização de comandos verifica os registros reais no Discord, tanto globais quanto por servidor, e registra no console os comandos removidos e ativos. Se uma lista continuar divergente, a falha é exibida no console. Não execute versões antigas com o mesmo token, pois podem recriar comandos removidos. Após sincronização bem-sucedida, recarregue o cliente Discord se a lista visual estiver desatualizada.
 
 ## Administração e logs
