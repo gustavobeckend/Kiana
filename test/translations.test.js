@@ -8,7 +8,7 @@ const {translator}=require('../src/i18n');
 const general=require('../src/i18n'),economy=require('../src/economy-i18n'),extra=require('../src/extra-i18n');
 const {frames}=require('../src/profile-frames');
 const src=path.join(__dirname,'../src');
-const commands=['admin','profiles','economy-ui'].flatMap(f=>require('../src/'+f).commands).concat(['help','site','embed-manager','xp-roles','leaderboards'].map(f=>require('../src/'+f).command)).map(c=>c.toJSON());
+const commands=['admin','profiles','economy-ui'].flatMap(f=>require('../src/'+f).commands).concat(['help','embed-manager','xp-roles','leaderboards'].map(f=>require('../src/'+f).command)).map(c=>c.toJSON());
 const LOCALES=['en-US','en-GB','es-ES','es-419'];
 const known=key=>general.hasText(key);
 

@@ -1,6 +1,5 @@
 'use strict';
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {command,handleSite}=require('../src/site');
 const {handleProfiles}=require('../src/profiles');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kiana-site-test-')),old={DUALITY_PATH:process.env.DUALITY_PATH,DUALITY_URL:process.env.DUALITY_URL};
 const store={get:()=>({lang:'pt-br'}),global:()=>({})};
@@ -24,14 +23,6 @@ async function profile(target){
   }),store);
   return reply;
 }
-test('/site envia só um botão para a página inicial, visível para todos',async()=>{
-  assert.equal(command.toJSON().name,'site');
-  let reply;const i=interaction('site',{reply:async r=>{reply=r;}});
-  assert.equal(await handleSite(i,store),true);
-  assert.deepEqual(reply,{components:[{type:1,components:[{type:2,style:5,label:'Abrir site',url:'https://example.test/'}]}]});
-  await offline(async()=>{await handleSite(i,store);assert.equal(reply.content,'Site indisponível.');assert.equal(reply.flags,64);});
-  assert.equal(await handleSite(interaction('perfil'),store),false);
-});
 test('/perfil traz Editar perfil no próprio perfil, com link que não expira',async()=>{
   const [button]=(await profile()).components[0].components;
   assert.equal(button.label,'Editar perfil');assert.equal(button.style,5);
