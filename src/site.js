@@ -1,8 +1,6 @@
 'use strict';
-const { SlashCommandBuilder, MessageFlags }=require('discord.js');
 const path=require('node:path');
-const { translator,localizations }=require('./i18n');
-const command=new SlashCommandBuilder().setName('site').setDescription('Envia um botão que abre o site da Kiana e da Nyvora').setDescriptionLocalizations(localizations('Send a button that opens the Kiana and Nyvora website','Envía un botón que abre el sitio de Kiana y Nyvora','Envia um botão que abre o site da Kiana e da Nyvora')).setDMPermission(false);
+const { translator }=require('./i18n');
 // Null while the site is not configured or not running.
 function siteUrl(route){
   try{
@@ -18,11 +16,4 @@ function editProfileRow(config){
   const url=siteUrl('/api/login?module=profile');
   return url?linkRow(translator(config)('Editar perfil'),url):[];
 }
-async function handleSite(i,store){
-  if(!i.isChatInputCommand()||i.commandName!=='site')return false;
-  const url=siteUrl('/'),t=translator(i.guildId?store.get(i.guildId):{});
-  if(url)await i.reply({components:linkRow(t('Abrir site'),url)});
-  else await i.reply({content:t('Site indisponível.'),flags:MessageFlags.Ephemeral});
-  return true;
-}
-module.exports={command,handleSite,editProfileRow,siteUrl};
+module.exports={editProfileRow,siteUrl};
