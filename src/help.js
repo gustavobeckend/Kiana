@@ -7,6 +7,7 @@ const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o 
 const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
+    ['Marcações com chaves nos textos','No site, digite { nos textos do embed e da Entrada e Saída para marcar pessoas, cargos e canais, ou pôr o nome do servidor, a data e mais.',['embed']],
     ['Trocas entre membros','Troca itens guardados, mimos ou uma missão rara com outro membro. Só vale quando os dois confirmam.',['trocar']],
     ['Empregos privilegiados','Se um administrador ligar, uma missão rara, épica ou lendária pode dar um dos nove empregos que pagam acima do limite. Cada um tem duas vagas.',['missoes','emprego','demitir']],
     ['Loteria e itens novos','Compre bilhetes para o sorteio de domingo. Na loja: Luva de ladrão, Armadilha, Hora extra, Seguro de bomba e Refresh de missão.',['loteria','loja']],
