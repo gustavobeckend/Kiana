@@ -29,3 +29,11 @@ test('embed privado em V2 vai só para quem clicou, sem botões',async()=>{
   const {reply}=await press(one,two,'private');assert.equal(reply.flags,64|V2.FLAG);assert.ok(!JSON.stringify(reply.components).includes('custom_id'));
   assert.equal((await press(two,one,'private')).reply.flags,64);
 });
+test('modelo com marcações aparece preenchido e continua guardado com elas',async t=>{
+  const site=path.join(folder,'site');fs.mkdirSync(site,{recursive:true});
+  fs.writeFileSync(path.join(site,'server.js'),"exports.fillMarks=async d=>({...d,title:d.title.replace('{servidor}','Casa')});");
+  process.env.DUALITY_PATH=site;process.env.DUALITY_URL='https://site.test';t.after(()=>{delete process.env.DUALITY_PATH;delete process.env.DUALITY_URL;});
+  const model={title:'{servidor}',hex:'112233'},{edit,saved}=await press(one,model);
+  assert.equal(edit.embeds[0].title,'Casa');assert.equal(saved.title,'{servidor}');
+  assert.equal((await press(one,model,'private')).reply.embeds[0].title,'Casa');
+});

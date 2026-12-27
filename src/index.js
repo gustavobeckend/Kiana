@@ -3,7 +3,8 @@ const { Client, Events, PermissionFlagsBits, SlashCommandBuilder, MessageFlags }
 const {command:embedCommand,handleEmbed}=require('./embed-manager');
 const { Store } = require('./store');
 const {startPresence}=require('./presence');
-const { Activity } = require('./activity');
+const { Activity,activityStats } = require('./activity');
+const { progress } = require('./levels');
 const {xpEnabled,announceLevel,announceReward}=require('./xp-system');
 const { command:xpCommand,handleXp,Rewards } = require('./xp-roles');
 const { syncCommands,syncGuildCommands } = require('./commands');
@@ -53,6 +54,8 @@ store.migrateGlobal(activity);
 const rewards=new Rewards(store,activity);
 const leaderboards=new Leaderboards(client,store,activity);
 const checkReward=(member,channelId)=>rewards.check(member).then(ids=>ids.length?announceReward(store,member,ids,channelId):false).catch(error=>console.error('Falha no XP:',error.message));
+// Nível e XP de um membro no servidor, para as mensagens de entrada e saída do Duality.
+const memberLevel=(guildId,userId)=>{const {xp}=activityStats(activity.guildData(guildId),userId);return {xp:Math.floor(xp),level:progress(xp).level};};
 const commandList = () => [command, languageCommand, xpCommand, boardCommand, helpCommand, embedCommand, ...profileCommands, ...economyCommands, ...adminCommands];
 let activityReady=false;
 let stopPresence=()=>{};
@@ -76,7 +79,7 @@ const command = new SlashCommandBuilder().setName('bombas').setNameLocalizations
 client.once(Events.ClientReady, async ready => {
   activityReady=true;
   if(process.env.DUALITY_URL && process.env.DUALITY_CLIENT_SECRET && process.env.DUALITY_PATH){
-    try { require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js')).start(ready,require('./embed-manager'),{store,activity,leaderboards,economy,xp:require('./xp-system'),safeRole:require('./xp-roles').safeRole,logs:require('./log-options'),logChannel:require('./logs').logChannel,profileCard:require('./profile-card'),profileFrames:require('./profile-frames'),profileBackgrounds:require('./profile-backgrounds'),bombs:require('./bombs'),announceActivation:require('./bomb-notices').announceActivation}); }
+    try { require(require('node:path').resolve(process.env.DUALITY_PATH,'server.js')).start(ready,require('./embed-manager'),{store,activity,leaderboards,economy,memberLevel,xp:require('./xp-system'),safeRole:require('./xp-roles').safeRole,logs:require('./log-options'),logChannel:require('./logs').logChannel,profileCard:require('./profile-card'),profileFrames:require('./profile-frames'),profileBackgrounds:require('./profile-backgrounds'),bombs:require('./bombs'),announceActivation:require('./bomb-notices').announceActivation}); }
     catch(e){console.error('Duality indisponível:',e.message);}
   }
   stopPresence=startPresence(ready);
