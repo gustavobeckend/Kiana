@@ -54,10 +54,14 @@ class CardTables{
       if(action==='leave'||action==='start'){
         if(game.state!=='lobby')fail('Essa mesa já começou.');
         if(action==='start'&&player.id!==game.host)fail('Só quem abriu a mesa pode começar.');
-        if(action==='start')this.start(game);
+        if(action==='start'){
+          // Uma mesa aberta por mensagem (k.21) não tem como mandar cartas só para uma pessoa; este clique tem.
+          if(player.i.fromMessage){await i.deferUpdate();if(game.state!=='lobby')return;player.i=i;}
+          this.start(game);
+        }
         else if(player.id===game.host)this.cancel(game);
         else{this.economy.refund(game.guild,player.id);game.players.splice(game.players.indexOf(player),1);this.redraw(game);}
-        return i.deferUpdate();
+        return i.deferred||i.deferUpdate();
       }
       if(game.state!=='playing')fail('Essa mesa já acabou.');
       if(action==='hand'){
@@ -89,6 +93,8 @@ class CardTables{
     if(!this.check(game))this.redraw(game);
   }
   async deliver(game,player){
+    // Começou sozinha, sem clique de quem abriu por mensagem: as cartas ficam no botão "Ver minhas cartas".
+    if(player.i.fromMessage)return;
     try{
       const message=await player.i.followUp({...await this.hand(game,player),flags:V2|EPHEMERAL});
       player.views.push(p=>player.i.webhook.editMessage(message.id,p));

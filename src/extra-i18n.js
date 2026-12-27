@@ -75,5 +75,14 @@ const rows=[
 ['Usuário Discord inválido','Invalid Discord user','Usuario de Discord no válido'],['Nome inválido','Invalid name','Nombre no válido'],['Modelo inexistente nas suas opções','This template is not among yours','Esa plantilla no está entre las tuyas'],['Botão pertence a outro usuário','This button belongs to another user','Este botón es de otro usuario'],
 ['Marcações com chaves nos textos','Marks between braces in texts','Marcas entre llaves en los textos'],
 ['No site, digite { nos textos do embed e da Entrada e Saída para marcar pessoas, cargos e canais, ou pôr o nome do servidor, a data e mais.','On the site, type { in the embed and Welcome and Goodbye texts to mention people, roles and channels, or add the server name, the date and more.','En el sitio, escribe { en los textos del embed y de Entrada y Salida para mencionar personas, roles y canales, o poner el nombre del servidor, la fecha y más.'],
+['Comandos com k.','Commands with k.','Comandos con k.'],
+['Todo comando também funciona por mensagem, com k. no lugar da barra: k.daily, k.perfil ou k.pay @membro 50. A resposta aparece no canal, para todos.','Every command also works as a message, with k. instead of the slash: k.daily, k.profile or k.pay @member 50. The answer shows in the channel, for everyone.','Todos los comandos también funcionan por mensaje, con k. en lugar de la barra: k.daily, k.perfil o k.pay @miembro 50. La respuesta aparece en el canal, para todos.'],
+['Também com k. no lugar da /','Also with k. instead of /','También con k. en lugar de /'],
+['Use assim:','Use it like this:','Úsalo así:'],
+['{name} vai de {min} a {max}.','{name} goes from {min} to {max}.','{name} va de {min} a {max}.'],['O valor mínimo de {name} é {min}.','The minimum for {name} is {min}.','El mínimo de {name} es {min}.'],
+['Abrir','Open','Abrir'],['Toque em Abrir. A resposta aparece só para você.','Tap Open. Only you will see the answer.','Toca Abrir. Solo tú verás la respuesta.'],
+['Esse botão venceu. Envie o comando de novo.','This button has expired. Send the command again.','Este botón caducó. Envía el comando de nuevo.'],
+['Só quem enviou o comando pode usar estes botões.','Only the person who sent the command can use these buttons.','Solo quien envió el comando puede usar estos botones.'],
+['Para responder neste canal, preciso das permissões Ver histórico de mensagens, Anexar arquivos e Inserir links.','To answer in this channel, I need the Read Message History, Attach Files and Embed Links permissions.','Para responder en este canal, necesito los permisos Leer el historial de mensajes, Adjuntar archivos e Insertar enlaces.'],
 ];
 module.exports=Object.fromEntries(rows.map(([pt,en,es])=>[pt,{en,es}]));

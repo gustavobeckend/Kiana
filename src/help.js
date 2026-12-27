@@ -7,6 +7,7 @@ const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o 
 const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
+    ['Comandos com k.','Todo comando também funciona por mensagem, com k. no lugar da barra: k.daily, k.perfil ou k.pay @membro 50. A resposta aparece no canal, para todos.',['daily','profile','pay']],
     ['Marcações com chaves nos textos','No site, digite { nos textos do embed e da Entrada e Saída para marcar pessoas, cargos e canais, ou pôr o nome do servidor, a data e mais.',['embed']],
     ['Trocas entre membros','Troca itens guardados, mimos ou uma missão rara com outro membro. Só vale quando os dois confirmam.',['trocar']],
     ['Empregos privilegiados','Se um administrador ligar, uma missão rara, épica ou lendária pode dar um dos nove empregos que pagam acima do limite. Cada um tem duas vagas.',['missoes','emprego','demitir']],
@@ -104,7 +105,7 @@ function helpComponents(config,owner,id,page=0,clientLocale='pt-BR',expires=Date
     if(item[5])lines.push('**'+t('Exemplo')+':** `'+example+'`');
     components.push(display(lines.join('\n')));
   }
-  components.push(separator(),display('-# Kiana '+t('Categoria')+' '+(page+1)+' '+t('de')+' '+categories.length));
+  components.push(separator(),display('-# Kiana '+t('Categoria')+' '+(page+1)+' '+t('de')+' '+categories.length+' · '+t('Também com k. no lugar da /')));
   components.push(row({type:3,custom_id:custom('select'),placeholder:t('Selecionar categoria'),disabled,min_values:1,max_values:1,options:categories.map((c,n)=>({label:t(c.name),value:String(n),default:n===page}))}));
   components.push(row({type:2,custom_id:custom(String(Math.max(0,page-1))),emoji:{name:'◀️'},style:2,disabled:disabled||page===0},{type:2,custom_id:custom(String(Math.min(categories.length-1,page+1))),emoji:{name:'▶️'},style:2,disabled:disabled||page===categories.length-1}));
   return [{type:17,accent_color:0xf16b9f,components}];
