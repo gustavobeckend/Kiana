@@ -446,17 +446,18 @@ class Economy{
       this.sql('INSERT INTO stake VALUES(?,?,?)').run(guild,user,amount);
     });
   }
-  // pay: usuário e quanto recebe. Quem não recebe nada perdeu.
-  settle(guild,pay){
-    const solo=pay.size===1;
+  // pay: usuário e quanto recebe. Quem não recebe nada perdeu. kianaWon: em grupo, a Kiana está entre as melhores mãos.
+  settle(guild,pay,kianaWon=false){
+    // Em grupo, só o que saiu de uma pessoa e chegou em outra é transferência; a parte da Kiana fica de fora.
+    const solo=pay.size===1,winners=[...pay.values()].filter(Boolean).length,losers=pay.size-winners,shares=winners+(kianaWon?1:0);
     return this.tx(()=>new Map([...pay].map(([user,amount])=>{
       const held=this.sql('SELECT amount FROM stake WHERE guild=? AND user=?').get(guild,user);
       if(!held)return [user,{pay:0,bonus:0,back:0}];
       const w=this.open(guild,user),{bonus,back}=this.useLuck(w,held.amount,amount),pay=amount+bonus;
       w.cash+=pay+back;this.advance(w,'bet');
-      // Numa mesa entre pessoas, o que um perde o outro ganha: conta como transferência, e não para o Cassino, a missão rara nem o cargo de apostador.
+      // Mesa em grupo não conta para o Cassino, a missão rara nem o cargo de apostador: dá para combinar o resultado.
       if(solo){this.special.bet(w,held.amount,pay+back);this.countBet(guild,user,pay+back-held.amount);}
-      else if(amount!==held.amount)this.countWeekly(guild,user,amount<held.amount?'pay:sent':'pay:received',Math.abs(amount-held.amount));
+      else if(winners&&losers)this.countWeekly(guild,user,amount?'pay:received':'pay:sent',Math.floor(held.amount*(amount?losers:winners)/shares));
       this.save(w);this.sql('DELETE FROM stake WHERE guild=? AND user=?').run(guild,user);
       return [user,{pay,bonus,back}];
     })));

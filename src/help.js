@@ -10,7 +10,7 @@ const categories=[
     ['Trocas entre membros','Troca itens guardados, mimos ou uma missão rara com outro membro. Só vale quando os dois confirmam.',['trocar']],
     ['Empregos privilegiados','Se um administrador ligar, uma missão rara, épica ou lendária pode dar um dos nove empregos que pagam acima do limite. Cada um tem duas vagas.',['missoes','emprego','demitir']],
     ['Loteria e itens novos','Compre bilhetes para o sorteio de domingo. Na loja: Luva de ladrão, Armadilha, Hora extra, Seguro de bomba e Refresh de missão.',['loteria','loja']],
-    ['21, caça-níquel e roleta','Jogue 21 contra a Kiana ou com até 5 pessoas, gire o caça-níquel ou aposte na roleta.',['21','slots','roleta']],
+    ['21, caça-níquel e roleta','Jogue 21 contra a Kiana, sozinho ou com até 5 pessoas, gire o caça-níquel ou aposte na roleta.',['21','slots','roleta']],
     ['Cargos de apostador','Lucre em apostas para virar Apostador, Apostador Experiente e Grande Apostador, e apostar até 30.000.',['apostar','21','slots','roleta']],
     ['Mimos, banco e loja','Ganhe mimos conversando, em call, subindo de nível e nas missões do dia. Guarde no banco ou gaste em cargos, poderes e itens.',['loja','banco','daily','missoes']],
     ['Empregos e roubo','Cada emprego paga um salário, e algumas profissões roubam quem deixa mimos fora do banco.',['emprego','roubar']]
@@ -57,7 +57,7 @@ const categories=[
     ['trocar','Troca itens guardados, mimos ou uma missão rara com outro membro. Só vale quando os dois confirmam.','trocar','intercambiar','trade','member'],
     ['demitir','Pede demissão de um emprego seu, com confirmação. Quem sai de um privilegiado volta a receber missões raras, épicas e lendárias.','demitir','renunciar','resign'],
     ['apostar','Aposta até 1.000 mimos no cara ou coroa. O lucro em apostas dá cargos que sobem o limite em todos os jogos: 50.000 para apostar até 5.000, 200.000 para 15.000 e 500.000 para 30.000.','apostar','apostar','bet','bet'],
-    ['21','Abre uma mesa de 21. Sozinho, você joga contra a Kiana; com até 5 pessoas, a melhor mão leva tudo. As cartas aparecem só para você.','21','21','21','stake'],
+    ['21','Abre uma mesa de 21. A Kiana sempre joga e põe a mesma aposta. Com até 5 pessoas, a melhor mão leva tudo. As cartas aparecem só para você.','21','21','21','stake'],
     ['slots','Gira o caça-níquel. Dois iguais pagam 1,5 vez a aposta, três pagam 8, e três Mimos pagam 20.','slots','slots','slots','stake'],
     ['roleta','Aposta na roleta. Cor, par ou ímpar e metade pagam 2 vezes a aposta; acertar o número paga 36.','roleta','ruleta','roulette','wheel'],
     ['loteria','Abre a loteria da semana. Escolha 5 números de 1 a 30 por 100 mimos: com 5 acertos leva o prêmio acumulado, com 4 ou 3 leva uma parte.','loteria','loteria','lottery'],
