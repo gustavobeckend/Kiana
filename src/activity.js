@@ -3,8 +3,8 @@ const {ActivityDB}=require('./activity-db');
 const path = require('node:path');
 const {progress}=require('./levels');
 const MESSAGE_XP=3, VOICE_XP=5, MINUTE=60000;
-// Mensagens seguidas contam no total, mas só uma a cada intervalo dá XP.
-const MESSAGE_COOLDOWN=30000;
+// Toda mensagem conta no total, mas só dá XP com mais de uma palavra. Letra solta, número, emoji, menção e link não são palavras.
+function hasWords(content){return String(content||'').replace(/<[^<>\s]+>|https?:\/\/\S+/g,' ').split(/\s+/).filter(word=>/\p{L}\p{M}*\p{L}/u.test(word)).length>1;}
 function activityStats(data,id) {
   const entry=data?.[id]||{};
   const messages=entry.messages||0, voiceMs=entry.voiceMs||0;
@@ -50,7 +50,7 @@ class Activity {
   constructor(file=path.join(__dirname,'..','data','activity.json'),clock=Date.now,options={}) {
     this.config=options.config||(()=>({}));this.isEnabled=options.isEnabled||(()=>true);this.onLevelUp=options.onLevelUp;this.boost=options.boost||(()=>1);
     this.file=file;this.clock=clock;this.storage=new ActivityDB(file);this.data=this.storage.load();
-    this.sessions=new Map();this.lastMessage=new Map();this.changes=new Map();this.resets=new Set();this.dirty=false;
+    this.sessions=new Map();this.changes=new Map();this.resets=new Set();this.dirty=false;
     for(const rows of Object.values(this.data))track(rows);
   }
   globalData(){return this.data.__global;}
@@ -75,38 +75,25 @@ class Activity {
   }
   message(message){
     if(!message.guild||!message.author||message.author.bot||message.webhookId||message.system)return;
-    const key=message.guild.id+':'+message.author.id,now=this.clock(),earns=!(now-this.lastMessage.get(key)<MESSAGE_COOLDOWN);
-    if(earns)this.lastMessage.set(key,now);
-    this.add(message.guild.id,message.author.id,1,0,message.channelId||message.channel?.id||null,message.member,earns);
+    this.add(message.guild.id,message.author.id,1,0,message.channelId||message.channel?.id||null,message.member,hasWords(message.content));
   }
-  // Sozinho na call o tempo conta, mas não dá XP.
-  accompanied(s){for(const other of this.sessions.values())if(other!==s&&other.guildId===s.guildId&&other.channelId===s.channelId)return true;return false;}
-  // Antes de alguém entrar ou sair, fecha a conta de quem está na call com a companhia que tinha até aqui.
-  settleChannel(guildId,channelId,now){for(const [key,s] of this.sessions)if(s.guildId===guildId&&s.channelId===channelId)this.settle(key,now);}
   settle(key,now){
     const s=this.sessions.get(key);if(!s)return;
-    this.add(s.guildId,s.userId,0,Math.max(0,now-s.since),s.channelId,s.member,this.accompanied(s));s.since=now;
+    this.add(s.guildId,s.userId,0,Math.max(0,now-s.since),s.channelId,s.member);s.since=now;
   }
   voice(state,now=this.clock()){
     const guild=state.guild,userId=state.id,key=guild.id+':'+userId;
-    const from=this.sessions.get(key)?.channelId;
-    for(const id of new Set([from,state.channelId]))if(id)this.settleChannel(guild.id,id,now);
-    this.sessions.delete(key);
+    this.settle(key,now);this.sessions.delete(key);
     if(this.isEnabled(guild.id)&&guild.available!==false&&state.channelId&&state.channelId!==guild.afkChannelId&&state.member?.user&&!state.member.user.bot){
       this.sessions.set(key,{guildId:guild.id,userId,shardId:guild.shardId,channelId:state.channelId,member:state.member,since:now});
     }
   }
   tick(now=this.clock()){for(const key of this.sessions.keys())this.settle(key,now);}
-  pause(match,now){
-    const keys=[...this.sessions].filter(([,s])=>match(s)).map(([key])=>key);
-    for(const key of keys)this.settle(key,now);
-    for(const key of keys)this.sessions.delete(key);
-  }
   pauseShard(shardId,now=this.clock()){
-    this.pause(s=>s.shardId===shardId,now);
+    for(const [key,s] of this.sessions)if(s.shardId===shardId){this.settle(key,now);this.sessions.delete(key);}
   }
   pauseGuild(guildId,now=this.clock()){
-    this.pause(s=>s.guildId===guildId,now);
+    for(const [key,s] of this.sessions)if(s.guildId===guildId){this.settle(key,now);this.sessions.delete(key);}
   }
   syncGuild(guild,now=this.clock()){
     this.pauseGuild(guild.id,now);
@@ -120,11 +107,10 @@ class Activity {
     this.dirty=true;this.flush();
   }
   flush(){
-    const now=this.clock();for(const [key,at] of this.lastMessage)if(now-at>=MESSAGE_COOLDOWN)this.lastMessage.delete(key);
     if(!this.dirty)return;
     this.storage.flush(this.data,this.changes,this.resets);
     this.changes.clear();this.resets.clear();this.dirty=false;
   }
   close(){this.flush();this.storage.close();}
 }
-module.exports={Activity,activityStats,activityRanking,activityRank,voiceTime,MESSAGE_XP,VOICE_XP,MESSAGE_COOLDOWN};
+module.exports={Activity,activityStats,activityRanking,activityRank,voiceTime,MESSAGE_XP,VOICE_XP,hasWords};
