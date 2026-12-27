@@ -66,8 +66,7 @@ const categories=[
     ['vender','Coloca à venda um item criado por você ou um cargo seu. Sem opções, mostra o que você vende.','vender','vender','sell','sell']
   ]},
   {name:'Ajuda',items:[
-    ['help','Exibe este painel de comandos.','help','help','help'],
-    ['site','Envia um botão que abre o site, onde ficam Level, Entrada e Saída, Auto-role, Logs, Bombas, Embeds, Perfil e as páginas da Nyvora.','site','site','site']
+    ['help','Exibe este painel de comandos.','help','help','help']
   ]}
 ];
 function commandSyntax(item,clientLocale){
