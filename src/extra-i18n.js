@@ -72,6 +72,8 @@ const rows=[
 ['Adicione conteúdo antes de publicar.','Add some content before publishing.','Añade contenido antes de publicar.'],
 ['Para alterar o perfil de uma mensagem publicada, crie uma nova publicação.','To change the profile of a published message, publish a new one.','Para cambiar el perfil de un mensaje publicado, crea una publicación nueva.'],
 ['Dados inválidos.','Invalid data.','Datos no válidos.'],
-['Usuário Discord inválido','Invalid Discord user','Usuario de Discord no válido'],['Nome inválido','Invalid name','Nombre no válido'],['Modelo inexistente nas suas opções','This template is not among yours','Esa plantilla no está entre las tuyas'],['Botão pertence a outro usuário','This button belongs to another user','Este botón es de otro usuario']
+['Usuário Discord inválido','Invalid Discord user','Usuario de Discord no válido'],['Nome inválido','Invalid name','Nombre no válido'],['Modelo inexistente nas suas opções','This template is not among yours','Esa plantilla no está entre las tuyas'],['Botão pertence a outro usuário','This button belongs to another user','Este botón es de otro usuario'],
+['Marcações com chaves nos textos','Marks between braces in texts','Marcas entre llaves en los textos'],
+['No site, digite { nos textos do embed e da Entrada e Saída para marcar pessoas, cargos e canais, ou pôr o nome do servidor, a data e mais.','On the site, type { in the embed and Welcome and Goodbye texts to mention people, roles and channels, or add the server name, the date and more.','En el sitio, escribe { en los textos del embed y de Entrada y Salida para mencionar personas, roles y canales, o poner el nombre del servidor, la fecha y más.'],
 ];
 module.exports=Object.fromEntries(rows.map(([pt,en,es])=>[pt,{en,es}]));
