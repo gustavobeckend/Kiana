@@ -83,7 +83,7 @@ class CardTables{
     game.state='playing';game.deck=cards.deck(this.economy.random);
     const deal=()=>game.deck.splice(-2);
     for(const p of game.players){p.hand=deal();p.done=cards.natural(p.hand);}
-    if(game.players.length===1)game.kiana=deal();
+    game.kiana=deal();
     this.timer(game,PLAY,()=>{for(const p of game.players)p.done=true;this.check(game);});
     game.delivery=Promise.all(game.players.map(p=>this.deliver(game,p)));
     if(!this.check(game))this.redraw(game);
@@ -100,19 +100,23 @@ class CardTables{
     if(game.state!=='playing'||!game.players.every(p=>p.done))return false;
     clearTimeout(game.timer);game.state='done';this.games.delete(game.id);
     const {strength}=cards,pay=new Map();
-    if(game.kiana){
-      const [p]=game.players,bust=!strength(p.hand);
-      if(!bust&&!cards.natural(p.hand))while(cards.points(game.kiana)<DEALER_STOPS)game.kiana.push(game.deck.pop());
+    // A Kiana joga por último. Se todos estouraram, ou se contra uma pessoa só ela já tem 21 de primeira, não precisa pedir carta.
+    const solo=game.players.length===1,bust=game.players.every(p=>!strength(p.hand));
+    if(!bust&&!(solo&&cards.natural(game.players[0].hand)))while(cards.points(game.kiana)<DEALER_STOPS)game.kiana.push(game.deck.pop());
+    if(solo){
+      const [p]=game.players;
       const d=bust?-1:strength(p.hand)-strength(game.kiana);
       pay.set(p.id,d<0?0:!d?game.amount:game.amount*2+(cards.natural(p.hand)?Math.floor(game.amount/2):0));
     }else{
-      const hands=game.players.map(p=>strength(p.hand)),best=Math.max(...hands);
-      // Todos estouraram: a melhor mão é zero e todos empatam, então cada um recebe o que apostou.
-      const winners=game.players.filter((_,n)=>hands[n]===best),pot=game.amount*game.players.length;
+      // Em grupo a Kiana é mais uma na mesa: põe a mesma aposta e pode levar tudo. Empate na melhor mão divide.
+      const hands=game.players.map(p=>strength(p.hand)),best=Math.max(strength(game.kiana),...hands);
+      const winners=game.players.filter((_,n)=>hands[n]===best),pot=game.amount*(game.players.length+1);
+      game.kianaWon=strength(game.kiana)===best;
+      const shares=winners.length+(game.kianaWon?1:0);
       for(const p of game.players)pay.set(p.id,0);
-      winners.forEach((p,n)=>pay.set(p.id,Math.floor(pot/winners.length)+(n<pot%winners.length?1:0)));
+      winners.forEach((p,n)=>pay.set(p.id,Math.floor(pot/shares)+(n<pot%shares?1:0)));
     }
-    game.result=this.economy.settle(game.guild,pay);
+    game.result=this.economy.settle(game.guild,pay,game.kianaWon);
     void this.redraw(game).then(async()=>{for(const p of game.players)await this.kit.celebrate(game.i,p.member);}).catch(error=>console.error('Falha ao anunciar o cargo:',error.message));
     void game.delivery.then(()=>Promise.all(game.players.map(p=>this.refresh(game,p)))).catch(error=>console.error('Falha ao mostrar o resultado:',error.message));
     return true;
@@ -146,17 +150,18 @@ class CardTables{
     if(game.state==='cancelled')return {components:card(title,text(t('Mesa cancelada. A aposta voltou para a carteira.'))),files};
     if(game.state==='lobby'){
       const alone=game.players.length===1;
-      return {components:card(title,stake,line(),text('**'+t('Na mesa')+'**\n'+game.players.map(p=>'<@'+p.id+'>').join('\n')+'\n-# '+say(alone?'A mesa fecha {when}.':'Começa {when}.',{when:when(game.until)})),
+      return {components:card(title,stake,line(),text('**'+t('Na mesa')+'**\n'+['Kiana',...game.players.map(p=>'<@'+p.id+'>')].join('\n')+'\n-# '+say(alone?'A mesa fecha {when}.':'Começa {when}.',{when:when(game.until)})),
         row(button(id('join'),t('Entrar'),3,{disabled:game.players.length>=PLAYERS}),button(id('start'),t(alone?'Jogar contra a Kiana':'Começar'),1),button(id('leave'),t('Sair')))),files};
     }
     if(game.state==='playing'){
       const list=game.players.map(p=>'<@'+p.id+'> · '+(p.done?icon('feito')+t('pronto'):t('jogando')));
-      const shown=game.kiana?await this.picture(game,[game.kiana[0],null],files,'kiana'):null;
-      return {components:card(title,stake,line(),shown&&text('**Kiana**'),shown,text(list.join('\n')+'\n-# '+say('Acaba {when}.',{when:when(game.until)})),
+      const shown=await this.picture(game,[game.kiana[0],null],files,'kiana');
+      return {components:card(title,stake,line(),text('**Kiana**'),shown,text(list.join('\n')+'\n-# '+say('Acaba {when}.',{when:when(game.until)})),
         row(button(id('hand'),t('Ver minhas cartas')))),files};
     }
     const rows=[];
-    if(game.kiana)rows.push(text('**Kiana** · **'+cards.points(game.kiana)+'**'),await this.picture(game,game.kiana,files,'kiana-final'));
+    const won=game.kianaWon?Math.floor(game.amount*(game.players.length+1)/([...game.result.values()].filter(r=>r.pay).length+1))-game.amount:0;
+    rows.push(text('**Kiana** · **'+cards.points(game.kiana)+'**'+(won?' · '+say('ganhou {money}',{money:money(won)}):'')),await this.picture(game,game.kiana,files,'kiana-final'));
     for(const [n,p] of game.players.entries())rows.push(text('<@'+p.id+'> · **'+cards.points(p.hand)+'** · '+this.outcome(game,p.id)),await this.picture(game,p.hand,files,'mao-'+n));
     return {components:card(title,stake,line(),rows),files};
   }
@@ -164,11 +169,11 @@ class CardTables{
     const {t,say}=this.kit.tools(game.guild),{text,line,row,button,card,icon}=this.kit,files=[],id=action=>'mesa:'+game.id+':'+action,hand=player.hand;
     const parts=[text('## '+icon('cartas')+t('Suas cartas')),await this.picture(game,hand,files,'cartas-'+hand.join('-')),text('**'+cards.points(hand)+'**')];
     if(game.state==='done'){
-      if(game.kiana)parts.push(text('Kiana · **'+cards.points(game.kiana)+'**'),await this.picture(game,game.kiana,files,'kiana-final'));
+      parts.push(text('Kiana · **'+cards.points(game.kiana)+'**'),await this.picture(game,game.kiana,files,'kiana-final'));
       parts.push(line(),text('<@'+player.id+'> '+this.outcome(game,player.id)));
     }else if(player.done)parts.push(text(t('Pronto. Agora é esperar os outros.')));
     else{
-      if(game.kiana)parts.push(text(say('A Kiana mostra {card}.',{card:'**'+this.cardNames(game.guild,[game.kiana[0]])+'**'})));
+      parts.push(text(say('A Kiana mostra {card}.',{card:'**'+this.cardNames(game.guild,[game.kiana[0]])+'**'})));
       parts.push(row(button(id('hit'),t('Pedir carta'),3),button(id('stand'),t('Parar'))));
     }
     return {components:card(parts),files,allowedMentions:none};

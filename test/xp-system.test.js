@@ -12,7 +12,7 @@ test('XP opt-in, canal obrigatório, anúncio único e pausa sem perda de progre
     let cfg={},now=0,view;const sent=[];
     const guild={id:'g',shardId:0,members:{me:{}},channels:{cache:new Map()},voiceStates:{cache:new Map()}};
     guild.channels.cache.set('log',{id:'log',type:ChannelType.GuildText,permissionsFor:()=>({has:()=>true}),send:async p=>{sent.push(p);}});
-    for(const id of ['u','amigo'])guild.voiceStates.cache.set(id,{guild,id,channelId:'voice',member:{user:{bot:false}}});
+    guild.voiceStates.cache.set('u',{guild,id:'u',channelId:'voice',member:{user:{bot:false}}});
     const store={get:()=>cfg,set:(_,c)=>(cfg=c)},client={guilds:{cache:new Map([['g',guild]])}};
     const activity=new Activity(path.join(dir,'activity.json'),()=>now,{isEnabled:()=>xpEnabled(cfg),onLevelUp:e=>announceLevel(client,store,e)});
     const i={guild,guildId:'g',user:{id:'admin'},memberPermissions:{has:p=>p===(PermissionFlagsBits.ManageGuild|PermissionFlagsBits.ManageRoles)},inGuild:()=>true,isChatInputCommand:()=>true,isMessageComponent:()=>false,isModalSubmit:()=>false,commandName:'xp',reply:async p=>{view=p;},update:async p=>{view=p;}};
@@ -22,7 +22,7 @@ test('XP opt-in, canal obrigatório, anúncio único e pausa sem perda de progre
     activity.add('g','u',100);assert.equal(xp(),0);
     await act('enable');assert.equal(xpEnabled(cfg),false);
     await act('channel',{isButton:()=>false,isChannelSelectMenu:()=>true,values:['log']});
-    await act('enable');assert.equal(xpEnabled(cfg),true);assert.equal(activity.sessions.size,2);
+    await act('enable');assert.equal(xpEnabled(cfg),true);assert.equal(activity.sessions.size,1);
     assert.doesNotMatch(view.embeds[0].description,/O sistema está contabilizando a atividade|Level-up por mensagem/);
     activity.add('g','u',33);assert.equal(sent.length,0);
     activity.add('g','u',1);assert.equal(sent.length,1);assert.equal(sent[0].embeds[0].fields[1].value,'1');
@@ -57,7 +57,7 @@ test('level-up usa chat de origem e só anuncia patente após concessão real',a
     const client={guilds:{cache:new Map([['g',guild]])}};
     const activity=new Activity(path.join(dir,'activity.json'),()=>0,{onLevelUp:e=>{const task=announceLevel(client,store,e,rewards);tasks.push(task);return task;}});
     const rewards=new Rewards(store,activity);
-    activity.add('g','u',33);activity.message({guild,author:{id:'u'},channelId:'chat'});await Promise.all(tasks);
+    activity.add('g','u',33);activity.message({guild,author:{id:'u'},channelId:'chat',content:'bom dia'});await Promise.all(tasks);
     assert.deepEqual(added,['r1']);assert.equal(sent[0].id,'chat');assert.match(sent[0].p.embeds[0].title,/nova patente/);
     assert.equal(sent[0].p.embeds[0].fields.find(f=>f.name==='Cargo recebido').value,'<@&r1>');
     assert.deepEqual(await rewards.check(member),[]);
