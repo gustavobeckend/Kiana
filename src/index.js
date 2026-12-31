@@ -1,6 +1,6 @@
 'use strict';
 const { Client, Events, PermissionFlagsBits, SlashCommandBuilder, MessageFlags } = require('discord.js');
-const {command:embedCommand,handleEmbed}=require('./embed-manager');
+const embedManager=require('./embed-manager'),{command:embedCommand,handleEmbed}=embedManager;
 const { Store } = require('./store');
 const {startPresence}=require('./presence');
 const { Activity,activityStats } = require('./activity');
@@ -14,6 +14,7 @@ const { registerLogs }=require('./logs');
 const { eligible, drawBomb, duration } = require('./bombs');
 const { handlePanel } = require('./panel');
 const { Prefix } = require('./prefix');
+const { PanelExpiry,isPanel } = require('./panel-expiry');
 const { recordBomb } = require('./stats');
 const { translator, locale, langOf, languages, announcement, localizations } = require('./i18n');
 const { explosionFile } = require('./explosions');
@@ -43,6 +44,8 @@ const {startCacheMaintenance}=require('./disk-cache');
 const {profilePrewarmer}=require('./profile-prewarm');
 const stopCacheMaintenance=startCacheMaintenance(),stopPrewarm=profilePrewarmer.start();
 const stopMonitor=process.env.KIANA_PERFORMANCE==='0'?()=>{}:monitor();
+const dataDir=require('node:path').join(__dirname,'..','data'),backups=require('./backup');
+backups.restore(dataDir);
 const store = new Store();
 registerLogs(client,store);
 const economy=new Economy(store),economyUI=new EconomyUI(economy,store);
@@ -74,7 +77,9 @@ client.on(Events.GuildDelete,guild=>activity.pauseGuild(guild.id));
 client.on(Events.GuildAvailable,guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady)void syncGuildCommands(guild,commandList(),process.env.DISCORD_GUILD_ID).catch(error=>console.error('Falha ao sincronizar comandos do servidor:',error.message));});
 client.on(Events.GuildCreate,async guild=>{if(activityReady&&!pausedShards.has(guild.shardId))activity.syncGuild(guild);if(activityReady){try{await syncGuildCommands(guild,commandList(),process.env.DISCORD_GUILD_ID);}catch(error){console.error('Falha ao sincronizar comandos do servidor:',error.message);}}});
 client.on(Events.VoiceStateUpdate,(_old,state)=>{if(activityReady&&!pausedShards.has(state.guild.shardId)){activity.voice(state);void checkReward(state.member);}});
-for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{clearInterval(activityTimer);stopPresence();stopMonitor();stopCacheMaintenance();stopPrewarm();flushActivity();leaderboards.stop();economy.stop();try{economy.close();}catch(error){console.error('Falha ao fechar a economia:',error.message);}try{activity.close();}catch(error){console.error("Falha ao fechar XP:",error.message);}client.destroy();process.exit(0);});
+for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{clearInterval(activityTimer);stopPresence();stopMonitor();stopCacheMaintenance();stopPrewarm();stopBackups();flushActivity();leaderboards.stop();economy.stop();try{economy.close();}catch(error){console.error('Falha ao fechar a economia:',error.message);}try{activity.close();}catch(error){console.error("Falha ao fechar XP:",error.message);}client.destroy();process.exit(0);});
+const stopBackups=backups.start(dataDir);
+embedManager.watch(client);
 const pending = new Set();
 const command = new SlashCommandBuilder().setName('bombas').setNameLocalizations(localizations('bombs','bombas','bombas')).setDescription('Configurar o sistema de bombas').setDescriptionLocalizations(localizations('Configure the bomb system','Configurar el sistema de bombas','Configurar o sistema de bombas')).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setDMPermission(false);
 client.once(Events.ClientReady, async ready => {
@@ -86,6 +91,7 @@ client.once(Events.ClientReady, async ready => {
   stopPresence=startPresence(ready);
   leaderboards.start();
   economy.start(ready);
+  void embedManager.checkAll(ready).catch(error=>console.error('Falha ao conferir os embeds publicados:',error.message));
   loadEmojis(ready).catch(error=>console.error('Emojis da economia indisponíveis:',error.message));
   for(const guild of ready.guilds.cache.values())if(!pausedShards.has(guild.shardId))activity.syncGuild(guild);
   try {
@@ -128,7 +134,12 @@ client.on(Events.MessageCreate, async message => {
   } catch (error) { console.error('Falha no sistema de bombas:', error.message); }
 });
 // Atende comandos de barra, botões e os comandos por mensagem (k.), que chegam com a mesma forma.
+const panels=new PanelExpiry(isPanel,i=>translator(i.guildId?store.get(i.guildId):{})('Este painel venceu depois de 5 minutos sem uso. Use o comando de novo.'));
 async function answer(interaction) {
+  if(await panels.open(interaction))return;
+  try{await attend(interaction);}finally{panels.settle(interaction);}
+}
+async function attend(interaction) {
   try { await timed('interaction',async()=>{if (!await handleEmbed(interaction,store) && !await handleAdmin(interaction,store,activity) && !await handleHelp(interaction,store) && !await handleLanguage(interaction,store) && !await handleXp(interaction,store,activity,pausedShards) && !await leaderboards.handle(interaction) && !await economyUI.handle(interaction) && !await handleProfiles(interaction, store, activity, economy)) await handlePanel(interaction, store);}); }
   catch (error) {
     console.error('Falha no painel:', error.message);

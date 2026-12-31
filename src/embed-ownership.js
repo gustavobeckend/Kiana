@@ -46,4 +46,13 @@ function targetModel(guild,record,name){
   if(record.owner==null)return own(guild?.models,name);
   return modelFor(guild,record.owner,name);
 }
-module.exports={modelName,modelsFor,modelFor,saveModel,messagesFor,messageFor,validateTargets,register,actionFor,targetModel};
+// Buttons that no published message and no saved model has any more.
+function dropOrphans(guild){
+  const drafts=[...Object.values(guild.messages||{}).map(m=>m.d),...[guild.models,...Object.values(guild.userModels||{})].flatMap(m=>Object.values(m||{}))];
+  const used=new Set(drafts.flatMap(d=>d?.links||[]).map(l=>l.id));
+  for(const id of Object.keys(guild.actions||{}))if(!used.has(id))delete guild.actions[id];
+}
+// Publications never expire. The limit is only for new ones, and deleting a message on Discord also makes room.
+const MESSAGES_GUILD=500;
+function checkRoom(guild){if(Object.keys(guild?.messages||{}).length>=MESSAGES_GUILD)throw Error('Este servidor já tem '+MESSAGES_GUILD+' publicações. Exclua uma que não usa mais');}
+module.exports={checkRoom,dropOrphans,modelName,modelsFor,modelFor,saveModel,messagesFor,messageFor,validateTargets,register,actionFor,targetModel};
