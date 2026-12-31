@@ -283,5 +283,14 @@ FFmpeg disponíveis no ambiente de desenvolvimento (o FFmpeg também é usado
 opcionalmente pelo compositor rápido do bot).
 Para refazer as versões verticais, rode `bash tools/adapt-profile-backgrounds.sh assets/profile-backgrounds/runtime/*.webp` a partir da raiz do repositório.
 
+### Cópias de segurança
+A Kiana copia configurações, embeds, placares, XP e economia para `data/backup/AAAA-MM-DD`. A cópia do dia é refeita a cada 6 horas, e os 7 dias mais recentes ficam guardados. Se um desses arquivos aparecer quebrado ao ligar, ela volta a última cópia boa e guarda o original ao lado, com `.corrupt-` no nome. Sem cópia boa, o arquivo fica como está. Com pouco espaço livre, a cópia é adiada. As imagens enviadas ao site e os logins não entram na cópia, e tudo fica no mesmo aparelho: para se proteger da perda dele, copie a pasta `data/backup` para outro lugar.
+
+### Prazo dos botões
+Os botões das respostas de comandos desligam depois de 5 minutos sem uso. Mesas de 21 e trocas têm prazo próprio. Placares fixos e embeds publicados pelo site não vencem.
+
+### Limite de publicações
+Cada servidor guarda até 500 embeds publicados. Quando a mensagem ou o canal é apagado no Discord, o registro sai do arquivo.
+
 ### Privacidade dos embeds
 Modelos e publicações do editor de embeds são vinculados ao ID Discord do autor dentro do servidor, inclusive no editor legado. Registros antigos sem autor ficam preservados, mas ocultos dos editores até uma eventual migração verificável. Botões publicados usam os modelos do autor (ou o destino legado para registros antigos). Atualize o Duality junto com a Kiana.

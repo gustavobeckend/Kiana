@@ -15,12 +15,41 @@ const file=path.resolve('data/embed-manager.json');
 function load(){try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch(e){if(e.code==='ENOENT')return {};throw e;}}
 let peeked={};
 // O arquivo inteiro só é lido de novo quando muda. A cópia evita que uma mensagem montada altere o que ficou na memória.
-function peek(guild){
- let stat;try{stat=fs.statSync(file,{bigint:true});}catch(e){if(e.code==='ENOENT')return undefined;throw e;}
+function cached(){
+ let stat;try{stat=fs.statSync(file,{bigint:true});}catch(e){if(e.code==='ENOENT')return {};throw e;}
  const key=[stat.ino,stat.size,stat.mtimeNs].join();if(peeked.key!==key)peeked={key,data:load()};
- return structuredClone(peeked.data[guild]);
+ return peeked.data;
 }
+const peek=guild=>structuredClone(cached()[guild]);
 function save(data){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify(data),{mode:0o600});fs.renameSync(file+'.tmp',file);}
+function drop(guild,chosen){
+ const messages=cached()[guild]?.messages||{};if(!Object.entries(messages).some(chosen))return;
+ const db=load(),g=db[guild];for(const entry of Object.entries(g.messages))if(chosen(entry))delete g.messages[entry[0]];
+ ownership.dropOrphans(g);save(db);
+}
+const forget=(guild,ids)=>{const gone=new Set(ids);drop(guild,([id])=>gone.has(id));};
+const forgetChannel=(guild,channel)=>drop(guild,([,m])=>m.channel===channel);
+// O que foi apagado com a Kiana desligada. Só sai o que o Discord confirma que não existe mais.
+async function checkAll(client,pause=1000){
+ for(const guild of client.guilds.cache.keys()){
+  const missing=new Set();
+  for(const [id,{channel:from}] of Object.entries(cached()[guild]?.messages||{})){
+   try{
+    if(!missing.has(from)){
+     let channel;try{channel=await client.channels.fetch(from);}catch(e){if(e.code!==10003)continue;missing.add(from);forgetChannel(guild,from);continue;}
+     await channel?.messages?.fetch({message:id,cache:false,force:true});
+     await new Promise(r=>setTimeout(r,pause));
+    }
+   }catch(e){if(e.code===10008)forget(guild,[id]);}
+  }
+ }
+}
+function watch(client){
+ const safe=fn=>(...a)=>{try{fn(...a);}catch(e){console.error('Falha na limpeza dos embeds:',e.message);}};
+ client.on('messageDelete',safe(m=>forget(m.guildId,[m.id])));
+ client.on('messageDeleteBulk',safe((messages,channel)=>forget(channel.guildId,messages.keys())));
+ client.on('channelDelete',safe(c=>forgetChannel(c.guildId,c.id)));
+}
 const row=(...components)=>({type:1,components});
 const button=(s,a,label,style=2)=>({type:2,style,label,custom_id:'ke:'+s.id+':'+a});
 const fields={
@@ -137,11 +166,12 @@ async function handleEmbed(i,store){
    if(!old)throw Error('Selecione um embed publicado.');
    const hooks=await channel.fetchWebhooks();const h=hooks.get(old.hook);if(!h||h.owner?.id!==i.client.user.id)throw Error('Webhook indisponível.');
    await h.deleteMessage(s.target);
-   const latest=load(),current=latest[s.guild];if(ownership.messageFor(current,s.owner,s.target)){delete current.messages[s.target];save(latest);}
+   const latest=load(),current=latest[s.guild];if(ownership.messageFor(current,s.owner,s.target)){delete current.messages[s.target];ownership.dropOrphans(current);save(latest);}
    s.target=null;s.d={hex:'5865F2'};
  }else{
    ownership.validateTargets(g,s.owner,s.d);
    const p=payload(s.d);if(!p.content&&!p.embeds.length)throw Error('Adicione conteúdo antes de publicar.');
+   if(!old)ownership.checkRoom(g);
    let h;if(old){h=(await channel.fetchWebhooks()).get(old.hook);if(!h||h.owner?.id!==i.client.user.id)throw Error('Webhook indisponível.');if((old.d.name||'')!==(s.d.name||'')||(old.d.avatar||'')!==(s.d.avatar||''))throw Error('Para alterar o perfil de uma mensagem publicada, crie uma nova publicação.');await h.editMessage(s.target,p);}
    else{h=await hook(channel,i.client);const m=await h.send({...p,username:s.d.name||'Kiana',avatarURL:url(s.d.avatar)||i.client.user.displayAvatarURL()});s.target=m.id;}
    const latest=load(),current=latest[s.guild]??={models:{},messages:{},actions:{}};current.messages??={};
@@ -154,4 +184,4 @@ async function handleEmbed(i,store){
  }catch(e){const msg={content:t(e.message?.startsWith('Invalid')?'Dados inválidos.':String(e.message||'Não foi possível concluir a operação.')).slice(0,300),flags:64};if(i.deferred||i.replied)await i.followUp(msg).catch(()=>{});else await i.reply(msg).catch(()=>{});return true;}
  finally{s.busy=false;arm(s);}
 }
-module.exports={command,handleEmbed,colors,payload,v2:true};
+module.exports={command,handleEmbed,colors,payload,v2:true,forget,forgetChannel,checkAll,watch};
