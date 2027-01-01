@@ -1,15 +1,15 @@
 'use strict';
 // Textos da economia: português, inglês e espanhol.
 const rows=[
+["Pelo menos {n} precisam ser juntados fora do banco. O que você sacou nas últimas 24 horas não conta.","At least {n} must be gathered outside the bank. What you withdrew in the last 24 hours doesn't count.","Al menos {n} deben juntarse fuera del banco. Lo que retiraste en las últimas 24 horas no cuenta."],
+["Junte {n} fora do banco.","Gather {n} outside the bank.","Junta {n} fuera del banco."],
+["Você só tem {n}, somando carteira e banco.","You only have {n}, wallet and bank combined.","Solo tienes {n}, sumando cartera y banco."],
+["Você tem {money} na carteira e {bank} no banco. As contas usam os dois.","You have {money} in your wallet and {bank} in the bank. Accounts use both.","Tienes {money} en la cartera y {bank} en el banco. Las cuentas usan los dos."],
 ["O banco guarda até 100.000 de todo mundo, e as contas Gold, Platinum, Black e Infinite levam até 5.000.000. Na aba Premium da loja também há itens que valem para sempre.","The bank holds up to 100,000 for everyone, and the Gold, Platinum, Black and Infinite accounts take it up to 5,000,000. The Premium tab of the shop also has items that last forever.","El banco guarda hasta 100.000 de todos, y las cuentas Gold, Platinum, Black e Infinite lo llevan hasta 5.000.000. La pestaña Premium de la tienda también tiene objetos para siempre."],
 ["Contas do banco e itens premium","Bank accounts and premium items","Cuentas del banco y objetos premium"],
 ["Conta Gold","Gold account","Cuenta Gold"],
 ["Conta Platinum","Platinum account","Cuenta Platinum"],
 ["Conta Infinite","Infinite account","Cuenta Infinite"],
-["Seu banco guarda até 250.000, e 150.000 rendem.","Your bank holds up to 250,000, and 150,000 earn interest.","Tu banco guarda hasta 250.000, y 150.000 rinden."],
-["Seu banco guarda até 500.000, e 200.000 rendem.","Your bank holds up to 500,000, and 200,000 earn interest.","Tu banco guarda hasta 500.000, y 200.000 rinden."],
-["Seu banco guarda até 1.500.000, e 300.000 rendem.","Your bank holds up to 1,500,000, and 300,000 earn interest.","Tu banco guarda hasta 1.500.000, y 300.000 rinden."],
-["Seu banco guarda até 5.000.000, e 400.000 rendem.","Your bank holds up to 5,000,000, and 400,000 earn interest.","Tu banco guarda hasta 5.000.000, y 400.000 rinden."],
 ["Caixa de luxo","Luxury box","Caja de lujo"],
 ["Pode vir até 60.000 mimos, um Pé de coelho ou nada.","May hold up to 60,000 mimos, a Rabbit's foot or nothing.","Puede traer hasta 60.000 mimos, una Pata de conejo o nada."],
 ["Seguro vitalício","Lifetime insurance","Seguro vitalicio"],

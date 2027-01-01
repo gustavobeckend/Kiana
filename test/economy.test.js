@@ -66,16 +66,38 @@ test('contas do banco: em ordem, até 5 milhões, somando com os Cofres, e só u
   for(const [n,{id,limit,yieldUpTo}] of A.entries()){
     const now0=shelf();assert.equal(now0.length,1);assert.match(now0[0].components[0].content,new RegExp(POWER_TEXT[id][1]));
     assert.equal(buy(id).limit,limit+100000);refuses(()=>buy(id),/já tem essa conta/);assert.match(validate(ui.bank('1',a)),new RegExp(POWER_TEXT[id][1]));
-    give('a',9e6,limit);now+=DAY;assert.equal(eco.account('1','a').bank,limit+yieldUpTo*.005);if(n)assert.ok(POWERS[id].price>POWERS[A[n-1].id].price&&POWERS[id].price<A[n-1].limit);
+    give('a',9e6,limit);now+=DAY;assert.equal(eco.account('1','a').bank,limit+yieldUpTo*[.01,.02,.03,.04][n]);if(n)assert.ok(POWERS[id].price>POWERS[A[n-1].id].price);assert.equal(POWERS[id].price,n?A[n-1].limit*1.8:120000);
   }
   assert.equal(shelf()[0].accessory.disabled,true);assert.equal(A.at(-1).limit,5000000);
+  // O teto é 4%, e rendimento zerado no servidor vale para todas.
+  const top=eco.wallet('1','a');for(const [interest,rate] of [[2,4],[5,5],[0,0]]){setup({interest});assert.equal(eco.rate(top),rate);}setup({interest:0.5});
   // Uma conta que o administrador desligou é pulada.
-  setup({powers:{gold:{on:false,price:1}}});give('b',90000);assert.equal(buy('platinum','b').limit,500000);
+  setup({powers:{gold:{on:false,price:1}}});give('b',450000);assert.equal(buy('platinum','b').limit,1000000);
+});
+test('nenhuma tela usa o ponto do meio como separador',()=>{
+  const src=path.join(__dirname,'..','src');for(const f of fs.readdirSync(src).filter(f=>f.endsWith('.js')))assert.ok(!fs.readFileSync(path.join(src,f),'utf8').includes('\u00b7'),f);
+});
+test('contas pagas com carteira e banco juntos, sem gastar a mais, e preço novo uma vez',()=>{
+  const ui=new EconomyUI(eco,store),g=member('a'),off=()=>ui.shop('1',g,'premium').flatMap(flat).find(c=>c.type===9&&/Conta /.test(c.components[0].content)).accessory.disabled;
+  give('a',40000,79999);assert.equal(off(),true);refuses(()=>eco.buyPower('1','a','gold',120000),/somando carteira e banco/);assert.deepEqual([cash('a'),eco.wallet('1','a').bank],[40000,79999]);
+  give('a',30000,100000);assert.equal(off(),false);eco.buyPower('1','a','gold',120000);assert.deepEqual([cash('a'),eco.wallet('1','a').bank,eco.wallet('1','a').account],[0,10000,1]);
+  give('a',500000,5000);eco.buyPower('1','a','platinum',450000);assert.deepEqual([cash('a'),eco.wallet('1','a').bank],[50000,5000]);
+  // Com Cofres o preço cabe no banco, mas os 20% continuam vindo de fora, e sacar não serve de atalho.
+  give('b',0,200000);eco.sql("UPDATE wallet SET vaults=10 WHERE user='b'").run();const gold=()=>eco.buyPower('1','b','gold',120000),can=()=>eco.canAfford(eco.wallet('1','b'),'gold');
+  refuses(gold,/20000 precisam/);eco.withdraw('1','b',50000);refuses(gold,/20000 precisam/);assert.equal(can(),false);
+  eco.deposit('1','b',50000);eco.tx(()=>{const w=eco.wallet('1','b');w.cash+=20000;eco.save(w);});assert.equal(can(),true);
+  eco.withdraw('1','b',20000);assert.equal(can(),true);eco.buyPower('1','b','trap',600);assert.equal(can(),true);
+  eco.tx(()=>{const w=eco.wallet('1','b');w.cash=20000;w.withdrawn=20000;eco.save(w);});assert.equal(can(),false);now+=DAY;assert.equal(can(),true);gold();assert.equal(eco.wallet('1','b').account,1);assert.equal(eco.wallet('1','b').vaults,10);
+  // Os outros itens continuam saindo só da carteira.
+  give('a',0,90000);refuses(()=>eco.buyPower('1','a','seguro',50000),/na carteira/);
+  const boot=()=>{eco.start({guilds:{cache:new Collection([['1',guild]])}});eco.stop();},prices=()=>['gold','platinum','black','infinite'].map(id=>eco.power('1',id).price);
+  const at=(black,rest)=>setup({...rest,accountsRepriced:undefined,powers:{gold:{on:true,price:25000},platinum:{on:true,price:90000},black:{on:true,price:black},infinite:{on:true,price:1000000}}});
+  at(250000,{levelsRepriced:true});boot();assert.deepEqual(prices(),[120000,90000,1800000,6300000]);at(50000,{levelsRepriced:undefined});boot();assert.equal(prices()[2],1800000);
 });
 test('itens premium: fundo, daily, agenda, seguro, radar e Caixa de luxo',()=>{
   const buy=(id,u='a')=>{give(u,2e6,0);return eco.buyPower('1',u,id,POWERS[id].price);},ui=new EconomyUI(eco,store),a=member('a');
   for(const id of ['fundo','diario','agenda','seguro','radar']){buy(id);assert.match(ui.powerResult('1',{id}),/para sempre/);refuses(()=>buy(id),/para sempre/);}
-  for(const id of ['daily','insurance'])refuses(()=>buy(id),/para sempre/);assert.equal(ui.trades.stock('1','a').length,0);assert.match(validate(ui.bag('1',a)),/Fundo de investimento · para sempre/);assert.doesNotMatch(validate(ui.bag('1',a)),/acaba/);
+  for(const id of ['daily','insurance'])refuses(()=>buy(id),/para sempre/);assert.equal(ui.trades.stock('1','a').length,0);assert.match(validate(ui.bag('1',a)),/Fundo de investimento: para sempre/);assert.doesNotMatch(validate(ui.bag('1',a)),/acaba/);
   give('a',5000,0);assert.deepEqual(eco.bomb('1','a'),{lost:0,insured:true});assert.deepEqual(eco.bomb('1','a'),{lost:0,insured:true});
   eco.account('1','a');now+=DAY;assert.equal(eco.account('1','a').bank,5000);rolls=[0,300];assert.equal(eco.daily('1','a').amount,600);
   // O bônus da Agenda não se repete com o Refresh.
@@ -86,10 +108,10 @@ test('itens premium: fundo, daily, agenda, seguro, radar e Caixa de luxo',()=>{
   eco.givePower('1','a','luck');give('a',10000);rolls=[20,2000];assert.equal(eco.buyPower('1','a','luxo',10000).coins,2000);
   const mean=(L.luck*POWERS.luck.price+L.jackpot*L.jackpotPrize+(100-L.nothing-L.luck-L.jackpot)*(L.min+L.max)/2)/100;assert.ok(mean>7000&&mean<9000,String(mean));
 });
-test('quem comprou a primeira Conta Black fica com 500 mil',()=>{
+test('quem comprou a primeira Conta Black vira Platinum',()=>{
   const file=path.join(dir,'antiga.sqlite'),{DatabaseSync}=require('node:sqlite'),first=new Economy(store,file);first.close();
   const db=new DatabaseSync(file);db.exec("ALTER TABLE wallet DROP COLUMN account;ALTER TABLE wallet ADD COLUMN black INTEGER NOT NULL DEFAULT 0;INSERT INTO wallet(guild,user,bank,black) VALUES('1','x',400000,1),('1','y',10,0)");db.close();
-  for(let n=0;n<2;n++){const again=new Economy(store,file,{clock:()=>now});assert.deepEqual([again.wallet('1','x').account,again.bankLimit(again.wallet('1','x')),again.wallet('1','y').account],[2,500000,0]);again.close();}
+  for(let n=0;n<2;n++){const again=new Economy(store,file,{clock:()=>now});assert.deepEqual([again.wallet('1','x').account,again.bankLimit(again.wallet('1','x')),again.wallet('1','y').account],[2,1000000,0]);again.close();}
 });
 test('banco: limite, cofre maior e rendimento por tempo exato',()=>{
   give('a',104000);
