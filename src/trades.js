@@ -133,11 +133,11 @@ class Trades{
   }
   line(guild,p){
     const {t,say}=this.kit.tools(guild),notes=[p.kind==='mission'&&'*'+t(JOBS[p.job].hint)+'*',p.kind==='mission'&&this.kit.task(guild,p),p.kind==='item'&&p.description&&this.kit.safe(p.description.length>60?p.description.slice(0,59)+'…':p.description),p.low&&say('sugerido: a partir de {n}',{n:p.low})].filter(Boolean);
-    return '**'+this.pieceName(guild,p)+'**'+(notes.length?'\n-# '+notes.join(' · '):'');
+    return '**'+this.pieceName(guild,p)+'**'+(notes.length?notes.map(x=>'\n-# '+x).join(''):'');
   }
   view(trade){
     const {guild,sides,id,rev}=trade,{t,say,money}=this.kit.tools(guild),{card,text,line,row,button,icon,when}=this.kit,b=(action,label,style,extra)=>button('troca:'+id+':'+action,label,style,extra);
-    const offers=sides.map(s=>text(say('<@{user}> oferece',{user:s.user})+(s.ok?' · '+icon('feito')+t('Confirmou'):'')+'\n'+([s.coins&&money(s.coins),...s.pieces.map(p=>this.line(guild,p))].filter(Boolean).join('\n')||t('Nada ainda.'))));
+    const offers=sides.map(s=>text(say('<@{user}> oferece',{user:s.user})+(s.ok?' '+icon('feito')+t('Confirmou'):'')+'\n'+([s.coins&&money(s.coins),...s.pieces.map(p=>this.line(guild,p))].filter(Boolean).join('\n')||t('Nada ainda.'))));
     const title=text('## '+icon('troca')+t(trade.result==='done'?'Troca feita':'Troca'));
     if(trade.result==='done')return card(title,line(),...offers);
     if(trade.result)return card(title,text(t(trade.result==='expired'?'O tempo acabou. Nada mudou de mãos.':'Troca cancelada. Nada mudou de mãos.')));

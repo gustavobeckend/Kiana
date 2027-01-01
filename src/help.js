@@ -105,7 +105,7 @@ function helpComponents(config,owner,id,page=0,clientLocale='pt-BR',expires=Date
     if(item[5])lines.push('**'+t('Exemplo')+':** `'+example+'`');
     components.push(display(lines.join('\n')));
   }
-  components.push(separator(),display('-# Kiana '+t('Categoria')+' '+(page+1)+' '+t('de')+' '+categories.length+' · '+t('Também com k. no lugar da /')));
+  components.push(separator(),display('-# Kiana '+t('Categoria')+' '+(page+1)+' '+t('de')+' '+categories.length+'. '+t('Também com k. no lugar da /')));
   components.push(row({type:3,custom_id:custom('select'),placeholder:t('Selecionar categoria'),disabled,min_values:1,max_values:1,options:categories.map((c,n)=>({label:t(c.name),value:String(n),default:n===page}))}));
   components.push(row({type:2,custom_id:custom(String(Math.max(0,page-1))),emoji:{name:'◀️'},style:2,disabled:disabled||page===0},{type:2,custom_id:custom(String(Math.min(categories.length-1,page+1))),emoji:{name:'▶️'},style:2,disabled:disabled||page===categories.length-1}));
   return [{type:17,accent_color:0xf16b9f,components}];

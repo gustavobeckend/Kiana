@@ -160,22 +160,22 @@ class CardTables{
         row(button(id('join'),t('Entrar'),3,{disabled:game.players.length>=PLAYERS}),button(id('start'),t(alone?'Jogar contra a Kiana':'Começar'),1),button(id('leave'),t('Sair')))),files};
     }
     if(game.state==='playing'){
-      const list=game.players.map(p=>'<@'+p.id+'> · '+(p.done?icon('feito')+t('pronto'):t('jogando')));
+      const list=game.players.map(p=>'<@'+p.id+'>: '+(p.done?icon('feito')+t('pronto'):t('jogando')));
       const shown=await this.picture(game,[game.kiana[0],null],files,'kiana');
       return {components:card(title,stake,line(),text('**Kiana**'),shown,text(list.join('\n')+'\n-# '+say('Acaba {when}.',{when:when(game.until)})),
         row(button(id('hand'),t('Ver minhas cartas')))),files};
     }
     const rows=[];
     const won=game.kianaWon?Math.floor(game.amount*(game.players.length+1)/([...game.result.values()].filter(r=>r.pay).length+1))-game.amount:0;
-    rows.push(text('**Kiana** · **'+cards.points(game.kiana)+'**'+(won?' · '+say('ganhou {money}',{money:money(won)}):'')),await this.picture(game,game.kiana,files,'kiana-final'));
-    for(const [n,p] of game.players.entries())rows.push(text('<@'+p.id+'> · **'+cards.points(p.hand)+'** · '+this.outcome(game,p.id)),await this.picture(game,p.hand,files,'mao-'+n));
+    rows.push(text('**Kiana: '+cards.points(game.kiana)+'**'+(won?', '+say('ganhou {money}',{money:money(won)}):'')),await this.picture(game,game.kiana,files,'kiana-final'));
+    for(const [n,p] of game.players.entries())rows.push(text('<@'+p.id+'>: **'+cards.points(p.hand)+'**, '+this.outcome(game,p.id)),await this.picture(game,p.hand,files,'mao-'+n));
     return {components:card(title,stake,line(),rows),files};
   }
   async hand(game,player){
     const {t,say}=this.kit.tools(game.guild),{text,line,row,button,card,icon}=this.kit,files=[],id=action=>'mesa:'+game.id+':'+action,hand=player.hand;
     const parts=[text('## '+icon('cartas')+t('Suas cartas')),await this.picture(game,hand,files,'cartas-'+hand.join('-')),text('**'+cards.points(hand)+'**')];
     if(game.state==='done'){
-      parts.push(text('Kiana · **'+cards.points(game.kiana)+'**'),await this.picture(game,game.kiana,files,'kiana-final'));
+      parts.push(text('Kiana: **'+cards.points(game.kiana)+'**'),await this.picture(game,game.kiana,files,'kiana-final'));
       parts.push(line(),text('<@'+player.id+'> '+this.outcome(game,player.id)));
     }else if(player.done)parts.push(text(t('Pronto. Agora é esperar os outros.')));
     else{

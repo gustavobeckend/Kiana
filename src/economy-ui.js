@@ -25,10 +25,10 @@ const POWER_TEXT={
   insurance:['seguro','Seguro de bomba','Nas próximas 3 bombas, você não perde mimos.'],
   refresh:['refresh','Refresh de missão','Troca suas três missões de hoje por outras. Use em /missoes, até 3 vezes por semana.'],
   vault:['cofre','Cofre maior','Seu banco guarda mais 10.000 para sempre.'],
-  gold:['contablack','Conta Gold','Seu banco guarda até 250.000, e 150.000 rendem.'],
-  platinum:['contablack','Conta Platinum','Seu banco guarda até 500.000, e 200.000 rendem.'],
-  black:['contablack','Conta Black','Seu banco guarda até 1.500.000, e 300.000 rendem.'],
-  infinite:['contablack','Conta Infinite','Seu banco guarda até 5.000.000, e 400.000 rendem.'],
+  gold:['contablack','Conta Gold'],
+  platinum:['contablack','Conta Platinum'],
+  black:['contablack','Conta Black'],
+  infinite:['contablack','Conta Infinite'],
   luxo:['diamante','Caixa de luxo','Pode vir até 60.000 mimos, um Pé de coelho ou nada.'],
   seguro:['seguro','Seguro vitalício','Você nunca mais perde mimos em bombas.'],
   diario:['raio','Daily vitalício','O /daily rende o dobro para sempre.'],
@@ -145,29 +145,29 @@ class EconomyUI{
     const {t,say,money}=this.tools(guildId),e=this.economy,w=e.account(guildId,member.id,member),cfg=e.config(guildId),profit=e.betProfit(guildId,member.id),next=RULES.bet.tiers[e.betTier(guildId,member)];
     return card(text('## '+coin()+' '+t('Seus mimos')),notice&&text(notice),line(),
       text('**'+t('Carteira')+'**\n'+money(w.cash)),
-      text('**'+t('Banco')+'**'+(w.plan.id?' · '+this.powerName(t,w.plan.id):'')+'\n'+money(w.bank)+'\n-# '+say('Guarda até {n} e rende {rate}% ao dia, sobre até {max}.',{n:w.limit,rate:cfg.interest,max:w.plan.yieldUpTo})),
+      text('**'+t('Banco')+'**\n'+money(w.bank)+'\n-# '+(w.plan.id?t(POWER_TEXT[w.plan.id][1])+'. ':'')+say('Guarda até {n} e rende {rate}% ao dia, sobre até {max}.',{n:w.limit,rate:e.rate(w),max:w.plan.yieldUpTo})),
       profit>0&&next&&text('-# '+say('Lucro em apostas: {n} de {goal}',{n:profit,goal:next.goal})),line(),
       row(button('deposit',t('Depositar'),3,{disabled:!w.cash}),button('depositall',t('Depositar tudo'),2,{disabled:!w.cash||w.bank>=w.limit}),button('withdraw',t('Sacar'),2,{disabled:!w.bank})),
       row(button('shop:roles:0',t('Loja')),button('missions',t('Missões')),button('bag',t('Inventário'))));
   }
   shop(guildId,member,tab='roles',page=0,notice){
     const {t,n,say,money}=this.tools(guildId),e=this.economy,w=e.account(guildId,member.id,member);
-    const price=(value,ask)=>({type:2,custom_id:PREFIX+ask+':'+value,label:n(value),emoji:coinButton(),style:w.cash>=value?3:2,disabled:w.cash<value});
+    const price=(value,ask,can=w.cash>=value)=>({type:2,custom_id:PREFIX+ask+':'+value,label:n(value),emoji:coinButton(),style:can?3:2,disabled:!can});
     // Das contas aparece só a próxima, ou a que a pessoa já tem quando não há mais nenhuma.
     const account=e.nextAccount(w)||w.plan.id,shown=p=>p.on&&!!p.premium===(tab==='premium')&&(!RULES.bank.accounts.some(a=>a.id===p.id)||p.id===account);
     const list=tab==='powers'||tab==='premium'
       ?Object.keys(POWER_TEXT).map(id=>e.power(guildId,id)).filter(shown).map(p=>{
-        const blocked=e.blocked(guildId,member.id,p.id),buy=price(p.price,'ask:power:'+p.id),week=p.week?' '+say('Comprados na semana: {n} de {max}.',{n:e.weekly(guildId,member.id,'buy:'+p.id),max:p.week}):'';
-        return section('**'+this.powerName(t,p.id)+'**\n-# '+(blocked?say(blocked.key,blocked.vars):t(POWER_TEXT[p.id][2])+week),blocked?{...buy,style:2,disabled:true}:buy);
+        const plan=RULES.bank.accounts.find(a=>a.id===p.id),blocked=e.blocked(guildId,member.id,p.id),buy=price(p.price,'ask:power:'+p.id,e.canAfford(w,p.id)),week=p.week?' '+say('Comprados na semana: {n} de {max}.',{n:e.weekly(guildId,member.id,'buy:'+p.id),max:p.week}):p.id===account&&e.outside(w,p.price)?' '+say('Junte {n} fora do banco.',{n:e.outside(w,p.price)}):'';
+        return section('**'+this.powerName(t,p.id)+'**\n-# '+(blocked?say(blocked.key,blocked.vars):plan?say('Guarda até {n} e rende {rate}% ao dia, sobre até {max}.',{n:plan.limit,rate:e.rate(w,plan),max:plan.yieldUpTo})+week:t(POWER_TEXT[p.id][2])+week),blocked?{...buy,style:2,disabled:true}:buy);
       })
       :e.items(guildId,tab==='roles'?'role':'custom').map(item=>{
-        const details=[item.role&&(item.days?say(item.days===1?'Vale por {n} dia':'Vale por {n} dias',{n:item.days}):t('Para sempre')),item.stock!==null&&say(item.stock===1?'Resta {n}':'Restam {n}',{n:item.stock}),item.seller&&say('Vendido por {user}',{user:'<@'+item.seller+'>'})].filter(Boolean).join(' · ');
+        const details=[item.role&&(item.days?say(item.days===1?'Vale por {n} dia':'Vale por {n} dias',{n:item.days}):t('Para sempre')),item.stock!==null&&say(item.stock===1?'Resta {n}':'Restam {n}',{n:item.stock}),item.seller&&say('Vendido por {user}',{user:'<@'+item.seller+'>'})].filter(Boolean).join('. ');
         return section('**'+(item.role?'<@&'+item.role+'>':safe(item.name))+'**'+(item.description?'\n'+safe(item.description):'')+(details?'\n-# '+details:''),price(item.price,'ask:item:'+item.id));
       });
     const pages=Math.max(1,Math.ceil(list.length/PER_PAGE));page=Math.max(0,Math.min(pages-1,page||0));
     const empty={roles:'Nenhum cargo à venda ainda.',items:'Nenhum item à venda ainda. Mercadores criam itens com /vender.',powers:'Nenhum poder à venda.',premium:'Nenhum item premium à venda.'}[tab];
     const tabs=[['roles','Cargos'],['powers','Poderes'],['premium','Premium'],['items','Itens']].map(([id,name])=>button('shop:'+id+':0',t(name),id===tab?1:2,{disabled:id===tab}));
-    return card(text('## '+icon('loja')+t('Lojinha da Kiana')),text((notice?notice+'\n':'')+say('Você tem {money} na carteira.',{money:money(w.cash)})),line(),
+    return card(text('## '+icon('loja')+t('Lojinha da Kiana')),text((notice?notice+'\n':'')+(tab==='premium'?say('Você tem {money} na carteira e {bank} no banco. As contas usam os dois.',{money:money(w.cash),bank:money(w.bank)}):say('Você tem {money} na carteira.',{money:money(w.cash)}))),line(),
       list.length?list.slice(page*PER_PAGE,(page+1)*PER_PAGE):text(t(empty)),line(),row(...tabs),
       pages>1&&row(button('shop:'+tab+':'+(page-1)+':previous',undefined,2,{...arrow('voltar','‹'),disabled:page===0}),button('page',(page+1)+' / '+pages,2,{disabled:true}),button('shop:'+tab+':'+(page+1)+':next',undefined,2,{...arrow('avancar','›'),disabled:page===pages-1})),
       row(button('bank',t('Banco')),button('bag',t('Inventário')),button('lottery',t('Loteria'))));
@@ -195,7 +195,7 @@ class EconomyUI{
   missions(guildId,member,notice){
     const {t,n,say,money}=this.tools(guildId),{list,all,reset,bonus}=this.economy.missions(guildId,member.id);
     return [...this.rareCard(guildId,member),...card(text('## '+icon('missao')+t('Missões de hoje')),notice&&text(notice),line(),
-      list.map(m=>text((m.progress>=m.goal?icon('feito')+'~~':icon(MISSION_TEXT[m.kind][0])+'**')+say(MISSION_TEXT[m.kind][1],{n:m.goal})+(m.progress>=m.goal?'~~':'**')+'\n-# '+n(m.progress)+' / '+n(m.goal)+' · +'+n(m.reward)+' '+coin())),line(),
+      list.map(m=>text((m.progress>=m.goal?icon('feito')+'~~':icon(MISSION_TEXT[m.kind][0])+'**')+say(MISSION_TEXT[m.kind][1],{n:m.goal})+(m.progress>=m.goal?'~~':'**')+'\n-# '+n(m.progress)+' / '+n(m.goal)+', +'+n(m.reward)+' '+coin())),line(),
       text((all?icon('feito'):'')+say('Complete todas e ganhe mais {money}.',{money:money(bonus)})+'\n-# '+say('Novas missões {when}.',{when:when(reset)})),
       row(...this.refreshButton(guildId,member),button('bank',t('Banco')),button('shop:roles:0',t('Loja'))))];
   }
@@ -211,7 +211,7 @@ class EconomyUI{
   privileged(guildId,member){
     const {t,say,money}=this.tools(guildId),s=this.economy.special,own=s.of(guildId,member.id);
     return card(text('## '+icon('coroa')+t('Empregos privilegiados')),text(t('Só dá para ganhar em uma missão rara, épica ou lendária.')),line(),
-      text(s.active(guildId).map(job=>'**'+this.privilegedName(t,job)+'**'+(own?.job===job?' '+icon('feito').trim():'')+'\n'+t(JOBS[job].about)+'\n-# '+t(TIERS[JOBS[job].tier].name)+' · '+say('Vagas livres: {n} de {max}.',{n:Math.max(0,SEATS-s.holders(guildId,job).length),max:SEATS})).join('\n')||t('Nenhum está ligado neste servidor.')),
+      text(s.active(guildId).map(job=>'**'+this.privilegedName(t,job)+'**'+(own?.job===job?' '+icon('feito').trim():'')+'\n'+t(JOBS[job].about)+'\n-# '+t(TIERS[JOBS[job].tier].name)+'. '+say('Vagas livres: {n} de {max}.',{n:Math.max(0,SEATS-s.holders(guildId,job).length),max:SEATS})).join('\n')||t('Nenhum está ligado neste servidor.')),
       own?.last>0&&text(say('Seu último pagamento: {money}',{money:money(own.last)})),row(button('jobs',t('Empregos'))));
   }
   async announcePrivileged(guild,{type,user,job,roleId,channel}){
@@ -226,7 +226,7 @@ class EconomyUI{
   jobs(guildId,member,notice){
     const {t}=this.tools(guildId),e=this.economy;e.account(guildId,member.id,member);
     const jobs=e.config(guildId).jobs,has=job=>member.roles.cache.has(job.roleId),open=jobs.filter(j=>j.open);
-    const lines=jobs.map(job=>'**'+safe(job.name)+'**'+(member.guild.roles.cache.get(job.roleId)?.name===job.name?'':' <@&'+job.roleId+'>')+(has(job)?' '+icon('feito').trim():'')+'\n-# '+this.wage(guildId,job)+(job.canRob?' · '+t('Pode roubar'):'')+(job.open?'':' · '+t('Só um administrador contrata')));
+    const lines=jobs.map(job=>'**'+safe(job.name)+'**'+(member.guild.roles.cache.get(job.roleId)?.name===job.name?'':' <@&'+job.roleId+'>')+(has(job)?' '+icon('feito').trim():'')+'\n-# '+this.wage(guildId,job)+(job.canRob?'. '+t('Pode roubar'):'')+(job.open?'':'. '+t('Só um administrador contrata')));
     // Um só texto por grupo: o Discord aceita no máximo 40 componentes por mensagem.
     const groups=[];for(let i=0;i<lines.length;i+=5)groups.push(text(lines.slice(i,i+5).join('\n')));
     const current=open.find(has),options=open.map(j=>({label:j.name,value:j.id,default:j===current}));
@@ -251,7 +251,7 @@ class EconomyUI{
     const grouped=new Map();for(const item of items){const key=JSON.stringify([item.name,item.description,item.seller]);grouped.set(key,{...item,count:(grouped.get(key)?.count||0)+1});}
     const shown=[...grouped.values()].slice(0,15);
     return card(text('## '+icon('mochila')+t('Inventário')),notice&&text(notice),line(),
-      text('**'+t('Poderes')+'**\n'+(powers.map(p=>this.powerName(t,p.power)+' · '+(STORED_TEXT[p.power]?this.storedText(guildId,p.power,e.usesLeft(guildId,member.id,p.power)):POWERS[p.power].forever?t('Para sempre').toLowerCase():p.power==='refresh'?say('{n} de {max} guardados',{n:e.held(guildId,member.id,'refresh'),max:POWERS.refresh.hold}):say('acaba {when}',{when:when(p.until)}))).join('\n')||t('Nenhum poder ativo.'))),
+      text('**'+t('Poderes')+'**\n'+(powers.map(p=>this.powerName(t,p.power)+': '+(STORED_TEXT[p.power]?this.storedText(guildId,p.power,e.usesLeft(guildId,member.id,p.power)):POWERS[p.power].forever?t('Para sempre').toLowerCase():p.power==='refresh'?say('{n} de {max} guardados',{n:e.held(guildId,member.id,'refresh'),max:POWERS.refresh.hold}):say('acaba {when}',{when:when(p.until)}))).join('\n')||t('Nenhum poder ativo.'))),
       text('**'+t('Itens')+'**\n'+(shown.map(x=>safe(x.name)+(x.count>1?' ×'+x.count:'')+(x.description?'\n-# '+safe(x.description):'')).join('\n')||t('Nenhum item.'))),
       shown.length>0&&row({type:3,custom_id:PREFIX+'use',placeholder:t('Usar um item'),options:shown.map(x=>({label:x.name,value:String(x.id)}))}),
       row(...this.refreshButton(guildId,member),button('bank',t('Banco')),button('shop:powers:0',t('Loja'))));
@@ -259,7 +259,7 @@ class EconomyUI{
   selling(guildId,member,notice){
     const {t,n}=this.tools(guildId),items=this.economy.itemsOf(guildId,member.id);
     return card(text('## '+icon('banca')+t('Sua banca')),notice&&text(notice),line(),
-      text(items.map(x=>(x.role?'<@&'+x.role+'>':'**'+safe(x.name)+'**')+' · '+n(x.price)+' '+coin()+(x.stock===null?'':' · '+t('estoque')+' '+n(x.stock))).join('\n')||t('Você não está vendendo nada. Use /vender com nome e preço.')),
+      text(items.map(x=>(x.role?'<@&'+x.role+'>':'**'+safe(x.name)+'**')+': '+n(x.price)+' '+coin()+(x.stock===null?'':', '+t('estoque')+' '+n(x.stock))).join('\n')||t('Você não está vendendo nada. Use /vender com nome e preço.')),
       items.length>0&&row({type:3,custom_id:PREFIX+'unsell',placeholder:t('Tirar da loja'),options:items.map(x=>({label:x.name,value:String(x.id)}))}));
   }
   storedText(guildId,power,n){
@@ -272,7 +272,7 @@ class EconomyUI{
     const mine=last?.winners.find(x=>x.user===member.id);
     return card(text('## '+icon('bilhete')+t('Loteria')),notice&&text(notice),text(say('Prêmio acumulado: {money}',{money:money(pot)})+'\n-# '+say('Sorteio {when}.',{when:when(drawAt)})),line(),
       text(say('Acerte os {all} números e leve tudo. Com 4, divide {four}% do prêmio; com 3, divide {three}%.',{all:L.pick,four:L.shares[4],three:L.shares[3]})),
-      text('**'+t('Seus bilhetes')+'** · '+tickets.length+' / '+L.maxTickets+(tickets.length?'\n'+tickets.map(x=>this.numbers(x)).join('\n'):'')),
+      text('**'+t('Seus bilhetes')+':** '+tickets.length+' / '+L.maxTickets+(tickets.length?'\n'+tickets.map(x=>this.numbers(x)).join('\n'):'')),
       last&&text('**'+t('Último sorteio')+'**\n'+this.numbers(last.numbers)+(mine?'\n'+say('Você ganhou {money}!',{money:money(mine.prize)}):'')),
       text('-# '+say('Cada bilhete custa {n} mimos.',{n:L.price})),
       row(button('ticket',t('Escolher números'),3,{disabled:off}),button('quick',t('Números aleatórios'),2,{disabled:off}),button('bank',t('Banco')),button('shop:powers:0',t('Loja'))));
