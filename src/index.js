@@ -53,7 +53,7 @@ const activity = new Activity(undefined,Date.now,{config:id=>store.get(id),isEna
   let coins=0;
   try{coins=economy.levelUp(event.guildId,event.userId,event.before.progress.level,event.after.progress.level);}catch(error){console.error('Falha nos mimos por nível:',error.message);}
   return announceLevel(client,store,{...event,coins:coins?'+'+coins+' '+coin():''},rewards);
-},boost:(guildId,userId)=>Math.max(economy.hasPower(guildId,userId,'xp')?2:1,1+economy.best(guildId,userId,'xp')/100)});
+},boost:(guildId,userId)=>economy.xpTimes(guildId,userId)});
 store.migrateGlobal(activity);
 const rewards=new Rewards(store,activity);
 const leaderboards=new Leaderboards(client,store,activity);
@@ -111,7 +111,7 @@ client.on(Events.MessageCreate, async message => {
   if (pending.has(key)) return;
   try {
     const config = store.get(message.guild.id);
-    if (!eligible(message, config) || economy.hasPower(message.guild.id, message.author.id, 'bomb')) return;
+    if (!eligible(message, config) || economy.bombProof(message.guild.id, message.author.id)) return;
     const bomb = drawBomb(config.bombs);
     if (!bomb) return;
     pending.add(key);
@@ -125,7 +125,7 @@ client.on(Events.MessageCreate, async message => {
       try{({lost,insured}=economy.bomb(message.guild.id,message.author.id));}catch(error){console.error('Falha nos mimos da bomba:',error.message);}
       try {
         const config=store.get(message.guild.id);
-        const payload = { content: announcement(message.author.id,bomb.minutes,config)+(lost?'\n'+translator(config)('Mimos perdidos na explosão')+': **'+lost.toLocaleString(locale(config))+'** '+coin():'')+(insured?'\n'+translator(config)('O Seguro de bomba protegeu seus mimos.'):''), allowedMentions: { parse: [], users: [message.author.id] } };
+        const payload = { content: announcement(message.author.id,bomb.minutes,config)+(lost?'\n'+translator(config)('Mimos perdidos na explosão')+': **'+lost.toLocaleString(locale(config))+'** '+coin():'')+(insured?'\n'+translator(config)(lost?'O Seguro de bomba cobriu uma parte.':'O Seguro de bomba protegeu seus mimos.'):''), allowedMentions: { parse: [], users: [message.author.id] } };
         const file = explosionFile();
         if(file) payload.files=[file];
         try { await message.channel.send(payload); } catch(error) { if(!file) throw error; delete payload.files; await message.channel.send(payload); }

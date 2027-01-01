@@ -7,7 +7,7 @@ const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o 
 const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
-    ['Contas do banco e itens premium','O banco guarda até 100.000 de todo mundo, e as contas Gold, Platinum, Black e Infinite levam até 5.000.000. Cada conta rende mais e abre a própria loja, com 8 itens, na aba Premium.',['banco','loja']],
+    ['Contas do banco e itens premium','O banco guarda até 100.000 de todo mundo, e as contas Gold, Platinum, Black e Infinite levam até 5.000.000. Cada conta rende mais e abre a própria loja na aba Premium, com 8 itens e 5 usáveis.',['banco','loja']],
     ['Comandos com k.','Todo comando também funciona por mensagem, com k. no lugar da barra: k.daily, k.perfil ou k.pay @membro 50. A resposta aparece no canal, para todos.',['daily','profile','pay']],
     ['Marcações com chaves nos textos','No site, digite { nos textos do embed e da Entrada e Saída para marcar pessoas, cargos e canais, ou pôr o nome do servidor, a data e mais.',['embed']],
     ['Trocas entre membros','Troca itens guardados, mimos ou uma missão rara com outro membro. Só vale quando os dois confirmam.',['trocar']],

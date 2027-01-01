@@ -28,13 +28,13 @@ const JOBS={
   casino:{tier:'epic',name:'Dono do Cassino',hint:'A sorte dos outros tem dono.',about:'Recebe 25.000 por dia, mais 20% do que os outros perdem em apostas, até 55.000.',base:25000,share:.2,each:2500,cap:EPIC},
   magnate:{tier:'rare',name:'Magnata da Loja',hint:'Tudo que passa de mão em mão deixa um rastro.',about:'Recebe 14.000 por dia, mais 30% do que os outros gastam na loja da Kiana, até 35.000.',base:14000,share:.3,each:2500,cap:RARE},
   sheriff:{tier:'rare',name:'Delegado',hint:'Há quem durma de porta aberta.',about:'Ninguém te rouba, e recebe 16.000 por dia.',base:16000},
-  bombs:{tier:'rare',name:'Rei das Bombas',hint:'Cuidado aonde pisa',about:'Não perde mimos em bombas e recebe 14.000 por dia, mais o que os outros perdem nelas, até 35.000.',base:14000,share:1,split:true,each:1500,cap:RARE},
+  bombs:{tier:'rare',name:'Rei das Bombas',hint:'Cuidado aonde pisa',about:'Não perde mimos em bombas e recebe 14.000 por dia, mais o que os outros perdem nelas, até 1.500 por pessoa e 35.000 no total.',base:14000,share:1,split:true,each:1500,cap:RARE},
   star:{tier:'rare',name:'Estrela',hint:'Algumas vozes ecoam mais longe.',about:'Recebe 13.000 por dia e ganha 10 vezes mais por mensagens e call, até 22.000 a mais por dia.',base:13000,times:10,cap:22000}
 };
 // Sorteada à parte do emprego, para a tarefa não entregar qual ele é.
 const TASKS=[{kind:'messages',goal:400},{kind:'voice',goal:240},{kind:'wager',goal:20000}];
 // Devolvem mimos: contar essas compras daria lucro a quem combina com o Magnata.
-const refunds=id=>['box','luck','daily'].includes(id)||require('./economy').POWERS[id]?.family==='caixa';
+const refunds=id=>{const p=require('./economy').POWERS[id];return ['box','luck','daily'].includes(id)||p?.family==='caixa'||!!p?.use;};
 
 class Privileged{
   constructor(economy,dayOf){
@@ -78,7 +78,7 @@ class Privileged{
     return row&&this.isOn(guild,row.job)?row:null;
   }
   veteran(member){const now=this.economy.clock();return now-member.joinedTimestamp>=MEMBER_DAYS*DAY&&now-member.user.createdTimestamp>=ACCOUNT_DAYS*DAY;}
-  // Uma vez por dia, e de novo depois do Refresh: um sorteio para cada uma das três missões.
+  // Uma vez por dia, e de novo depois do Refresh: um sorteio para cada uma das três missões. As extras da Agenda não sorteiam, para a missão continuar rara.
   roll(w){
     const {guild,user,member}=w,e=this.economy,now=e.clock();
     if(!member||!this.active(guild).length)return;
