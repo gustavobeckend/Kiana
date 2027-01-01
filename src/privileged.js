@@ -34,7 +34,7 @@ const JOBS={
 // Sorteada à parte do emprego, para a tarefa não entregar qual ele é.
 const TASKS=[{kind:'messages',goal:400},{kind:'voice',goal:240},{kind:'wager',goal:20000}];
 // Devolvem mimos: contar essas compras daria lucro a quem combina com o Magnata.
-const REFUNDING=['box','luxo','luck','daily'];
+const refunds=id=>['box','luck','daily'].includes(id)||require('./economy').POWERS[id]?.family==='caixa';
 
 class Privileged{
   constructor(economy,dayOf){
@@ -69,7 +69,7 @@ class Privileged{
     const works={
       bombs:()=>server.enabled===true&&server.bombs?.length>0,
       star:()=>cfg.messageMax>0||cfg.voice>0,
-      magnate:()=>['bomb','xp','shield','glove','trap','overtime','insurance','refresh','vault','gold','platinum','black','infinite','seguro','diario','agenda','radar','fundo'].some(id=>e.power(guild,id).on)||e.allItems(guild).some(item=>!item.seller)
+      magnate:()=>Object.keys(require('./economy').POWERS).some(id=>!refunds(id)&&e.power(guild,id).on)||e.allItems(guild).some(item=>!item.seller)
     };
     return this.active(guild).filter(job=>(!works[job]||works[job]())&&this.taken(guild,job)<SEATS);
   }
@@ -86,8 +86,8 @@ class Privileged{
     if(!this.sql("INSERT OR IGNORE INTO mission VALUES(?,?,?,'rare',1)").run(guild,user,this.today()).changes)return;
     if(this.row(guild,user)||this.rare(guild,user))return;
     const all=this.available(guild);if(!all.length)return;
-    // O Radar dobra a chance de todas.
-    const times=e.hasPower(guild,user,'radar')?2:1;let jobs=[];
+    // O Radar e o Satélite aumentam a chance de todas.
+    const times=Math.max(1,e.best(guild,user,'radar'));let jobs=[];
     for(let n=0;n<3&&!jobs.length;n++){
       let left=DRAWS-1-e.random(DRAWS);const tier=Object.keys(TIERS).find(id=>(left-=TIERS[id].draws*times)<0);
       jobs=all.filter(job=>JOBS[job].tier===tier);
@@ -126,7 +126,7 @@ class Privileged{
     if(amount&&this.isOn(guild,job))this.sql('INSERT INTO flow VALUES(?,?,?,?,?) ON CONFLICT(guild,job,day,user) DO UPDATE SET amount=amount+excluded.amount').run(guild,job,user,this.today(),amount);
   }
   spend(w,amount,power=null){
-    if(power&&REFUNDING.includes(power))return;
+    if(power&&refunds(power))return;
     this.sql('UPDATE counted SET amount=MAX(0,amount-?) WHERE guild=? AND user=?').run(amount,w.guild,w.user);
     this.flow(w.guild,'magnate',w.user,amount);
   }

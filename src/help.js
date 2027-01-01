@@ -7,7 +7,7 @@ const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o 
 const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
-    ['Contas do banco e itens premium','O banco guarda até 100.000 de todo mundo, e as contas Gold, Platinum, Black e Infinite levam até 5.000.000. Na aba Premium da loja também há itens que valem para sempre.',['banco','loja']],
+    ['Contas do banco e itens premium','O banco guarda até 100.000 de todo mundo, e as contas Gold, Platinum, Black e Infinite levam até 5.000.000. Cada conta rende mais e abre a própria loja, com 8 itens, na aba Premium.',['banco','loja']],
     ['Comandos com k.','Todo comando também funciona por mensagem, com k. no lugar da barra: k.daily, k.perfil ou k.pay @membro 50. A resposta aparece no canal, para todos.',['daily','profile','pay']],
     ['Marcações com chaves nos textos','No site, digite { nos textos do embed e da Entrada e Saída para marcar pessoas, cargos e canais, ou pôr o nome do servidor, a data e mais.',['embed']],
     ['Trocas entre membros','Troca itens guardados, mimos ou uma missão rara com outro membro. Só vale quando os dois confirmam.',['trocar']],
@@ -50,7 +50,7 @@ const categories=[
   ]},
   {name:'Embeds',items:[['embed','Cria e gerencia embeds publicados por webhook, com botões e cargos por reação.','embed','embed','embed']]},
   {name:'Economia',items:[
-    ['loja','Abre a loja de cargos temporários, poderes e itens dos mercadores.','loja','tienda','shop'],
+    ['loja','Abre a loja de cargos temporários, poderes e itens dos mercadores. Na aba Premium, cada conta do banco abre a própria loja.','loja','tienda','shop'],
     ['banco','Mostra sua carteira e seu banco, com botões para depositar e sacar. O banco guarda até 100.000, e as contas da loja levam até 5.000.000. Só a carteira pode ser roubada ou perder mimos na bomba.','banco','banco','bank'],
     ['daily','Sorteia o prêmio do dia, de 200 a 5.800 mimos. Quanto maior, mais raro.','daily','daily','daily'],
     ['missoes','Mostra as três missões do dia, o seu progresso e a missão rara, épica ou lendária. É onde você usa o Refresh de missão.','missoes','misiones','missions'],
