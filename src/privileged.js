@@ -34,7 +34,7 @@ const JOBS={
 // Sorteada à parte do emprego, para a tarefa não entregar qual ele é.
 const TASKS=[{kind:'messages',goal:400},{kind:'voice',goal:240},{kind:'wager',goal:20000}];
 // Devolvem mimos: contar essas compras daria lucro a quem combina com o Magnata.
-const REFUNDING=['box','luck','daily'];
+const REFUNDING=['box','luxo','luck','daily'];
 
 class Privileged{
   constructor(economy,dayOf){
@@ -69,7 +69,7 @@ class Privileged{
     const works={
       bombs:()=>server.enabled===true&&server.bombs?.length>0,
       star:()=>cfg.messageMax>0||cfg.voice>0,
-      magnate:()=>['bomb','xp','shield','glove','trap','overtime','insurance','refresh','vault','black'].some(id=>e.power(guild,id).on)||e.allItems(guild).some(item=>!item.seller)
+      magnate:()=>['bomb','xp','shield','glove','trap','overtime','insurance','refresh','vault','gold','platinum','black','infinite','seguro','diario','agenda','radar','fundo'].some(id=>e.power(guild,id).on)||e.allItems(guild).some(item=>!item.seller)
     };
     return this.active(guild).filter(job=>(!works[job]||works[job]())&&this.taken(guild,job)<SEATS);
   }
@@ -86,9 +86,10 @@ class Privileged{
     if(!this.sql("INSERT OR IGNORE INTO mission VALUES(?,?,?,'rare',1)").run(guild,user,this.today()).changes)return;
     if(this.row(guild,user)||this.rare(guild,user))return;
     const all=this.available(guild);if(!all.length)return;
-    let jobs=[];
+    // O Radar dobra a chance de todas.
+    const times=e.hasPower(guild,user,'radar')?2:1;let jobs=[];
     for(let n=0;n<3&&!jobs.length;n++){
-      let left=DRAWS-1-e.random(DRAWS);const tier=Object.keys(TIERS).find(id=>(left-=TIERS[id].draws)<0);
+      let left=DRAWS-1-e.random(DRAWS);const tier=Object.keys(TIERS).find(id=>(left-=TIERS[id].draws*times)<0);
       jobs=all.filter(job=>JOBS[job].tier===tier);
     }
     if(!jobs.length)return;
