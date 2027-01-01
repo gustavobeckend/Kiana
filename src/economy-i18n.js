@@ -1,6 +1,11 @@
 'use strict';
 // Textos da economia: português, inglês e espanhol.
 const rows=[
+["Conta Black","Black account","Cuenta Black"],
+["Você já tem a Conta Black.","You already have the Black account.","Ya tienes la Cuenta Black."],
+["O limite do seu banco sobe de 100.000 para 500.000, para sempre.","Your bank limit goes from 100,000 to 500,000, forever.","El límite de tu banco sube de 100.000 a 500.000, para siempre."],
+["Banco maior e Conta Black","Bigger bank and Black account","Banco más grande y Cuenta Black"],
+["O banco agora guarda até 100.000 de todo mundo. Quem compra a Conta Black na loja guarda até 500.000, para sempre.","The bank now holds up to 100,000 for everyone. With the Black account from the shop it holds up to 500,000, forever.","El banco ahora guarda hasta 100.000 de todos. Con la Cuenta Black de la tienda guarda hasta 500.000, para siempre."],
 ["Recebe 35.000 por dia, mais 20% do que os outros mandam, trocam ou guardam no banco, até 75.000.","Gets 35,000 a day, plus 20% of what others send, trade or bank, up to 75,000.","Recibe 35.000 al día, más el 20% de lo que los demás envían, intercambian o guardan en el banco, hasta 75.000."],
 ["Recebe 35.000 por dia, mais 5% do que você tem, até 75.000.","Gets 35,000 a day, plus 5% of what you own, up to 75,000.","Recibe 35.000 al día, más el 5% de lo que tienes, hasta 75.000."],
 ["Recebe 25.000 por dia e rouba com 75% de chance, até 10.000 por vez e 30.000 por dia.","Gets 25,000 a day and robs with a 75% chance, up to 10,000 at a time and 30,000 a day.","Recibe 25.000 al día y roba con un 75% de probabilidad, hasta 10.000 por vez y 30.000 al día."],
@@ -233,7 +238,7 @@ const rows=[
 ['Esse cargo não pode ser vendido: ele tem permissões de administração ou está acima do cargo da Kiana.','That role cannot be sold: it has administration permissions or is above Kiana\'s role.','Ese rol no se puede vender: tiene permisos de administración o está por encima del rol de Kiana.'],
 ['Esse cargo é temporário, então não pode ser revendido.','That role is temporary, so it cannot be resold.','Ese rol es temporal, así que no se puede revender.'],
 ['Esse item é seu.','That item is yours.','Ese objeto es tuyo.'],
-['Guarda até {n} e rende {rate}% ao dia.','Holds up to {n} and yields {rate}% a day.','Guarda hasta {n} y rinde {rate}% al día.'],
+["Guarda até {n} e rende {rate}% ao dia, sobre até {max}.","Holds up to {n} and yields {rate}% a day, on up to {max}.","Guarda hasta {n} y rinde {rate}% al día, sobre hasta {max}."],
 ['Informe o nome do item.','Enter the item name.','Indica el nombre del objeto.'],
 ['Informe um valor inteiro de 1 a {max}.','Enter a whole number from 1 to {max}.','Indica un número entero de 1 a {max}.'],
 ['O estoque deve ser de 1 a {max}.','Stock must be from 1 to {max}.','Las existencias deben ser de 1 a {max}.'],
@@ -280,7 +285,7 @@ const rows=[
 ['Sacar','Withdraw','Retirar'],
 ['Sair do emprego','Quit job','Dejar el empleo'],
 ['Seu banco agora guarda até {n}.','Your bank now holds up to {n}.','Tu banco ahora guarda hasta {n}.'],
-['Seu banco está cheio: ele guarda até {n}. O Cofre maior da loja aumenta esse limite.','Your bank is full: it holds up to {n}. The Bigger vault in the shop raises that limit.','Tu banco está lleno: guarda hasta {n}. La Caja fuerte mayor de la tienda aumenta ese límite.'],
+["Seu banco está cheio: ele guarda até {n}. Na loja, a Conta Black e o Cofre maior aumentam esse limite.","Your bank is full: it holds up to {n}. In the shop, the Black account and the Bigger vault raise that limit.","Tu banco está lleno: guarda hasta {n}. En la tienda, la Cuenta Black y la Caja fuerte mayor aumentan ese límite."],
 ['Seu cofre já está no tamanho máximo.','Your vault is already at its largest size.','Tu caja fuerte ya tiene el tamaño máximo.'],
 ['Seus mimos','Your mimos','Tus mimos'],
 ['Sua banca','Your stall','Tu puesto'],
@@ -345,7 +350,7 @@ const rows=[
 ['Empregos e roubo','Jobs and robbery','Empleos y robos'],
 ['Cada emprego paga um salário, e algumas profissões roubam quem deixa mimos fora do banco.','Each job pays a salary, and some professions steal from whoever leaves mimos outside the bank.','Cada empleo paga un salario, y algunas profesiones roban a quien deja mimos fuera del banco.'],
 ['Abre a loja de cargos temporários, poderes e itens dos mercadores.','Opens the shop with temporary roles, powers and merchant items.','Abre la tienda de roles temporales, poderes y objetos de mercaderes.'],
-['Mostra sua carteira e seu banco, com botões para depositar e sacar. Só a carteira pode ser roubada ou perder mimos na bomba.','Shows your wallet and bank, with buttons to deposit and withdraw. Only the wallet can be robbed or lose mimos to a bomb.','Muestra tu cartera y tu banco, con botones para depositar y retirar. Solo la cartera puede ser robada o perder mimos con una bomba.'],
+["Mostra sua carteira e seu banco, com botões para depositar e sacar. O banco guarda até 100.000, ou 500.000 com a Conta Black. Só a carteira pode ser roubada ou perder mimos na bomba.","Shows your wallet and bank, with buttons to deposit and withdraw. The bank holds up to 100,000, or 500,000 with the Black account. Only the wallet can be robbed or lose mimos to bombs.","Muestra tu cartera y tu banco, con botones para depositar y retirar. El banco guarda hasta 100.000, o 500.000 con la Cuenta Black. Solo la cartera puede ser robada o perder mimos con bombas."],
 ['Sorteia o prêmio do dia, de 200 a 5.800 mimos. Quanto maior, mais raro.','Draws the daily reward, from 200 to 5,800 mimos. The bigger, the rarer.','Sortea el premio del día, de 200 a 5.800 mimos. Cuanto mayor, más raro.'],
 ["Mostra os empregos e salários, os privilegiados, e deixa escolher uma vaga aberta.","Shows the jobs and salaries, the privileged ones, and lets you pick an open spot.","Muestra los empleos y salarios, los privilegiados, y deja elegir una vacante."],
 ['Aposta até 1.000 mimos no cara ou coroa. O lucro em apostas dá cargos que sobem o limite em todos os jogos: 50.000 para apostar até 5.000, 200.000 para 15.000 e 500.000 para 30.000.','Bets up to 1,000 mimos on a coin flip. Betting profit gives roles that raise the limit in every game: 50,000 to bet up to 5,000, 200,000 for 15,000 and 500,000 for 30,000.','Apuesta hasta 1.000 mimos a cara o cruz. La ganancia en apuestas da roles que suben el límite en todos los juegos: 50.000 para apostar hasta 5.000, 200.000 para 15.000 y 500.000 para 30.000.'],

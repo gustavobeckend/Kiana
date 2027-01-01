@@ -25,6 +25,7 @@ const POWER_TEXT={
   insurance:['seguro','Seguro de bomba','Nas próximas 3 bombas, você não perde mimos.'],
   refresh:['refresh','Refresh de missão','Troca suas três missões de hoje por outras. Use em /missoes, até 3 vezes por semana.'],
   vault:['cofre','Cofre maior','Seu banco guarda mais 5.000 para sempre.'],
+  black:['contablack','Conta Black','O limite do seu banco sobe de 100.000 para 500.000, para sempre.'],
   box:['caixa','Caixa surpresa','Pode vir mimos, um poder ou nada.']
 };
 const MISSION_TEXT={messages:['conversa','Mande {n} mensagens'],voice:['call','Fique {n} minutos em call com alguém'],daily:['calendario','Pegue o /daily'],deposit:['banco','Deposite mimos no banco'],rep:['estrela','Dê reputação a alguém com /rep'],bet:['aposta','Faça uma aposta']};
@@ -73,7 +74,7 @@ const commands=[
 // e troca os que mudaram de desenho: basta trocar o PNG. O arquivo de estado guarda qual desenho cada emoji tem.
 const ASSETS=path.join(__dirname,'..','assets','economy');
 const COIN={name:'mimo',fallback:'🎁'};
-const ICONS=['loja','bomba','xp','escudo','raio','pata','cofre','caixa','banco','conversa','call','calendario','estrela','missao','feito','emprego','mochila','banca','aposta','coracao','roubo','cartas','slots','roleta','luva','armadilha','relogio','seguro','refresh','bilhete','coroa','troca','diamante','bitcoin','voltar','avancar'];
+const ICONS=['loja','contablack','bomba','xp','escudo','raio','pata','cofre','caixa','banco','conversa','call','calendario','estrela','missao','feito','emprego','mochila','banca','aposta','coracao','roubo','cartas','slots','roleta','luva','armadilha','relogio','seguro','refresh','bilhete','coroa','troca','diamante','bitcoin','voltar','avancar'];
 let coinId=null;
 const iconIds=new Map();
 const EMOJI_STATE=path.join(__dirname,'..','data','emojis.json');
@@ -135,7 +136,7 @@ class EconomyUI{
     const {t,say,money}=this.tools(guildId),e=this.economy,w=e.account(guildId,member.id,member),cfg=e.config(guildId),profit=e.betProfit(guildId,member.id),next=RULES.bet.tiers[e.betTier(guildId,member)];
     return card(text('## '+coin()+' '+t('Seus mimos')),notice&&text(notice),line(),
       text('**'+t('Carteira')+'**\n'+money(w.cash)),
-      text('**'+t('Banco')+'**\n'+money(w.bank)+'\n-# '+say('Guarda até {n} e rende {rate}% ao dia.',{n:w.limit,rate:cfg.interest})),
+      text('**'+t('Banco')+'**'+(w.black?' · '+icon('contablack')+t('Conta Black'):'')+'\n'+money(w.bank)+'\n-# '+say('Guarda até {n} e rende {rate}% ao dia, sobre até {max}.',{n:w.limit,rate:cfg.interest,max:RULES.bank.yieldUpTo})),
       profit>0&&next&&text('-# '+say('Lucro em apostas: {n} de {goal}',{n:profit,goal:next.goal})),line(),
       row(button('deposit',t('Depositar'),3,{disabled:!w.cash}),button('depositall',t('Depositar tudo'),2,{disabled:!w.cash||w.bank>=w.limit}),button('withdraw',t('Sacar'),2,{disabled:!w.bank})),
       row(button('shop:roles:0',t('Loja')),button('missions',t('Missões')),button('bag',t('Inventário'))));
@@ -170,7 +171,7 @@ class EconomyUI{
   powerResult(guildId,r){
     const {t,say,money}=this.tools(guildId);
     if(r.id==='box')return icon('caixa')+(r.prize==='nothing'?t('A caixa estava vazia. Mais sorte na próxima!'):r.prize==='coins'?say('A caixa tinha {money}!',{money:money(r.coins)}):say('A caixa tinha {name}!',{name:'**'+this.powerName(t,r.power)+'**'}));
-    if(r.id==='vault')return icon('cofre')+say('Seu banco agora guarda até {n}.',{n:r.limit});
+    if(r.id==='vault'||r.id==='black')return icon(POWER_TEXT[r.id][0])+say('Seu banco agora guarda até {n}.',{n:r.limit});
     if(r.id==='refresh')return icon('refresh')+t('Refresh de missão guardado. Use em /missoes.');
     if(STORED_TEXT[r.id])return say('{name} guardado: {next}.',{name:'**'+this.powerName(t,r.id)+'**',next:this.storedText(guildId,r.id,POWERS[r.id].uses)});
     return say('{name} vale até {when}.',{name:'**'+this.powerName(t,r.id)+'**',when:when(r.until,'f')});
