@@ -53,7 +53,7 @@ const activity = new Activity(undefined,Date.now,{config:id=>store.get(id),isEna
   let coins=0;
   try{coins=economy.levelUp(event.guildId,event.userId,event.before.progress.level,event.after.progress.level);}catch(error){console.error('Falha nos mimos por nível:',error.message);}
   return announceLevel(client,store,{...event,coins:coins?'+'+coins+' '+coin():''},rewards);
-},boost:(guildId,userId)=>economy.hasPower(guildId,userId,'xp')?2:1});
+},boost:(guildId,userId)=>Math.max(economy.hasPower(guildId,userId,'xp')?2:1,1+economy.best(guildId,userId,'xp')/100)});
 store.migrateGlobal(activity);
 const rewards=new Rewards(store,activity);
 const leaderboards=new Leaderboards(client,store,activity);
