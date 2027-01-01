@@ -83,7 +83,8 @@ const POWERS={
   // As lojas das contas: shop é a conta que abre, 1 é a Gold. Itens da mesma family não somam, vale o melhor.
   // value: caixa, prêmio grande; agenda, bônus; daily e radar, multiplicador; renda, mimos por dia;
   // bomba e roubo, % a menos de perda; cofre, espaço no banco; xp, % a mais.
-  // Agenda e renda se pagam em 4 a 7 meses de uso diário.
+  // Os preços seguem o que se ganha por dia em cada conta: cerca de 15.000 na Platinum, 50.000 na Black e 100.000 na Infinite.
+  // Agenda e renda se pagam em menos de um ano de uso diário.
   luxo:{price:10000,shop:1,family:'caixa',value:60000,instant:true},
   agenda:{price:120000,shop:1,family:'agenda',value:2000,slots:1,forever:true},
   reforcado:{price:60000,shop:1,family:'daily',value:1.5,forever:true},
@@ -92,30 +93,30 @@ const POWERS={
   alarme:{price:40000,shop:1,family:'roubo',value:25,forever:true},
   cofregold:{price:60000,shop:1,family:'cofre',value:50000,forever:true},
   xpgold:{price:50000,shop:1,family:'xp',value:10,forever:true},
-  caixaplatinum:{price:30000,shop:2,family:'caixa',value:180000,instant:true},
-  agendaplatinum:{price:250000,shop:2,family:'agenda',value:4000,slots:2,forever:true},
-  diario:{price:200000,shop:2,family:'daily',value:2,forever:true},
-  renda:{price:200000,shop:2,family:'renda',value:1200,forever:true},
-  colete:{price:90000,shop:2,family:'bomba',value:50,forever:true},
-  cao:{price:150000,shop:2,family:'roubo',value:50,forever:true},
-  cofreplatinum:{price:200000,shop:2,family:'cofre',value:200000,forever:true},
-  xpplatinum:{price:150000,shop:2,family:'xp',value:25,forever:true},
-  caixablack:{price:100000,shop:3,family:'caixa',value:600000,instant:true},
-  agendablack:{price:450000,shop:3,family:'agenda',value:7000,slots:3,forever:true},
-  dailyblack:{price:400000,shop:3,family:'daily',value:3,forever:true},
-  fundo:{price:1000000,shop:3,family:'renda',value:5000,forever:true},
-  radar:{price:500000,shop:3,family:'radar',value:2,forever:true},
-  bunker:{price:300000,shop:3,family:'bomba',value:75,forever:true},
-  seguranca:{price:500000,shop:3,family:'roubo',value:75,forever:true},
-  cofreblack:{price:500000,shop:3,family:'cofre',value:500000,forever:true},
-  caixainfinite:{price:300000,shop:4,family:'caixa',value:1800000,instant:true},
-  agendainfinite:{price:800000,shop:4,family:'agenda',value:12000,slots:4,forever:true},
-  dailyinfinite:{price:700000,shop:4,family:'daily',value:4,forever:true},
-  holding:{price:2000000,shop:4,family:'renda',value:10000,forever:true},
-  satelite:{price:1500000,shop:4,family:'radar',value:3,forever:true},
-  seguro:{price:1000000,shop:4,family:'bomba',value:100,forever:true},
-  guardacostas:{price:1200000,shop:4,family:'roubo',value:90,forever:true},
-  cofreinfinite:{price:900000,shop:4,family:'cofre',value:1000000,forever:true},
+  caixaplatinum:{price:50000,shop:2,family:'caixa',value:300000,instant:true},
+  agendaplatinum:{price:500000,shop:2,family:'agenda',value:4000,slots:2,forever:true},
+  diario:{price:300000,shop:2,family:'daily',value:2,forever:true},
+  renda:{price:300000,shop:2,family:'renda',value:1200,forever:true},
+  colete:{price:200000,shop:2,family:'bomba',value:50,forever:true},
+  cao:{price:250000,shop:2,family:'roubo',value:50,forever:true},
+  cofreplatinum:{price:300000,shop:2,family:'cofre',value:200000,forever:true},
+  xpplatinum:{price:250000,shop:2,family:'xp',value:25,forever:true},
+  caixablack:{price:200000,shop:3,family:'caixa',value:1200000,instant:true},
+  agendablack:{price:1400000,shop:3,family:'agenda',value:7000,slots:3,forever:true},
+  dailyblack:{price:900000,shop:3,family:'daily',value:3,forever:true},
+  fundo:{price:1500000,shop:3,family:'renda',value:5000,forever:true},
+  radar:{price:1500000,shop:3,family:'radar',value:2,forever:true},
+  bunker:{price:1000000,shop:3,family:'bomba',value:75,forever:true},
+  seguranca:{price:1200000,shop:3,family:'roubo',value:75,forever:true},
+  cofreblack:{price:1000000,shop:3,family:'cofre',value:500000,forever:true},
+  caixainfinite:{price:500000,shop:4,family:'caixa',value:3000000,instant:true},
+  agendainfinite:{price:3000000,shop:4,family:'agenda',value:12000,slots:4,forever:true},
+  dailyinfinite:{price:1800000,shop:4,family:'daily',value:4,forever:true},
+  holding:{price:3500000,shop:4,family:'renda',value:10000,forever:true},
+  satelite:{price:4000000,shop:4,family:'radar',value:3,forever:true},
+  seguro:{price:3000000,shop:4,family:'bomba',value:100,forever:true},
+  guardacostas:{price:2500000,shop:4,family:'roubo',value:90,forever:true},
+  cofreinfinite:{price:2000000,shop:4,family:'cofre',value:1000000,forever:true},
   // Usáveis das lojas das contas, também em ordem de shop. O bilhete custa mais do que rende a mais, em média;
   // o resto tem limite por semana. passe, missões completadas; bilhete e turbo, multiplicador; blindagem, horas.
   passegold:{price:1000,shop:1,use:true,family:'passe',value:1,ms:null,week:2,hold:1},
@@ -123,21 +124,21 @@ const POWERS={
   turbogold:{price:600,shop:1,use:true,family:'turbo',value:2,ms:3*HOUR,week:3,hold:1},
   elixirgold:{price:2000,shop:1,use:true,family:'elixir',value:2,ms:4*HOUR,week:2,hold:1},
   blindagemgold:{price:2500,shop:1,use:true,family:'blindagem',value:24,ms:24*HOUR,week:1,hold:1},
-  passeplatinum:{price:1800,shop:2,use:true,family:'passe',value:2,ms:null,week:2,hold:1},
-  bilheteplatinum:{price:2300,shop:2,use:true,family:'bilhete',value:5,ms:null,hold:1},
-  turboplatinum:{price:1100,shop:2,use:true,family:'turbo',value:3,ms:3*HOUR,week:3,hold:1},
-  elixirplatinum:{price:4000,shop:2,use:true,family:'elixir',value:2.5,ms:6*HOUR,week:2,hold:1},
-  blindagemplatinum:{price:4000,shop:2,use:true,family:'blindagem',value:36,ms:36*HOUR,week:1,hold:1},
-  passeblack:{price:2600,shop:3,use:true,family:'passe',value:3,ms:null,week:2,hold:1},
-  bilheteblack:{price:4000,shop:3,use:true,family:'bilhete',value:8,ms:null,hold:1},
-  turboblack:{price:2200,shop:3,use:true,family:'turbo',value:5,ms:3*HOUR,week:3,hold:1},
-  elixirblack:{price:9000,shop:3,use:true,family:'elixir',value:3,ms:8*HOUR,week:2,hold:1},
-  blindagemblack:{price:6500,shop:3,use:true,family:'blindagem',value:48,ms:48*HOUR,week:1,hold:1},
-  passeinfinite:{price:4000,shop:4,use:true,family:'passe',value:5,ms:null,week:2,hold:1},
-  bilheteinfinite:{price:6200,shop:4,use:true,family:'bilhete',value:12,ms:null,hold:1},
-  turboinfinite:{price:3800,shop:4,use:true,family:'turbo',value:8,ms:3*HOUR,week:3,hold:1},
-  elixirinfinite:{price:20000,shop:4,use:true,family:'elixir',value:4,ms:12*HOUR,week:2,hold:1},
-  blindageminfinite:{price:10000,shop:4,use:true,family:'blindagem',value:72,ms:72*HOUR,week:1,hold:1},
+  passeplatinum:{price:3000,shop:2,use:true,family:'passe',value:2,ms:null,week:2,hold:1},
+  bilheteplatinum:{price:4000,shop:2,use:true,family:'bilhete',value:8,ms:null,hold:1},
+  turboplatinum:{price:2500,shop:2,use:true,family:'turbo',value:5,ms:3*HOUR,week:3,hold:1},
+  elixirplatinum:{price:8000,shop:2,use:true,family:'elixir',value:2.5,ms:6*HOUR,week:2,hold:1},
+  blindagemplatinum:{price:6000,shop:2,use:true,family:'blindagem',value:36,ms:36*HOUR,week:1,hold:1},
+  passeblack:{price:6000,shop:3,use:true,family:'passe',value:3,ms:null,week:2,hold:1},
+  bilheteblack:{price:8000,shop:3,use:true,family:'bilhete',value:15,ms:null,hold:1},
+  turboblack:{price:5500,shop:3,use:true,family:'turbo',value:10,ms:3*HOUR,week:3,hold:1},
+  elixirblack:{price:20000,shop:3,use:true,family:'elixir',value:3,ms:8*HOUR,week:2,hold:1},
+  blindagemblack:{price:10000,shop:3,use:true,family:'blindagem',value:48,ms:48*HOUR,week:1,hold:1},
+  passeinfinite:{price:12000,shop:4,use:true,family:'passe',value:5,ms:null,week:2,hold:1},
+  bilheteinfinite:{price:13500,shop:4,use:true,family:'bilhete',value:25,ms:null,hold:1},
+  turboinfinite:{price:12000,shop:4,use:true,family:'turbo',value:20,ms:3*HOUR,week:3,hold:1},
+  elixirinfinite:{price:50000,shop:4,use:true,family:'elixir',value:4,ms:12*HOUR,week:2,hold:1},
+  blindageminfinite:{price:20000,shop:4,use:true,family:'blindagem',value:72,ms:72*HOUR,week:1,hold:1},
   box:{price:350,instant:true}
 };
 // O nome de cada conta, que é também o da loja dela.
@@ -147,6 +148,8 @@ const ROULETTE={red:n=>colorOf(n)==='red',black:n=>colorOf(n)==='black',even:n=>
 const LEVEL_PRICES={bomb:300,xp:500,glove:800,overtime:900,box:300,black:50000};
 const ACCOUNT_PRICES={gold:25000,platinum:75000,black:250000,infinite:1000000};
 const LIFETIME_PRICES={seguro:50000,diario:60000};
+// Os primeiros preços das lojas Platinum, Black e Infinite.
+const SHOP_PRICES={caixaplatinum:30000,agendaplatinum:250000,diario:200000,renda:200000,colete:90000,cao:150000,cofreplatinum:200000,xpplatinum:150000,caixablack:100000,agendablack:450000,dailyblack:400000,fundo:1000000,radar:500000,bunker:300000,seguranca:500000,cofreblack:500000,caixainfinite:300000,agendainfinite:800000,dailyinfinite:700000,holding:2000000,satelite:1500000,seguro:1000000,guardacostas:1200000,cofreinfinite:900000,passeplatinum:1800,bilheteplatinum:2300,turboplatinum:1100,elixirplatinum:4000,blindagemplatinum:4000,passeblack:2600,bilheteblack:4000,turboblack:2200,elixirblack:9000,blindagemblack:6500,passeinfinite:4000,bilheteinfinite:6200,turboinfinite:3800,elixirinfinite:20000,blindageminfinite:10000};
 const OLD_PRICES={shield:400,box:250},OLD_ITEM_PRICES={glove:400,trap:300,overtime:500,insurance:400,refresh:200};
 // O Pé de coelho sai por um sorteio à parte: vale muito mais do que a caixa custa.
 const BOX_POWERS=['bomb','xp','shield'];
@@ -938,14 +941,14 @@ class Economy{
   // Tarefas de tempo
   // Quem salvou a página Economia guardou os preços da época. Cada reajuste corrige uma vez só; depois vale o que o administrador escolher.
   reprice(guildId){
-    const saved=this.store.get(guildId),eco=saved.economy;if(!eco||eco.luckRepriced&&eco.pricesRevised&&eco.itemsRepriced&&eco.dailyRepriced&&eco.refreshRepriced&&eco.levelsRepriced&&eco.accountsRepriced&&eco.lifetimeRepriced)return;
+    const saved=this.store.get(guildId),eco=saved.economy;if(!eco||eco.luckRepriced&&eco.pricesRevised&&eco.itemsRepriced&&eco.dailyRepriced&&eco.refreshRepriced&&eco.levelsRepriced&&eco.accountsRepriced&&eco.lifetimeRepriced&&eco.shopsRepriced)return;
     const powers=structuredClone(eco.powers||{});
     if(!eco.luckRepriced&&powers.luck)powers.luck.price=Math.max(powers.luck.price||0,POWERS.luck.price);
     if(!eco.dailyRepriced&&powers.daily)powers.daily.price=Math.max(powers.daily.price||0,POWERS.daily.price);
     for(const [id,price] of Object.entries({...!eco.pricesRevised&&OLD_PRICES,...!eco.itemsRepriced&&OLD_ITEM_PRICES,...!eco.levelsRepriced&&LEVEL_PRICES}))if(powers[id]?.price===price)powers[id].price=POWERS[id].price;
-    for(const [id,price] of Object.entries({...!eco.accountsRepriced&&ACCOUNT_PRICES,...!eco.lifetimeRepriced&&LIFETIME_PRICES}))if(powers[id]?.price===price)powers[id].price=POWERS[id].price;
+    for(const [id,price] of Object.entries({...!eco.accountsRepriced&&ACCOUNT_PRICES,...!eco.shopsRepriced&&SHOP_PRICES,...!eco.lifetimeRepriced&&LIFETIME_PRICES}))if(powers[id]?.price===price)powers[id].price=POWERS[id].price;
     if(!eco.refreshRepriced&&powers.refresh)powers.refresh.price=Math.max(powers.refresh.price||0,POWERS.refresh.price);
-    this.store.set(guildId,{...saved,economy:{...eco,powers,luckRepriced:true,pricesRevised:true,itemsRepriced:true,dailyRepriced:true,refreshRepriced:true,levelsRepriced:true,accountsRepriced:true,lifetimeRepriced:true}});
+    this.store.set(guildId,{...saved,economy:{...eco,powers,luckRepriced:true,pricesRevised:true,itemsRepriced:true,dailyRepriced:true,refreshRepriced:true,levelsRepriced:true,accountsRepriced:true,lifetimeRepriced:true,shopsRepriced:true}});
   }
   start(client){
     for(const id of client.guilds.cache.keys())this.reprice(id);
@@ -1006,7 +1009,7 @@ class Economy{
     const number=(value,min,max,what,whole=true)=>{if(typeof value!=='number'||!Number.isFinite(value)||whole&&!Number.isInteger(value)||value<min||value>max)throw Error(what+': use um número de '+min+' a '+max+'.');return value;};
     if(!b||typeof b.enabled!=='boolean'||!Array.isArray(b.jobs)||!b.powers||typeof b.powers!=='object')throw Error('Configuração inválida.');
     const merchantName=clean(b.merchantName,100);if(!merchantName)throw Error('Informe o nome do cargo de mercador.');
-    const old=this.config(guild.id),next={...old,luckRepriced:true,pricesRevised:true,itemsRepriced:true,dailyRepriced:true,refreshRepriced:true,levelsRepriced:true,accountsRepriced:true,lifetimeRepriced:true,enabled:b.enabled,merchantName,messageMax:number(b.messageMax,0,100,'Mimos por mensagem'),voice:number(b.voice,0,100,'Mimos por minuto em call'),interest:number(b.interest,0,5,'Rendimento do banco',false)};
+    const old=this.config(guild.id),next={...old,luckRepriced:true,pricesRevised:true,itemsRepriced:true,dailyRepriced:true,refreshRepriced:true,levelsRepriced:true,accountsRepriced:true,lifetimeRepriced:true,shopsRepriced:true,enabled:b.enabled,merchantName,messageMax:number(b.messageMax,0,100,'Mimos por mensagem'),voice:number(b.voice,0,100,'Mimos por minuto em call'),interest:number(b.interest,0,5,'Rendimento do banco',false)};
     if(b.jobs.length>25)throw Error('Máximo de 25 empregos.');
     next.jobs=b.jobs.map(job=>{
       const name=clean(job?.name,60),every=PAY[job?.pay];
