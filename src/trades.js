@@ -46,7 +46,7 @@ class Trades{
   }
   offerCoins(trade,user,amount){
     this.live(trade);
-    if(!Number.isSafeInteger(amount)||amount<0||amount>RULES.weekTransfer.sent)fail('Informe um valor inteiro de 0 a {max}.',{max:RULES.weekTransfer.sent});
+    if(!Number.isSafeInteger(amount)||amount<0||amount>RULES.weekTransfer.sent.at(-1))fail('Informe um valor inteiro de 0 a {max}.',{max:RULES.weekTransfer.sent.at(-1)});
     const {cash}=this.economy.wallet(trade.guild,user);if(amount>cash)fail('Você só tem {n} na carteira.',{n:cash});
     this.side(trade,user).coins=amount;this.touch(trade);
   }

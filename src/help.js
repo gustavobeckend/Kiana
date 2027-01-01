@@ -8,6 +8,7 @@ const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
     ['Contas do banco e itens premium','O banco guarda até 100.000 de todo mundo, e as contas Gold, Platinum, Black e Infinite levam até 5.000.000. Cada conta rende mais e abre a própria loja na aba Premium, com 8 itens e 5 usáveis.',['banco','loja']],
+    ['Mais ganhos em cada conta','O prêmio do /daily, a aposta máxima e o quanto dá para mandar por semana sobem com a conta do banco. Carteiras cheias também perdem mais em roubos, até 30.000.',['daily','apostar','pay']],
     ['Loterias das contas','Além da normal, cada conta do banco abre uma loteria: Gold, Platinum, Black e Infinite, com prêmios de 100.000 a 2.000.000. O sorteio é no domingo.',['loteria']],
     ['Comandos com k.','Todo comando também funciona por mensagem, com k. no lugar da barra: k.daily, k.perfil ou k.pay @membro 50. A resposta aparece no canal, para todos.',['daily','profile','pay']],
     ['Marcações com chaves nos textos','No site, digite { nos textos do embed e da Entrada e Saída para marcar pessoas, cargos e canais, ou pôr o nome do servidor, a data e mais.',['embed']],
@@ -15,7 +16,7 @@ const categories=[
     ['Empregos privilegiados','Se um administrador ligar, uma missão rara, épica ou lendária pode dar um dos nove empregos que pagam acima do limite. Cada um tem duas vagas.',['missoes','emprego','demitir']],
     ['Loteria e itens novos','Compre bilhetes para o sorteio de domingo. Na loja: Luva de ladrão, Armadilha, Hora extra, Seguro de bomba e Refresh de missão.',['loteria','loja']],
     ['21, caça-níquel e roleta','Jogue 21 contra a Kiana, sozinho ou com até 5 pessoas, gire o caça-níquel ou aposte na roleta.',['21','slots','roleta']],
-    ['Cargos de apostador','Lucre em apostas para virar Apostador, Apostador Experiente e Grande Apostador, e apostar até 30.000.',['apostar','21','slots','roleta']],
+    ['Cargos de apostador','Lucre em apostas para virar Apostador, Apostador Experiente e Grande Apostador, e apostar até 30.000, ou mais com uma conta do banco.',['apostar','21','slots','roleta']],
     ['Mimos, banco e loja','Ganhe mimos conversando, em call, subindo de nível e nas missões do dia. Guarde no banco ou gaste em cargos, poderes e itens.',['loja','banco','daily','missoes']]
   ]},
   {name:'Bombas',items:[
@@ -53,13 +54,13 @@ const categories=[
   {name:'Economia',items:[
     ['loja','Abre a loja de cargos temporários, poderes e itens dos mercadores. Na aba Premium, cada conta do banco abre a própria loja.','loja','tienda','shop'],
     ['banco','Mostra sua carteira e seu banco, com botões para depositar e sacar. O banco guarda até 100.000, e as contas da loja levam até 5.000.000. Só a carteira pode ser roubada ou perder mimos na bomba.','banco','banco','bank'],
-    ['daily','Sorteia o prêmio do dia, de 200 a 5.800 mimos. Quanto maior, mais raro.','daily','daily','daily'],
+    ['daily','Sorteia o prêmio do dia, de 200 a 5.800 mimos. Quanto maior, mais raro. As contas do banco multiplicam: Gold 2, Platinum 4, Black 6 e Infinite 10.','daily','daily','daily'],
     ['missoes','Mostra as três missões do dia, o seu progresso e a missão rara, épica ou lendária. É onde você usa o Refresh de missão.','missoes','misiones','missions'],
     ['emprego','Mostra os empregos e salários, os privilegiados, e deixa escolher uma vaga aberta.','emprego','empleo','job'],
-    ['pay','Manda mimos para outro membro. Por semana, cada pessoa manda até 100.000 e recebe até 150.000, contando trocas e compras de mercadores.','pay','pay','pay','pay'],
+    ['pay','Manda mimos para outro membro. Por semana, cada pessoa manda até 100.000 e recebe até 150.000, contando trocas e compras de mercadores. Os limites sobem com a conta do banco, até 500.000 e 750.000.','pay','pay','pay','pay'],
     ['trocar','Troca itens guardados, mimos ou uma missão rara com outro membro. Só vale quando os dois confirmam.','trocar','intercambiar','trade','member'],
     ['demitir','Pede demissão de um emprego seu, com confirmação. Quem sai de um privilegiado volta a receber missões raras, épicas e lendárias.','demitir','renunciar','resign'],
-    ['apostar','Aposta até 1.000 mimos no cara ou coroa. O lucro em apostas dá cargos que sobem o limite em todos os jogos: 50.000 para apostar até 5.000, 200.000 para 15.000 e 500.000 para 30.000.','apostar','apostar','bet','bet'],
+    ['apostar','Aposta até 1.000 mimos no cara ou coroa. O lucro em apostas dá cargos que sobem o limite em todos os jogos: 50.000 para apostar até 5.000, 200.000 para 15.000 e 500.000 para 30.000. As contas do banco multiplicam o limite, até 5 vezes na Infinite.','apostar','apostar','bet','bet'],
     ['21','Abre uma mesa de 21. A Kiana sempre joga e põe a mesma aposta. Com até 5 pessoas, a melhor mão leva tudo. As cartas aparecem só para você.','21','21','21','stake'],
     ['slots','Gira o caça-níquel. Dois iguais pagam 1,5 vez a aposta, três pagam 8, e três Mimos pagam 20.','slots','slots','slots','stake'],
     ['roleta','Aposta na roleta. Cor, par ou ímpar e metade pagam 2 vezes a aposta; acertar o número paga 36.','roleta','ruleta','roulette','wheel'],
