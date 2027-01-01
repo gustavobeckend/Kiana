@@ -656,19 +656,42 @@ test('loteria: bilhetes, sorteio de domingo, divisão, acúmulo e anúncio',asyn
   const sent=[],client={guilds:{cache:new Collection([['1',guild]])}},ui=new EconomyUI(eco,store),list=['a','b','c'].map(id=>member(id)),[a,b,c]=list;guild.channels.cache.set('ch',{send:async p=>{sent.push(p);}});for(const m of list)give(m.id,5000);
   const view=()=>eco.lottery('1','a'),at=new Date(view().drawAt);assert.equal(at.getUTCDay(),0);assert.equal(at.getUTCHours(),23);assert.ok(view().drawAt>now&&view().drawAt<=now+7*DAY);
   for(const bad of [[1,2,3,4],[1,2,3,4,4],[1,2,3,4,31],[0,1,2,3,4],[1,2,3,4,NaN]])refuses(()=>eco.buyTicket('1','a',bad,'ch',a),/5 números/);
-  eco.buyTicket('1','a',[5,4,3,2,1],'ch',a);eco.buyTicket('1','b',[1,2,3,4,9],'ch',b);eco.buyTicket('1','c',[1,2,3,8,9],'ch',c);eco.buyTicket('1','c',[1,2,3,10,11],'ch',c);assert.equal(view().pot,5400);assert.equal(cash('c'),4800);assert.equal(eco.drawLottery('1'),null);
+  eco.buyTicket('1','a',[5,4,3,2,1],'ch',a);eco.buyTicket('1','b',[1,2,3,4,9],'ch',b);eco.buyTicket('1','c',[1,2,3,8,9],'ch',c);eco.buyTicket('1','c',[1,2,3,10,11],'ch',c);assert.equal(view().pot,20400);assert.equal(cash('c'),4800);assert.equal(eco.drawLottery('1'),null);
   // Sai de 1 a 5: um acerta tudo, um acerta quatro e dois bilhetes acertam três.
   now=view().drawAt;refuses(()=>eco.buyTicket('1','a',[1,2,3,4,5],'ch',a),/acontecendo/);rolls=[0,0,0,0,0];await eco.sweep(client);
-  assert.deepEqual(list.map(m=>cash(m.id)),[4900+5400-540-1620,4900+1620,4800+540]);assert.equal(view().pot,5000);assert.equal(view().tickets.length,0);assert.ok(view().drawAt>now);
+  assert.deepEqual(list.map(m=>cash(m.id)),[4900+20400-2040-6120,4900+6120,4800+2040]);assert.equal(view().pot,20000);assert.equal(view().tickets.length,0);assert.ok(view().drawAt>now);
   assert.equal(sent.length,1);assert.match(validate(sent[0].components),/acertou 5[^]*acertou 4[^]*acertou 3[^]*prêmio principal/);assert.deepEqual(sent[0].allowedMentions,{parse:[],users:['a','b','c']});assert.match(validate(ui.lottery('1',a)),/Você ganhou/);
   // Ninguém acerta: acumula. Semana sem bilhete: nada acontece.
-  eco.buyTicket('1','a',[11,12,13,14,15],'ch',a);now=view().drawAt;rolls=[0,0,0,0,0];await eco.sweep(client);assert.equal(view().pot,5100);assert.match(validate(sent[1].components),/Ninguém ganhou[^]*acumulou/);
-  now+=8*DAY;await eco.sweep(client);assert.equal(sent.length,2);assert.equal(view().pot,5100);assert.ok(view().drawAt>now);
+  eco.buyTicket('1','a',[11,12,13,14,15],'ch',a);now=view().drawAt;rolls=[0,0,0,0,0];await eco.sweep(client);assert.equal(view().pot,20100);assert.match(validate(sent[1].components),/Ninguém ganhou[^]*Próximo prêmio/);
+  now+=8*DAY;await eco.sweep(client);assert.equal(sent.length,2);assert.equal(view().pot,20100);assert.ok(view().drawAt>now);
   for(let n=0;n<10;n++)eco.buyTicket('1','b',null,'ch',b);refuses(()=>eco.buyTicket('1','b',null,'ch',b),/10 bilhetes/);assert.equal(new Set(eco.pickNumbers()).size,5);validate(ui.lottery('1',b));
   // Pelos botões.
   const press=async(customId,extra={})=>{const x=interaction('button',a,{customId,channelId:'ch',...extra});await ui.handle(x.i);return x.sent;};
   const type=async value=>{const x=interaction('modal',a,{customId:'eco:ticket',channelId:'ch',fields:{getTextInputValue:()=>value}});await ui.handle(x.i);return x.sent;};assert.equal((await press('eco:ticket'))[0][0],'modal');assert.match(validate((await type('1 2 3'))[0][1].components),/5 números/);
   assert.match(validate((await type('7, 5 6-30 8'))[0][1].components),/Bilhete comprado: `05` `06` `07` `08` `30`/);const opened=await press('eco:lottery');assert.equal(opened[0][0],'reply');assert.equal(opened[0][1].flags&64,64);
+});
+test('loterias das contas: acesso, prêmios separados e um anúncio só',async()=>{
+  const L=RULES.lottery,sent=[],send=name=>({send:async p=>{sent.push([name,p]);}}),client={guilds:{cache:new Collection([['1',guild]])}},ui=new EconomyUI(eco,store),a=member('a'),b=member('b');
+  guild.channels.cache.set('ch',send('ch'));guild.channels.cache.set('x',send('x'));
+  const own=(id,account)=>{give(id,200000);eco.tx(()=>{const w=eco.wallet('1',id);w.account=account;eco.save(w);});};own('a',4);own('b',1);
+  // Quem compra os 10 sozinho recebe na média menos do que paga, em todas.
+  const choose=(n,k)=>k?n*choose(n-1,k-1)/k:1,hit=h=>choose(5,h)*choose(25,5-h)/choose(30,5);
+  for(const {price,seed} of L.levels)assert.ok(10*(hit(3)*L.shares[3]/100+hit(4)*L.shares[4]/100+hit(5))*(seed+10*price)<10*price*.6);
+  refuses(()=>eco.buyTicket('1','b',null,'ch',b,2),/Conta Platinum/);assert.match(validate(ui.lottery('1',b,2)),/abre com a Conta/);assert.match(validate(ui.lottery('1',b)),/Loteria Gold/);assert.match(validate(ui.lottery('1',a)),/Loteria Infinite/);
+  // Sai de 1 a 5 em cada uma. O bilhete e o prêmio de uma não mexem na outra.
+  for(let n=0;n<5;n++)eco.buyTicket('1','a',n===4?[1,2,3,4,5]:[11,12,13,14,15],'ch',a,n);eco.buyTicket('1','b',[1,2,3,8,9],'x',b,1);
+  assert.deepEqual(L.levels.map((_,n)=>eco.lottery('1','a',n).pot),[20100,101000,301500,1005000,2010000]);assert.equal(cash('a'),200000-17100);assert.equal(eco.lottery('1','b',0).tickets.length,0);
+  now=eco.lottery('1','a').drawAt;rolls=Array(25).fill(0);await eco.sweep(client);assert.equal(sent.length,1);assert.equal(sent[0][0],'x');
+  assert.match(validate(sent[0][1].components),/Loteria Normal[^]*Loteria Gold[^]*<@b> acertou 3[^]*Loteria Platinum[^]*Loteria Black[^]*Loteria Infinite[^]*<@a> acertou 5/);assert.deepEqual(sent[0][1].allowedMentions.users,['b','a']);
+  assert.equal(cash('b'),199500+10100);assert.equal(cash('a'),182900+2010000);assert.deepEqual(L.levels.map((_,n)=>eco.lottery('1','a',n).pot),[20100,90900,301500,1005000,2000000]);
+  const x=interaction('button',a,{customId:'eco:quick:3',channelId:'ch'});await ui.handle(x.i);assert.match(validate(x.sent[0][1].components),/Loteria Black[^]*Bilhete comprado/);assert.equal(eco.lottery('1','a',3).tickets.length,1);
+});
+test('loteria antiga: vira a normal, com os bilhetes e o prêmio guardados',()=>{
+  const file=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'loteria-')),'e.sqlite'),{DatabaseSync}=require('node:sqlite'),old=new DatabaseSync(file);
+  old.exec(`CREATE TABLE lottery(guild TEXT PRIMARY KEY,pot INTEGER NOT NULL,draw_at INTEGER NOT NULL,channel TEXT,last TEXT);
+    CREATE TABLE ticket(id INTEGER PRIMARY KEY AUTOINCREMENT,guild TEXT NOT NULL,user TEXT NOT NULL,numbers TEXT NOT NULL);
+    INSERT INTO lottery VALUES('1',5300,${now+DAY},'ch',NULL),('2',48000,${now+DAY},'ch',NULL);INSERT INTO ticket(guild,user,numbers) VALUES('1','a','[1,2,3,4,5]');`);old.close();
+  for(let n=0;n<2;n++){const e=new Economy(store,file,{clock:()=>now});assert.equal(e.lottery('1','a').pot,20000);assert.deepEqual(e.lottery('1','a').tickets,[[1,2,3,4,5]]);assert.equal(e.lottery('1','a').drawAt,now+DAY);assert.equal(e.lottery('2','a').pot,48000);e.close();}
 });
 test('21: pontos, ás, e 21 de primeira',()=>{
   const {points,natural,strength,deck}=require('../src/cards');

@@ -8,6 +8,7 @@ const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
     ['Contas do banco e itens premium','O banco guarda até 100.000 de todo mundo, e as contas Gold, Platinum, Black e Infinite levam até 5.000.000. Cada conta rende mais e abre a própria loja na aba Premium, com 8 itens e 5 usáveis.',['banco','loja']],
+    ['Loterias das contas','Além da normal, cada conta do banco abre uma loteria: Gold, Platinum, Black e Infinite, com prêmios de 100.000 a 2.000.000. O sorteio é no domingo.',['loteria']],
     ['Comandos com k.','Todo comando também funciona por mensagem, com k. no lugar da barra: k.daily, k.perfil ou k.pay @membro 50. A resposta aparece no canal, para todos.',['daily','profile','pay']],
     ['Marcações com chaves nos textos','No site, digite { nos textos do embed e da Entrada e Saída para marcar pessoas, cargos e canais, ou pôr o nome do servidor, a data e mais.',['embed']],
     ['Trocas entre membros','Troca itens guardados, mimos ou uma missão rara com outro membro. Só vale quando os dois confirmam.',['trocar']],
@@ -62,7 +63,7 @@ const categories=[
     ['21','Abre uma mesa de 21. A Kiana sempre joga e põe a mesma aposta. Com até 5 pessoas, a melhor mão leva tudo. As cartas aparecem só para você.','21','21','21','stake'],
     ['slots','Gira o caça-níquel. Dois iguais pagam 1,5 vez a aposta, três pagam 8, e três Mimos pagam 20.','slots','slots','slots','stake'],
     ['roleta','Aposta na roleta. Cor, par ou ímpar e metade pagam 2 vezes a aposta; acertar o número paga 36.','roleta','ruleta','roulette','wheel'],
-    ['loteria','Abre a loteria da semana. Escolha 5 números de 1 a 30 por 100 mimos: com 5 acertos leva o prêmio acumulado, com 4 ou 3 leva uma parte.','loteria','loteria','lottery'],
+    ['loteria','Abre a loteria da semana. Escolha 5 números de 1 a 30: com 5 acertos leva o prêmio acumulado, com 4 ou 3 leva uma parte. Cada conta do banco abre outra loteria, com prêmio maior.','loteria','loteria','lottery'],
     ['roubar','Tenta roubar quem deixou mimos fora do banco. Se falhar, paga multa. Só para profissões que roubam.','roubar','robar','rob','member'],
     ['inventario','Mostra seus poderes ativos e os itens que você comprou.','inventario','inventario','inventory'],
     ['vender','Coloca à venda um item criado por você ou um cargo seu. Sem opções, mostra o que você vende.','vender','vender','sell','sell']

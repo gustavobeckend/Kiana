@@ -39,7 +39,9 @@ const RULES={
   roulette:{number:36,even:2},
   // Semanal, domingo às 20h de Brasília. O prêmio é o que foi pago nos bilhetes, mais o valor inicial. shares: % para quem acerta 3 e 4;
   // quem acerta os 5 leva o resto, e sem ganhador ele acumula.
-  lottery:{price:100,pick:5,from:30,maxTickets:10,seed:5000,shares:{3:10,4:30}},
+  // levels: a normal e a de cada conta do banco, na ordem. Cada uma tem o próprio prêmio. O valor inicial são 200 bilhetes: assim, quem
+  // compra os 10 sozinho recebe de volta, na média, cerca de metade do que pagou.
+  lottery:{pick:5,from:30,maxTickets:10,shares:{3:10,4:30},levels:[{price:100,seed:20000},{price:500,seed:100000},{price:1500,seed:300000},{price:5000,seed:1000000},{price:10000,seed:2000000}]},
   rob:{chance:50,gloveChance:95,gloveCap:2000,trapFine:3,min:10,max:25,cap:1000,victimMin:50,cooldown:HOUR,protection:3*HOUR,finePercent:10,fineMin:50,fineMax:500},
   // Quem some do servidor deixa de acumular salário depois de 7 dias.
   // capPerDay: soma de todos os empregos da pessoa. max: o maior salário que o site aceita em cada forma de pagar.
@@ -210,10 +212,17 @@ class Economy{
       CREATE TABLE IF NOT EXISTS gambler(guild TEXT NOT NULL,user TEXT NOT NULL,profit INTEGER NOT NULL,granted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(guild,user));
       CREATE TABLE IF NOT EXISTS charge(guild TEXT NOT NULL,user TEXT NOT NULL,power TEXT NOT NULL,left INTEGER NOT NULL,PRIMARY KEY(guild,user,power));
       CREATE TABLE IF NOT EXISTS weekly(guild TEXT NOT NULL,user TEXT NOT NULL,action TEXT NOT NULL,week INTEGER NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(guild,user,action,week));
-      CREATE TABLE IF NOT EXISTS lottery(guild TEXT PRIMARY KEY,pot INTEGER NOT NULL,draw_at INTEGER NOT NULL,channel TEXT,last TEXT);
-      CREATE TABLE IF NOT EXISTS ticket(id INTEGER PRIMARY KEY AUTOINCREMENT,guild TEXT NOT NULL,user TEXT NOT NULL,numbers TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS lottery(guild TEXT NOT NULL,level INTEGER NOT NULL,pot INTEGER NOT NULL,draw_at INTEGER NOT NULL,channel TEXT,last TEXT,PRIMARY KEY(guild,level));
+      CREATE TABLE IF NOT EXISTS ticket(id INTEGER PRIMARY KEY AUTOINCREMENT,guild TEXT NOT NULL,user TEXT NOT NULL,numbers TEXT NOT NULL,level INTEGER NOT NULL DEFAULT 0);
       CREATE INDEX IF NOT EXISTS ticket_guild ON ticket(guild,user);
     `);
+    // Antes havia uma loteria só: ela vira a normal, com os bilhetes já comprados, e o prêmio sobe para o novo valor inicial se estava abaixo.
+    if(!this.db.prepare('PRAGMA table_info(ticket)').all().some(c=>c.name==='level'))this.tx(()=>this.db.exec(`
+      ALTER TABLE ticket ADD COLUMN level INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE lottery RENAME TO lottery_old;
+      CREATE TABLE lottery(guild TEXT NOT NULL,level INTEGER NOT NULL,pot INTEGER NOT NULL,draw_at INTEGER NOT NULL,channel TEXT,last TEXT,PRIMARY KEY(guild,level));
+      INSERT INTO lottery SELECT guild,0,MAX(pot,${RULES.lottery.levels[0].seed}),draw_at,channel,last FROM lottery_old;
+      DROP TABLE lottery_old;`));
     // Quanto foi pago pelo item, para sugerir um preço nas trocas.
     if(!this.db.prepare('PRAGMA table_info(inventory)').all().some(c=>c.name==='price'))this.db.exec('ALTER TABLE inventory ADD COLUMN price INTEGER');
     const columns=this.db.prepare('PRAGMA table_info(wallet)').all().map(c=>c.name);
@@ -752,39 +761,40 @@ class Economy{
   }
 
   // Loteria
-  lotteryRow(guild){
-    const now=this.clock(),row=this.sql('SELECT * FROM lottery WHERE guild=?').get(guild)||{guild,pot:RULES.lottery.seed,draw_at:nextDraw(now),channel:null,last:null};
+  lotteryRow(guild,level){
+    const now=this.clock(),row=this.sql('SELECT * FROM lottery WHERE guild=? AND level=?').get(guild,level)||{guild,level,pot:RULES.lottery.levels[level].seed,draw_at:nextDraw(now),channel:null,last:null};
     // Semana sem bilhete não tem sorteio: só passa para a próxima.
-    if(row.draw_at<=now&&!this.sql('SELECT 1 FROM ticket WHERE guild=?').get(guild))row.draw_at=nextDraw(now);
+    if(row.draw_at<=now&&!this.sql('SELECT 1 FROM ticket WHERE guild=? AND level=?').get(guild,level))row.draw_at=nextDraw(now);
     return row;
   }
-  lottery(guild,user){
-    const row=this.lotteryRow(guild);
-    return {pot:row.pot,drawAt:row.draw_at,last:row.last?JSON.parse(row.last):null,tickets:this.sql('SELECT numbers FROM ticket WHERE guild=? AND user=? ORDER BY id').all(guild,user).map(t=>JSON.parse(t.numbers))};
+  lottery(guild,user,level=0){
+    const row=this.lotteryRow(guild,level);
+    return {pot:row.pot,drawAt:row.draw_at,last:row.last?JSON.parse(row.last):null,tickets:this.sql('SELECT numbers FROM ticket WHERE guild=? AND user=? AND level=? ORDER BY id').all(guild,user,level).map(t=>JSON.parse(t.numbers))};
   }
   pickNumbers(){
     const {pick,from}=RULES.lottery,left=Array.from({length:from},(_,n)=>n+1);
     return Array.from({length:pick},()=>left.splice(this.random(left.length),1)[0]).sort((a,b)=>a-b);
   }
   // numbers null: a Kiana escolhe. O resultado sai no canal do último bilhete vendido.
-  buyTicket(guild,user,numbers,channel,member){
-    const L=RULES.lottery,picked=numbers?[...new Set(numbers)].sort((a,b)=>a-b):this.pickNumbers();
+  buyTicket(guild,user,numbers,channel,member,level=0){
+    const L=RULES.lottery,{price}=L.levels[level],picked=numbers?[...new Set(numbers)].sort((a,b)=>a-b):this.pickNumbers();
     if(picked.length!==L.pick||picked.some(n=>!Number.isInteger(n)||n<1||n>L.from))fail('Escolha {n} números de 1 a {max}.',{n:L.pick,max:L.from});
     return this.tx(()=>{
-      const w=this.open(guild,user,member),row=this.lotteryRow(guild);
+      const w=this.open(guild,user,member),row=this.lotteryRow(guild,level);
+      if(level&&!this.shopOpen(w,level))fail('Esta loteria abre com a Conta {name}.',{name:SHOPS[this.shopNeeds(guild,level)-1]});
       if(row.draw_at<=this.clock())fail('O sorteio está acontecendo agora. Tente de novo em um minuto.');
-      if(this.sql('SELECT count(*) n FROM ticket WHERE guild=? AND user=?').get(guild,user).n>=L.maxTickets)fail('Você já tem {max} bilhetes para este sorteio.',{max:L.maxTickets});
-      this.debit(w,L.price);this.save(w);
-      this.sql('INSERT INTO ticket(guild,user,numbers) VALUES(?,?,?)').run(guild,user,JSON.stringify(picked));
-      this.sql('INSERT INTO lottery VALUES(?,?,?,?,?) ON CONFLICT(guild) DO UPDATE SET pot=excluded.pot,draw_at=excluded.draw_at,channel=excluded.channel').run(guild,row.pot+L.price,row.draw_at,channel,row.last);
+      if(this.sql('SELECT count(*) n FROM ticket WHERE guild=? AND user=? AND level=?').get(guild,user,level).n>=L.maxTickets)fail('Você já tem {max} bilhetes para este sorteio.',{max:L.maxTickets});
+      this.debit(w,price);this.save(w);
+      this.sql('INSERT INTO ticket(guild,user,numbers,level) VALUES(?,?,?,?)').run(guild,user,JSON.stringify(picked),level);
+      this.sql('INSERT INTO lottery VALUES(?,?,?,?,?,?) ON CONFLICT(guild,level) DO UPDATE SET pot=excluded.pot,draw_at=excluded.draw_at,channel=excluded.channel').run(guild,level,row.pot+price,row.draw_at,channel,row.last);
       return picked;
     });
   }
   // Devolve o resultado, ou null se ainda não é hora ou ninguém comprou.
-  drawLottery(guild){
+  drawLottery(guild,level=0){
     const L=RULES.lottery;
     return this.tx(()=>{
-      const row=this.lotteryRow(guild),tickets=this.sql('SELECT user,numbers FROM ticket WHERE guild=?').all(guild);
+      const row=this.lotteryRow(guild,level),tickets=this.sql('SELECT id,user,numbers FROM ticket WHERE guild=? AND level=? ORDER BY id').all(guild,level);
       if(row.draw_at>this.clock()||!tickets.length)return null;
       const numbers=this.pickNumbers(),groups=new Map();
       for(const t of tickets){const hits=JSON.parse(t.numbers).filter(n=>numbers.includes(n)).length;groups.set(hits,[...groups.get(hits)||[],t.user]);}
@@ -797,10 +807,10 @@ class Economy{
       for(const [hits,percent] of Object.entries(L.shares))share(Number(hits),Math.floor(row.pot*percent/100));
       share(L.pick,row.pot-paid);
       for(const {user,prize} of winners.values()){const w=this.open(guild,user);w.cash+=prize;this.save(w);}
-      const jackpot=groups.has(L.pick),result={numbers,pot:row.pot,jackpot,next:jackpot?L.seed:row.pot-paid,winners:[...winners.values()].sort((a,b)=>b.prize-a.prize)};
-      this.sql('DELETE FROM ticket WHERE guild=?').run(guild);
-      this.sql('UPDATE lottery SET pot=?,draw_at=?,last=? WHERE guild=?').run(result.next,nextDraw(this.clock()),JSON.stringify(result),guild);
-      return {...result,channel:row.channel};
+      const jackpot=groups.has(L.pick),result={numbers,pot:row.pot,jackpot,next:jackpot?L.levels[level].seed:row.pot-paid,winners:[...winners.values()].sort((a,b)=>b.prize-a.prize)};
+      this.sql('DELETE FROM ticket WHERE guild=? AND level=?').run(guild,level);
+      this.sql('UPDATE lottery SET pot=?,draw_at=?,last=? WHERE guild=? AND level=?').run(result.next,nextDraw(this.clock()),JSON.stringify(result),guild,level);
+      return {...result,level,channel:row.channel,lastTicket:tickets.at(-1).id};
     });
   }
 
@@ -969,10 +979,13 @@ class Economy{
       for(const map of [this.lastEarn,this.lastMission,this.lastBet])for(const [key,at] of map)if(now-at>=RULES.messageCooldown)map.delete(key);
       // A Hora extra só sai depois que o salário dela é pago, em salary().
       this.sql("DELETE FROM power WHERE until<=? AND power<>'overtime'").run(now);
-      for(const row of this.sql('SELECT guild FROM lottery WHERE draw_at<=?').all(now)){
+      // As loterias do servidor saem juntas, numa mensagem só.
+      const draws=new Map();
+      for(const row of this.sql('SELECT guild,level FROM lottery WHERE draw_at<=? ORDER BY level').all(now)){
         const guild=client.guilds.cache.get(row.guild);if(!guild||guild.available===false||!this.enabled(row.guild))continue;
-        try{const result=this.drawLottery(row.guild);if(result)await this.onDraw?.(guild,result);}catch(error){console.error('Falha no sorteio da loteria:',error.message);}
+        try{const result=this.drawLottery(row.guild,row.level);if(result)draws.set(guild,[...draws.get(guild)||[],result]);}catch(error){console.error('Falha no sorteio da loteria:',error.message);}
       }
+      for(const [guild,results] of draws)try{await this.onDraw?.(guild,results);}catch(error){console.error('Falha ao anunciar a loteria:',error.message);}
       await this.special.sweep(client);
       this.sql('DELETE FROM mission WHERE day<?').run(dayOf(now)-1);
       this.sql('DELETE FROM weekly WHERE week<?').run(weekOf(now));

@@ -342,27 +342,37 @@ class EconomyUI{
     return n>1?say('próximas {n} bombas',{n}):t(STORED_TEXT[power]);
   }
   numbers(list){return list.map(n=>'`'+String(n).padStart(2,'0')+'`').join(' ');}
-  lottery(guildId,member,notice){
-    const {t,say,money}=this.tools(guildId),L=RULES.lottery,w=this.economy.account(guildId,member.id,member),{pot,drawAt,last,tickets}=this.economy.lottery(guildId,member.id),off=w.cash<L.price||tickets.length>=L.maxTickets;
+  lotteryName(t,level){return t('Loteria {name}').replace('{name}',level?SHOPS[level-1]:t('Normal'));}
+  // Sem escolher, abre a maior loteria que a conta da pessoa alcança.
+  lottery(guildId,member,level,notice){
+    const {t,n,say,money}=this.tools(guildId),L=RULES.lottery,e=this.economy,w=e.account(guildId,member.id,member),open=x=>!x||e.shopOpen(w,x),levels=L.levels.map((_,x)=>x);
+    if(!L.levels[level])level=levels.filter(open).at(-1);
+    const {price}=L.levels[level],{pot,drawAt,last,tickets}=e.lottery(guildId,member.id,level),locked=!open(level),off=locked||w.cash<price||tickets.length>=L.maxTickets;
     const mine=last?.winners.find(x=>x.user===member.id);
-    return card(text('## '+icon('bilhete')+t('Loteria')),notice&&text(notice),text(say('Prêmio acumulado: {money}',{money:money(pot)})+'\n-# '+say('Sorteio {when}.',{when:when(drawAt)})),line(),
+    return card(text('## '+icon('bilhete')+this.lotteryName(t,level)),notice&&text(notice),text(say('Prêmio acumulado: {money}',{money:money(pot)})+'\n-# '+say('Sorteio {when}.',{when:when(drawAt)})+(locked?'\n'+say('Esta loteria abre com a Conta {name}.',{name:'**'+SHOPS[e.shopNeeds(guildId,level)-1]+'**'}):'')),line(),
       text(say('Acerte os {all} números e leve tudo. Com 4, divide {four}% do prêmio; com 3, divide {three}%.',{all:L.pick,four:L.shares[4],three:L.shares[3]})),
       text('**'+t('Seus bilhetes')+':** '+tickets.length+' / '+L.maxTickets+(tickets.length?'\n'+tickets.map(x=>this.numbers(x)).join('\n'):'')),
       last&&text('**'+t('Último sorteio')+'**\n'+this.numbers(last.numbers)+(mine?'\n'+say('Você ganhou {money}!',{money:money(mine.prize)}):'')),
-      text('-# '+say('Cada bilhete custa {n} mimos.',{n:L.price})),
-      row(button('ticket',t('Escolher números'),3,{disabled:off}),button('quick',t('Números aleatórios'),2,{disabled:off}),button('bank',t('Banco')),button('shop:powers:0',t('Loja'))));
+      text('-# '+say('Cada bilhete custa {n} mimos.',{n:price})),
+      row({type:3,custom_id:PREFIX+'lotteries',placeholder:t('Escolher uma loteria'),options:levels.map(x=>({label:this.lotteryName(t,x),description:say('Prêmio {pot}, bilhete {price}',{pot:e.lottery(guildId,member.id,x).pot,price:L.levels[x].price}),value:String(x),default:x===level}))}),
+      row(button('ticket:'+level,t('Escolher números'),3,{disabled:off}),button('quick:'+level,t('Números aleatórios'),2,{disabled:off}),button('bank',t('Banco')),button('shop:powers:0',t('Loja'))));
   }
-  ticket(i,member,numbers){
-    const {say}=this.tools(i.guildId),picked=this.economy.buyTicket(i.guildId,member.id,numbers,i.channelId,member);
-    return this.lottery(i.guildId,member,icon('feito')+say('Bilhete comprado: {numbers}',{numbers:this.numbers(picked)}));
+  ticket(i,member,level,numbers){
+    const {say}=this.tools(i.guildId),picked=this.economy.buyTicket(i.guildId,member.id,numbers,i.channelId,member,level);
+    return this.lottery(i.guildId,member,level,icon('feito')+say('Bilhete comprado: {numbers}',{numbers:this.numbers(picked)}));
   }
-  async announceDraw(guild,r){
-    const channel=r.channel&&guild.channels.cache.get(r.channel);if(!channel)return;
-    const {t,say,money}=this.tools(guild.id),shown=r.winners.slice(0,15);
-    await channel.send({components:card(text('## '+icon('bilhete')+t('Resultado da loteria')),text('# '+this.numbers(r.numbers)),line(),
-      text(shown.map(x=>say('<@{user}> acertou {hits} e ganhou {money}.',{user:x.user,hits:x.hits,money:money(x.prize)})).join('\n')+(r.winners.length>shown.length?'\n'+say('E mais {n} ganhadores.',{n:r.winners.length-shown.length}):'')||t('Ninguém ganhou desta vez.')),
-      text((r.jackpot?t('O prêmio principal saiu!'):t('Ninguém acertou tudo, e o prêmio acumulou.'))+' '+say('A próxima começa com {money}.',{money:money(r.next)})),
-      row(button('lottery',t('Comprar bilhete'),3))),flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:shown.map(x=>x.user)}});
+  // Uma mensagem para todas as loterias da semana, no canal do último bilhete vendido entre elas.
+  async announceDraw(guild,results){
+    const channel=[...results].sort((a,b)=>b.lastTicket-a.lastTicket).map(r=>r.channel&&guild.channels.cache.get(r.channel)).find(Boolean);if(!channel)return;
+    const {t,say,money}=this.tools(guild.id),max=Math.floor(15/results.length),users=new Set();
+    const part=r=>{
+      const shown=r.winners.slice(0,max);for(const x of shown)users.add(x.user);
+      return text('### '+this.lotteryName(t,r.level)+'\n'+this.numbers(r.numbers)+'\n'+(shown.map(x=>say('<@{user}> acertou {hits} e ganhou {money}.',{user:x.user,hits:x.hits,money:money(x.prize)})).join('\n')+(r.winners.length>shown.length?'\n'+say('E mais {n} ganhadores.',{n:r.winners.length-shown.length}):'')||t('Ninguém ganhou desta vez.'))
+        +'\n-# '+(r.jackpot?t('O prêmio principal saiu!')+' ':'')+say('Próximo prêmio: {money}.',{money:money(r.next)}));
+    };
+    const parts=results.flatMap((r,x)=>x?[line(),part(r)]:[part(r)]);
+    await channel.send({components:card(text('## '+icon('bilhete')+t('Resultado da loteria')),line(),...parts,
+      row(button('lottery',t('Comprar bilhete'),3))),flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:[...users]}});
   }
   luckLine(guildId,r){
     const {say,money}=this.tools(guildId);if(!r.bonus&&!r.back)return '';
@@ -480,7 +490,7 @@ class EconomyUI{
   async component(i,{g,member,show,t,say,money}){
     const e=this.economy,[,action,a,b,c]=i.customId.split(':');
     if(i.isModalSubmit()){
-      if(action==='ticket')return show(this.ticket(i,member,(i.fields.getTextInputValue('numbers').match(/\d+/g)||[]).map(Number)));
+      if(action==='ticket')return show(this.ticket(i,member,Number(a||0),(i.fields.getTextInputValue('numbers').match(/\d+/g)||[]).map(Number)));
       const raw=i.fields.getTextInputValue('amount').replace(/[.\s,]/g,''),amount=/^\d{1,12}$/.test(raw)?Number(raw):0;
       if(action==='deposit')return show(this.bank(g,member,icon('feito')+say('Você depositou {money}.',{money:money(e.deposit(g,member.id,amount,member))})));
       if(action==='withdraw')return show(this.bank(g,member,icon('feito')+say('Você sacou {money}.',{money:money(e.withdraw(g,member.id,amount,member))})));
@@ -495,8 +505,9 @@ class EconomyUI{
       }
       // São mais números do que um menu do Discord aceita, por isso a pessoa digita.
       case 'ticket':
-        return i.showModal(new ModalBuilder().setCustomId(PREFIX+'ticket').setTitle(t('Loteria')).addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('numbers').setLabel(say('{n} números de 1 a {max}',{n:RULES.lottery.pick,max:RULES.lottery.from})).setPlaceholder('3 8 14 21 30').setStyle(TextInputStyle.Short).setMaxLength(40).setRequired(true))));
-      case 'quick':return show(this.ticket(i,member,null));
+        return i.showModal(new ModalBuilder().setCustomId(PREFIX+'ticket:'+(a||0)).setTitle(this.lotteryName(t,Number(a||0))).addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('numbers').setLabel(say('{n} números de 1 a {max}',{n:RULES.lottery.pick,max:RULES.lottery.from})).setPlaceholder('3 8 14 21 30').setStyle(TextInputStyle.Short).setMaxLength(40).setRequired(true))));
+      case 'lotteries':return show(this.lottery(g,member,Number(i.values[0])));
+      case 'quick':return show(this.ticket(i,member,Number(a||0),null));
       case 'missions':return show(this.missions(g,member));
       case 'pass':{const r=e.useMissionPass(g,member.id,member);return show(this.missions(g,member,icon('feito')+say('Missões completadas: {n}. Você ganhou {money}.',{n:r.n,money:money(r.coins)})));}
       case 'refresh':e.refreshMissions(g,member.id);return show(this.missions(g,member,icon('refresh')+t('Missões trocadas.')));
