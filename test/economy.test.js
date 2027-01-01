@@ -92,7 +92,8 @@ test('contas pagas com carteira e banco juntos, sem gastar a mais, e preço novo
   give('a',0,190000);refuses(()=>eco.buyPower('1','a','agenda',120000),/na carteira/);
   const boot=()=>{eco.start({guilds:{cache:new Collection([['1',guild]])}});eco.stop();},prices=()=>['gold','platinum','black','infinite'].map(id=>eco.power('1',id).price);
   const at=(black,rest)=>setup({...rest,accountsRepriced:undefined,powers:{gold:{on:true,price:25000},platinum:{on:true,price:90000},black:{on:true,price:black},infinite:{on:true,price:1000000}}});
-  setup({lifetimeRepriced:undefined,powers:{seguro:{on:true,price:50000},diario:{on:true,price:60000}}});boot();assert.deepEqual(['seguro','diario'].map(id=>eco.power('1',id).price),[1000000,200000]);
+  setup({lifetimeRepriced:undefined,powers:{seguro:{on:true,price:50000},diario:{on:true,price:60000}}});boot();assert.deepEqual(['seguro','diario'].map(id=>eco.power('1',id).price),[3000000,300000]);
+  setup({shopsRepriced:undefined,powers:{holding:{on:true,price:2000000},renda:{on:false,price:123}}});boot();assert.deepEqual(['holding','renda'].map(id=>eco.power('1',id).price),[3500000,123]);
   at(250000,{levelsRepriced:true});boot();assert.deepEqual(prices(),[120000,90000,1800000,6300000]);at(50000,{levelsRepriced:undefined});boot();assert.equal(prices()[2],1800000);
 });
 test('lojas das contas: 8 itens cada, abertas em ordem, e só o melhor de cada tipo vale',()=>{
@@ -118,7 +119,7 @@ test('lojas das contas: 8 itens cada, abertas em ordem, e só o melhor de cada t
 });
 test('usáveis das contas: 5 por loja, mais fortes a cada uma, e o que cada tipo faz',()=>{
   const ui=new EconomyUI(eco,store),a=member('a'),uses=n=>Object.keys(POWERS).filter(id=>POWERS[id].use&&POWERS[id].shop===n),own=id=>eco.givePower('1','a',id),avg=RULES.daily.reduce((n,x)=>n+x.chance*(x.min+x.max)/2000,0);
-  give('a',1e6);
+  give('a',2e6);
   for(const n of [1,2,3,4]){
     eco.sql("UPDATE wallet SET account=? WHERE user='a'").run(n-1);assert.equal(uses(n).length,5);assert.match(validate(ui.shop('1',a,'premium',10+n)),/Esta loja abre/);for(const id of uses(n))refuses(()=>eco.buyPower('1','a',id,POWERS[id].price),/Só quem tem/);
     eco.sql("UPDATE wallet SET account=? WHERE user='a'").run(n);assert.equal(ui.shop('1',a,'premium',10+n).flatMap(flat).filter(c=>c.type===9).length,5);
@@ -130,9 +131,9 @@ test('usáveis das contas: 5 por loja, mais fortes a cada uma, e o que cada tipo
   const top=[800,700,500,450,300];for(const p of Object.values(POWERS).filter(p=>p.family==='passe'))assert.ok(top.slice(0,p.value).reduce((n,x)=>n+x,0)<=p.price*1.01);
   validate(ui.bag('1',a));assert.equal(eco.xpTimes('1','a'),4);assert.equal(eco.bombProof('1','a'),true);
   // Conversa e daily, que gasta só o melhor bilhete.
-  give('a',0);rolls=[2];eco.message({guild,author:{id:'a',bot:false},member:a,channelId:'c'});assert.equal(cash('a')%8,0);assert.ok(cash('a')>=8);
-  rolls=[0,300];assert.equal(eco.daily('1','a').amount,3600);assert.deepEqual(eco.owned('1','a','bilhete').map(p=>p.value).sort(),[3,5,8]);
-  own('dailyinfinite');now+=DAY;rolls=[0,300];assert.equal(eco.daily('1','a').amount,2400);assert.equal(eco.owned('1','a','bilhete').length,2);now+=DAY;rolls=[0,300];eco.daily('1','a');now+=DAY;rolls=[0,300];assert.equal(eco.daily('1','a').amount,1200);assert.equal(eco.owned('1','a','bilhete').length,1);
+  give('a',0);rolls=[2];eco.message({guild,author:{id:'a',bot:false},member:a,channelId:'c'});assert.equal(cash('a')%20,0);assert.ok(cash('a')>=20);
+  rolls=[0,300];assert.equal(eco.daily('1','a').amount,7500);assert.deepEqual(eco.owned('1','a','bilhete').map(p=>p.value).sort((x,y)=>x-y),[3,8,15]);
+  own('dailyinfinite');now+=DAY;rolls=[0,300];assert.equal(eco.daily('1','a').amount,4500);assert.equal(eco.owned('1','a','bilhete').length,2);now+=DAY;rolls=[0,300];eco.daily('1','a');now+=DAY;rolls=[0,300];assert.equal(eco.daily('1','a').amount,1200);assert.equal(eco.owned('1','a','bilhete').length,1);
   // Passe: completa as que mais pagam, e o bônus entra com a última.
   own('agendainfinite');give('a',0);const list=eco.missions('1','a').list,left=list.filter(m=>m.progress<m.goal).map(m=>m.reward).sort((x,y)=>y-x);assert.equal(list.length,7);assert.equal(new Set(list.map(m=>m.kind)).size,7);assert.match(JSON.stringify(ui.missions('1',a)),/eco:pass/);
   assert.equal(eco.useMissionPass('1','a',a).coins,left.slice(0,5).reduce((n,x)=>n+x,0));assert.equal(eco.owned('1','a','passe').length,3);
@@ -143,8 +144,8 @@ test('usáveis das contas: 5 por loja, mais fortes a cada uma, e o que cada tipo
 });
 test('caixas trazem um usável da mesma loja junto dos mimos, respeitando o espaço',()=>{
   const ui=new EconomyUI(eco,store);give('a',0);eco.sql("UPDATE wallet SET account=4 WHERE user='a'").run();
-  for(let n=0;n<5;n++){rolls=[10,75000,0];const r=eco.openCrate(eco.wallet('1','a'),'caixainfinite');assert.equal(POWERS[r.item].shop,4);assert.match(ui.powerResult('1',{id:'caixainfinite',...r}),/75\.000.* e /);}
-  rolls=[10,75000];assert.equal(eco.openCrate(eco.wallet('1','a'),'caixainfinite').item,undefined);
+  for(let n=0;n<5;n++){rolls=[10,125000,0];const r=eco.openCrate(eco.wallet('1','a'),'caixainfinite');assert.equal(POWERS[r.item].shop,4);assert.match(ui.powerResult('1',{id:'caixainfinite',...r}),/125\.000.* e /);}
+  rolls=[10,125000];assert.equal(eco.openCrate(eco.wallet('1','a'),'caixainfinite').item,undefined);
 });
 test('bomba: carteira grande perde 3%, até 60.000 por dia, e o Rei das Bombas não ganha mais por isso',()=>{
   const hit=n=>{give('b',n);return eco.bomb('1','b');};
@@ -163,7 +164,7 @@ test('efeitos dos itens das contas: renda, daily, agenda, bomba, roubo e caixas'
   give('a',10000,0);assert.equal(eco.bomb('1','a').lost,500);own('colete');assert.equal(eco.bomb('1','a').lost,238);assert.equal(eco.blocked('1','a','insurance'),null);
   own('seguro');for(let n=0;n<2;n++)assert.deepEqual(eco.bomb('1','a'),{lost:0,insured:true});assert.ok(eco.blocked('1','a','insurance'));
   const B=RULES.crates,open=(id,...r)=>{eco.dropPower('1','a','luck');give('a',3e5);rolls=r;const w=eco.wallet('1','a');return eco.openCrate(w,id);};
-  assert.equal(open('luxo',9).prize,'nothing');assert.equal(open('luxo',21).power,'luck');assert.equal(open('luxo',60,2000).coins,2000);assert.equal(open('luxo',93,4000).coins,4000);assert.equal(open('luxo',94).coins,60000);assert.equal(open('caixablack',60,40000).coins,40000);assert.equal(open('caixainfinite',99).coins,1800000);
+  assert.equal(open('luxo',9).prize,'nothing');assert.equal(open('luxo',21).power,'luck');assert.equal(open('luxo',60,2000).coins,2000);assert.equal(open('luxo',93,4000).coins,4000);assert.equal(open('luxo',94).coins,60000);assert.equal(open('caixablack',60,80000).coins,80000);assert.equal(open('caixainfinite',99).coins,3000000);
   for(const [id,p] of Object.entries(POWERS).filter(([,p])=>p.family==='caixa')){const o=B[id]||B.others,inside=Object.values(POWERS).filter(x=>x.use&&x.shop===p.shop),item=inside.reduce((n,x)=>n+x.price,0)/inside.length,mean=(o.luck*POWERS.luck.price+o.jackpot*p.value+(100-B.nothing-o.luck-o.jackpot)*p.price*(o.min+o.max)/2+B.item*item)/100/p.price;assert.ok(mean>.8&&mean<.9,id+' '+mean);}
 });
 test('quem comprou a primeira Conta Black vira Platinum',()=>{
