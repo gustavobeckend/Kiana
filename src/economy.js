@@ -14,7 +14,9 @@ const RULES={
   messageCooldown:MINUTE,missionMessageGap:5000,levelReward:20,
   // Sorteio do /daily: chance em mil e faixa de cada prêmio. A média é de cerca de 475 mimos.
   daily:[{chance:700,min:200,max:400},{chance:230,min:401,max:800},{chance:54,min:801,max:2000},{chance:14,min:2001,max:4000},{chance:2,min:4001,max:5800}],
-  bank:{limit:5000,vault:5000,maxVaults:10,maxIdleDays:30},
+  // black: o limite de quem tem a Conta Black, no lugar de limit. Os Cofres somam nos dois casos.
+  // yieldUpTo: só essa parte do saldo rende. Sem isso, um banco cheio pagaria mais que qualquer emprego comum.
+  bank:{limit:100000,black:500000,yieldUpTo:100000,vault:5000,maxVaults:10,maxIdleDays:30},
   bomb:{percent:5,max:500},
   // Quem lucra goal em apostas ganha o cargo, que sobe a aposta máxima. Do menor para o maior.
   bet:{max:1000,cooldown:5000,tiers:[
@@ -60,6 +62,7 @@ const POWERS={
   // As três missões novas pagam de 1.100 a 1.550, com o bônus.
   refresh:{price:1000,ms:null,week:3,hold:3,weekUses:3},
   vault:{price:1500,instant:true},
+  black:{price:50000,instant:true},
   box:{price:300,instant:true}
 };
 const ROULETTE={red:n=>colorOf(n)==='red',black:n=>colorOf(n)==='black',even:n=>n%2===0,odd:n=>n%2===1,low:n=>n<19,high:n=>n>18};
@@ -127,6 +130,7 @@ class Economy{
     `);
     // Quanto foi pago pelo item, para sugerir um preço nas trocas.
     if(!this.db.prepare('PRAGMA table_info(inventory)').all().some(c=>c.name==='price'))this.db.exec('ALTER TABLE inventory ADD COLUMN price INTEGER');
+    if(!this.db.prepare('PRAGMA table_info(wallet)').all().some(c=>c.name==='black'))this.db.exec('ALTER TABLE wallet ADD COLUMN black INTEGER NOT NULL DEFAULT 0');
     this.statements=new Map();
     this.special=new Privileged(this,dayOf);
   }
@@ -156,23 +160,23 @@ class Economy{
   // Carteira
   wallet(guild,user){
     const row=this.sql('SELECT * FROM wallet WHERE guild=? AND user=?').get(guild,user);
-    return row?{...row}:{guild,user,cash:0,bank:0,vaults:0,fraction:0,interest_at:this.clock(),daily_day:0,streak:0,rob_at:0,robbed_at:0};
+    return row?{...row}:{guild,user,cash:0,bank:0,vaults:0,fraction:0,interest_at:this.clock(),daily_day:0,streak:0,rob_at:0,robbed_at:0,black:0};
   }
   save(w){
-    this.sql(`INSERT INTO wallet(guild,user,cash,bank,vaults,fraction,interest_at,daily_day,streak,rob_at,robbed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+    this.sql(`INSERT INTO wallet(guild,user,cash,bank,vaults,fraction,interest_at,daily_day,streak,rob_at,robbed_at,black) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(guild,user) DO UPDATE SET cash=excluded.cash,bank=excluded.bank,vaults=excluded.vaults,fraction=excluded.fraction,interest_at=excluded.interest_at,
-      daily_day=excluded.daily_day,streak=excluded.streak,rob_at=excluded.rob_at,robbed_at=excluded.robbed_at`)
-      .run(w.guild,w.user,w.cash,w.bank,w.vaults,w.fraction,w.interest_at,w.daily_day,w.streak,w.rob_at,w.robbed_at);
+      daily_day=excluded.daily_day,streak=excluded.streak,rob_at=excluded.rob_at,robbed_at=excluded.robbed_at,black=excluded.black`)
+      .run(w.guild,w.user,w.cash,w.bank,w.vaults,w.fraction,w.interest_at,w.daily_day,w.streak,w.rob_at,w.robbed_at,w.black);
     this.special.balance(w);
   }
-  bankLimit(w){return RULES.bank.limit+w.vaults*RULES.bank.vault;}
+  bankLimit(w){return (w.black?RULES.bank.black:RULES.bank.limit)+w.vaults*RULES.bank.vault;}
   // O rendimento conta o tempo exato: depositar pouco antes da virada não rende o dia todo.
   accrue(w){
     const now=this.clock(),days=Math.min(RULES.bank.maxIdleDays,Math.max(0,now-w.interest_at)/DAY);
     w.interest_at=now;
     const room=this.bankLimit(w)-w.bank;
     if(room<=0){w.fraction=0;return;}
-    w.fraction+=w.bank*this.config(w.guild).interest/100*days;
+    w.fraction+=Math.min(w.bank,RULES.bank.yieldUpTo)*this.config(w.guild).interest/100*days;
     const whole=Math.min(room,Math.floor(w.fraction));
     w.bank+=whole;w.fraction-=whole;
   }
@@ -311,7 +315,7 @@ class Economy{
     return this.tx(()=>{
       const w=this.open(guild,user,member),room=this.bankLimit(w)-w.bank;
       if(amount==='all')amount=Math.min(w.cash,room);else amountOf(amount,RULES.maxPrice*10);
-      if(room<=0)fail('Seu banco está cheio: ele guarda até {n}. O Cofre maior da loja aumenta esse limite.',{n:this.bankLimit(w)});
+      if(room<=0)fail('Seu banco está cheio: ele guarda até {n}. Na loja, a Conta Black e o Cofre maior aumentam esse limite.',{n:this.bankLimit(w)});
       if(amount<1||amount>w.cash)fail('Você só tem {n} na carteira.',{n:w.cash});
       if(amount>room)fail('Só cabem mais {n} no seu banco.',{n:room});
       this.special.moved(w,amount,false);w.cash-=amount;w.bank+=amount;this.advance(w,'deposit');this.save(w);return amount;
@@ -528,6 +532,8 @@ class Economy{
   held(guild,user,id){return this.powerUntil(guild,user,id)<=this.clock()?0:POWERS[id].uses?1:this.usesLeft(guild,user,id);}
   // Por que a pessoa não pode ter mais um agora, ou null.
   full(guild,user,id){
+    if(id==='black'&&this.wallet(guild,user).black)return {key:'Você já tem a Conta Black.',vars:{}};
+    if(id==='vault'&&this.wallet(guild,user).vaults>=RULES.bank.maxVaults)return {key:'Seu cofre já está no tamanho máximo.',vars:{}};
     const {ms,hold}=POWERS[id],now=this.clock();if(!hold)return null;
     if(ms===null)return this.held(guild,user,id)<hold?null:hold===1?{key:'Você já tem esse item guardado.',vars:{}}:{key:'Você já tem {n} guardados, que é o máximo.',vars:{n:hold}};
     const free=this.powerUntil(guild,user,id)-(hold-1)*ms;
@@ -556,10 +562,9 @@ class Economy{
       const blocked=this.blocked(guild,user,id);if(blocked)fail(blocked.key,blocked.vars);
       if(id==='glove'&&!this.canRob(guild,member))fail('Só quem tem uma profissão que rouba pode usar a Luva de ladrão.');
       if(id==='overtime'&&!this.jobsOf(guild,member).length)fail('Você precisa de um emprego para fazer Hora extra.');
-      if(id==='vault'&&w.vaults>=RULES.bank.maxVaults)fail('Seu cofre já está no tamanho máximo.');
       this.debit(w,price);
       const result={id,price};
-      if(id==='vault'){w.vaults++;result.limit=this.bankLimit(w);}
+      if(id==='vault'||id==='black'){if(id==='vault')w.vaults++;else w.black=1;result.limit=this.bankLimit(w);}
       else if(id==='box')Object.assign(result,this.openBox(w));
       else result.until=this.givePower(guild,user,id);
       if(POWERS[id].week)this.countWeekly(guild,user,'buy:'+id);

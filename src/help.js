@@ -7,6 +7,7 @@ const command=new SlashCommandBuilder().setName('help').setDescription('Exibe o 
 const categories=[
   // Novidade: título, descrição e comandos onde ela aparece.
   {name:'Novidades',items:[],news:[
+    ['Banco maior e Conta Black','O banco agora guarda até 100.000 de todo mundo. Quem compra a Conta Black na loja guarda até 500.000, para sempre.',['banco','loja']],
     ['Comandos com k.','Todo comando também funciona por mensagem, com k. no lugar da barra: k.daily, k.perfil ou k.pay @membro 50. A resposta aparece no canal, para todos.',['daily','profile','pay']],
     ['Marcações com chaves nos textos','No site, digite { nos textos do embed e da Entrada e Saída para marcar pessoas, cargos e canais, ou pôr o nome do servidor, a data e mais.',['embed']],
     ['Trocas entre membros','Troca itens guardados, mimos ou uma missão rara com outro membro. Só vale quando os dois confirmam.',['trocar']],
@@ -14,8 +15,7 @@ const categories=[
     ['Loteria e itens novos','Compre bilhetes para o sorteio de domingo. Na loja: Luva de ladrão, Armadilha, Hora extra, Seguro de bomba e Refresh de missão.',['loteria','loja']],
     ['21, caça-níquel e roleta','Jogue 21 contra a Kiana, sozinho ou com até 5 pessoas, gire o caça-níquel ou aposte na roleta.',['21','slots','roleta']],
     ['Cargos de apostador','Lucre em apostas para virar Apostador, Apostador Experiente e Grande Apostador, e apostar até 30.000.',['apostar','21','slots','roleta']],
-    ['Mimos, banco e loja','Ganhe mimos conversando, em call, subindo de nível e nas missões do dia. Guarde no banco ou gaste em cargos, poderes e itens.',['loja','banco','daily','missoes']],
-    ['Empregos e roubo','Cada emprego paga um salário, e algumas profissões roubam quem deixa mimos fora do banco.',['emprego','roubar']]
+    ['Mimos, banco e loja','Ganhe mimos conversando, em call, subindo de nível e nas missões do dia. Guarde no banco ou gaste em cargos, poderes e itens.',['loja','banco','daily','missoes']]
   ]},
   {name:'Bombas',items:[
     ['bombs','Ativa, desativa e configura bombas, durações, chances, canais e cargos imunes.','bombas','bombas','bombs'],
@@ -51,7 +51,7 @@ const categories=[
   {name:'Embeds',items:[['embed','Cria e gerencia embeds publicados por webhook, com botões e cargos por reação.','embed','embed','embed']]},
   {name:'Economia',items:[
     ['loja','Abre a loja de cargos temporários, poderes e itens dos mercadores.','loja','tienda','shop'],
-    ['banco','Mostra sua carteira e seu banco, com botões para depositar e sacar. Só a carteira pode ser roubada ou perder mimos na bomba.','banco','banco','bank'],
+    ['banco','Mostra sua carteira e seu banco, com botões para depositar e sacar. O banco guarda até 100.000, ou 500.000 com a Conta Black. Só a carteira pode ser roubada ou perder mimos na bomba.','banco','banco','bank'],
     ['daily','Sorteia o prêmio do dia, de 200 a 5.800 mimos. Quanto maior, mais raro.','daily','daily','daily'],
     ['missoes','Mostra as três missões do dia, o seu progresso e a missão rara, épica ou lendária. É onde você usa o Refresh de missão.','missoes','misiones','missions'],
     ['emprego','Mostra os empregos e salários, os privilegiados, e deixa escolher uma vaga aberta.','emprego','empleo','job'],

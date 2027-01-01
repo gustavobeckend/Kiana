@@ -59,11 +59,19 @@ test('daily: sorteio de 200 a 5.800, mais raro quanto maior, uma vez por dia de 
   assert.ok(4*D.reduce((n,x)=>n+x.chance*(x.min+x.max)/2000,0)<=POWERS.daily.price);
   assert.equal(dayOf(Date.parse('2026-01-02T02:59:59Z'))+1,dayOf(Date.parse('2026-01-02T03:00:00Z')));
 });
+test('Conta Black: 500 mil, uma vez só, soma com os Cofres, e só 100 mil rendem',()=>{
+  // Quem já tinha os dez Cofres fica com eles, antes e depois da Conta Black.
+  give('a',60000,55000);eco.sql("UPDATE wallet SET vaults=10 WHERE user='a'").run();assert.equal(eco.account('1','a').limit,150000);refuses(()=>eco.buyPower('1','a','vault',1500),/tamanho máximo/);
+  assert.equal(eco.buyPower('1','a','black',50000).limit,550000);assert.equal(cash('a'),10000);assert.equal(eco.account('1','a').bank,55000);give('a',60000,55000);refuses(()=>eco.buyPower('1','a','black',50000),/já tem a Conta Black/);assert.equal(cash('a'),60000);
+  const ui=new EconomyUI(eco,store),a=member('a'),shelf=[0,1].flatMap(p=>ui.shop('1',a,'powers',p)).flatMap(flat).find(c=>c.type===9&&/Conta Black/.test(c.components[0].content));assert.equal(shelf.accessory.disabled,true);assert.match(validate(ui.bank('1',a)),/Banco\*\* · [^]*Conta Black[^]*Guarda até 550\.000/);
+  give('a',0,550000);now+=DAY;assert.equal(eco.account('1','a').bank,550000);give('a',0,400000);now+=DAY;assert.equal(eco.account('1','a').bank,400500);
+  give('b',0,100000);assert.equal(eco.account('1','b').limit,100000);give('b',49999);refuses(()=>eco.buyPower('1','b','black',50000),/só tem/);assert.equal(eco.account('1','b').limit,100000);
+});
 test('banco: limite, cofre maior e rendimento por tempo exato',()=>{
-  give('a',9000);
-  assert.equal(eco.deposit('1','a','all'),5000);assert.equal(cash('a'),4000+(eco.missionsFor('1').some(m=>m.kind==='deposit')?200:0));
+  give('a',104000);
+  assert.equal(eco.deposit('1','a','all'),100000);assert.equal(cash('a'),4000+(eco.missionsFor('1').some(m=>m.kind==='deposit')?200:0));
   refuses(()=>eco.deposit('1','a',10),/cheio/);
-  give('a',2000,2000);eco.buyPower('1','a','vault',1500);assert.equal(eco.account('1','a').limit,10000);
+  give('a',2000,2000);eco.buyPower('1','a','vault',1500);assert.equal(eco.account('1','a').limit,105000);
   now+=DAY;assert.equal(eco.account('1','a').bank,2010);
   // Depositar logo antes da virada não rende o dia inteiro.
   give('b',1000);now+=DAY-60000;eco.deposit('1','b',1000);now+=60000;assert.equal(eco.account('1','b').bank,1000);

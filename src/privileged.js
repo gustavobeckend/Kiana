@@ -69,7 +69,7 @@ class Privileged{
     const works={
       bombs:()=>server.enabled===true&&server.bombs?.length>0,
       star:()=>cfg.messageMax>0||cfg.voice>0,
-      magnate:()=>['bomb','xp','shield','glove','trap','overtime','insurance','refresh','vault'].some(id=>e.power(guild,id).on)||e.allItems(guild).some(item=>!item.seller)
+      magnate:()=>['bomb','xp','shield','glove','trap','overtime','insurance','refresh','vault','black'].some(id=>e.power(guild,id).on)||e.allItems(guild).some(item=>!item.seller)
     };
     return this.active(guild).filter(job=>(!works[job]||works[job]())&&this.taken(guild,job)<SEATS);
   }
