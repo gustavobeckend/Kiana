@@ -9,7 +9,7 @@ const {siteUrl}=require('./site');
 const {CardTables}=require('./card-tables');
 const {Trades}=require('./trades');
 const {colorOf,handImage,wheelImage}=require('./cards');
-const PREFIX='eco:',PER_PAGE=7,MAX_BET=RULES.bet.tiers.at(-1).max,COLOR=0xf16b9f;
+const PREFIX='eco:',PER_PAGE=7,MAX_BET=RULES.bet.tiers.at(-1).max*RULES.bet.accounts.at(-1),MAX_SENT=RULES.weekTransfer.sent.at(-1),COLOR=0xf16b9f;
 const RESIGN_TIME=60000;
 // O cartão de cada raridade de missão.
 const TIER_LOOK={rare:{color:0x4aa8ff,icon:'estrela'},epic:{color:0xa45cff,icon:'diamante'},legendary:{color:0xffc93c,icon:'coroa'}};
@@ -25,7 +25,7 @@ const FAMILY_TEXT={
   xp:'Você ganha {n}% mais XP, para sempre.',
   radar:'Multiplica por {n} a chance de missões raras, épicas e lendárias, para sempre.',
   passe:'Completa na hora missões do dia. Quantidade: {n}.',
-  bilhete:'Seu próximo /daily vem multiplicado por {n}.',
+  bilhete:'Seu próximo /daily vale {n} vezes o prêmio da conta grátis.',
   turbo:'Os mimos de mensagens e call são multiplicados por {n}. Dura {hours} horas.',
   elixir:'Seu XP é multiplicado por {n}. Dura {hours} horas.',
   blindagem:'Nenhum roubo ou bomba te atinge por {n} horas.'
@@ -33,11 +33,11 @@ const FAMILY_TEXT={
 const POWER_TEXT={
   bomb:['bomba','Imunidade a bomba','Nenhuma bomba te pega por 24 horas.'],
   xp:['xp','XP em dobro','Todo o seu XP no servidor vale o dobro por 1 hora.'],
-  shield:['escudo','Escudo contra roubo','Ninguém te rouba por 12 horas.'],
-  daily:['raio','Daily turbinado','O /daily rende o dobro por 3 dias.'],
-  luck:['pata','Pé de coelho','Na próxima aposta, o lucro vem 1,5 vez maior se ganhar, e 35% da aposta volta se perder.'],
-  glove:['luva','Luva de ladrão','Seu próximo roubo tem 95% de chance e leva até 2.000.'],
-  trap:['armadilha','Armadilha','O próximo que falhar ao te roubar paga multa tripla para você.'],
+  shield:['escudo','Escudo contra roubo','Ninguém te rouba por 12 horas. Com mais de 100.000 na carteira, cobre 2.000 de cada roubo.'],
+  daily:['raio','Daily turbinado','O /daily rende o dobro por 3 dias. Nas contas da loja, soma um prêmio da conta grátis.'],
+  luck:['pata','Pé de coelho','Na próxima aposta, o lucro vem 1,5 vez maior se ganhar, e 35% da aposta volta se perder. Vale sobre os primeiros 30.000.'],
+  glove:['luva','Luva de ladrão','Seu próximo roubo tem 95% de chance e leva até 2.000, ou até 10.000 de carteiras cheias.'],
+  trap:['armadilha','Armadilha','O próximo que falhar ao te roubar paga multa tripla.'],
   overtime:['relogio','Hora extra','Seu salário vem em dobro por 24 horas, até 2.000 a mais.'],
   insurance:['seguro','Seguro de bomba','Cobre até 2.000 mimos em cada uma das próximas 3 bombas.'],
   refresh:['refresh','Refresh de missão','Troca suas três missões de hoje por outras. Use em /missoes, até 3 vezes por semana.'],
@@ -125,7 +125,7 @@ const commands=[
   build('missoes','missions','misiones','Mostra as missões de hoje',"Show today's missions",'Muestra las misiones de hoy'),
   build('emprego','job','empleo','Mostra os empregos e os salários','Show jobs and salaries','Muestra los empleos y los salarios'),
   build('demitir','resign','renunciar','Pede demissão de um emprego seu','Resign from one of your jobs','Renuncia a uno de tus empleos'),
-  build('pay','pay','pay','Manda mimos para outro membro','Send mimos to another member','Envía mimos a otro miembro').addUserOption(userOption).addIntegerOption(amountOption(RULES.weekTransfer.sent)),
+  build('pay','pay','pay','Manda mimos para outro membro','Send mimos to another member','Envía mimos a otro miembro').addUserOption(userOption).addIntegerOption(amountOption(MAX_SENT)),
   build('trocar','trade','intercambiar','Troca itens, mimos ou uma missão com outro membro','Trade items, mimos or a mission with another member','Intercambia objetos, mimos o una misión con otro miembro').addUserOption(userOption),
   build('apostar','bet','apostar','Aposta mimos no cara ou coroa','Bet mimos on a coin flip','Apuesta mimos a cara o cruz').addIntegerOption(amountOption(MAX_BET))
     .addStringOption(o=>opt(o,'lado','side','lado','Cara ou coroa','Heads or tails','Cara o cruz').setRequired(true).addChoices({name:'Cara',name_localizations:names('Heads','Cara','Cara'),value:'heads'},{name:'Coroa',name_localizations:names('Tails','Cruz','Coroa'),value:'tails'})),
@@ -139,7 +139,7 @@ const commands=[
   build('inventario','inventory','inventario','Mostra seus poderes e itens','Show your powers and items','Muestra tus poderes y objetos'),
   build('vender','sell','vender','Mercadores: coloca um item ou cargo à venda','Merchants: put an item or role up for sale','Mercaderes: pone a la venta un objeto o rol')
     .addStringOption(o=>opt(o,'nome','name','nombre','Nome do item','Item name','Nombre del objeto').setMaxLength(60))
-    .addIntegerOption(o=>opt(o,'preco','price','precio','Preço em mimos','Price in mimos','Precio en mimos').setMinValue(1).setMaxValue(RULES.weekTransfer.sent))
+    .addIntegerOption(o=>opt(o,'preco','price','precio','Preço em mimos','Price in mimos','Precio en mimos').setMinValue(1).setMaxValue(MAX_SENT))
     .addStringOption(o=>opt(o,'descricao','description','descripcion','O que é o item','What the item is','Qué es el objeto').setMaxLength(200))
     .addIntegerOption(o=>opt(o,'estoque','stock','existencias','Quantos tem. Vazio: sem limite','How many. Empty: no limit','Cuántos hay. Vacío: sin límite').setMinValue(1).setMaxValue(100000))
     .addRoleOption(o=>opt(o,'cargo','role','rol','Um cargo seu, para vender o cargo','One of your roles, to sell the role','Un rol tuyo, para vender el rol'))
@@ -475,7 +475,7 @@ class EconomyUI{
       }
       case 'roubar':{
         const victim=await person(),r=e.rob(g,member,victim);
-        return open(card(text('## '+icon('roubo')+t(r.won?'Roubo!':'Pego no flagra!')),text(say(r.won?'<@{from}> roubou {money} de <@{to}>.':'<@{from}> tentou roubar <@{to}> e pagou {money} de multa para a vítima.',{from:member.id,to:victim,money:money(r.amount)})+(r.trapped?'\n'+icon('armadilha')+t('Caiu na Armadilha: multa tripla.'):'')+(r.won?'\n-# '+t('No banco, ninguém rouba.'):''))),{parse:[],users:[victim]});
+        return open(card(text('## '+icon('roubo')+t(r.won?'Roubo!':'Pego no flagra!')),text(say(r.won?'<@{from}> roubou {money} de <@{to}>.':r.got<r.amount?'<@{from}> tentou roubar <@{to}> e pagou {money} de multa. A vítima ficou com {got}.':'<@{from}> tentou roubar <@{to}> e pagou {money} de multa para a vítima.',{from:member.id,to:victim,money:money(r.amount),got:money(r.got)})+(r.trapped?'\n'+icon('armadilha')+t('Caiu na Armadilha: multa tripla.'):'')+(r.won?'\n-# '+t('No banco, ninguém rouba.'):''))),{parse:[],users:[victim]});
       }
       case 'vender':{
         if(!e.isMerchant(g,member))throw new EconomyError('Só quem tem o cargo de mercador pode vender. Peça a um administrador.');

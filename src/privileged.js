@@ -24,7 +24,7 @@ const JOBS={
   bitcoin:{tier:'legendary',name:'Líder do Bitcoin',hint:'Os gráficos estão no topo hoje',about:'Recebe 35.000 por dia, mais 20% do que os outros mandam, trocam ou guardam no banco, até 75.000.',base:35000,share:.2,each:7500,cap:LEGENDARY},
   banker:{tier:'legendary',name:'Banqueiro',hint:'Quem tem paciência colhe sem plantar.',about:'Recebe 35.000 por dia, mais 5% do que você tem, até 75.000.',base:35000,percent:5,cap:LEGENDARY},
   tycoon:{tier:'rare',name:'Empresário',hint:'Do último andar, tudo parece pequeno.',about:'Recebe 20.000 por dia.',base:20000},
-  boss:{tier:'epic',name:'Chefão',hint:'Nem toda porta precisa de chave.',about:'Recebe 25.000 por dia e rouba com 75% de chance, até 10.000 por vez e 30.000 por dia.',base:25000,chance:75,take:10000,cap:30000},
+  boss:{tier:'epic',name:'Chefão',hint:'Nem toda porta precisa de chave.',about:'Recebe 25.000 por dia e rouba com 75% de chance, até 30.000 por dia.',base:25000,chance:75,take:10000,cap:30000},
   casino:{tier:'epic',name:'Dono do Cassino',hint:'A sorte dos outros tem dono.',about:'Recebe 25.000 por dia, mais 20% do que os outros perdem em apostas, até 55.000.',base:25000,share:.2,each:2500,cap:EPIC},
   magnate:{tier:'rare',name:'Magnata da Loja',hint:'Tudo que passa de mão em mão deixa um rastro.',about:'Recebe 14.000 por dia, mais 30% do que os outros gastam na loja da Kiana, até 35.000.',base:14000,share:.3,each:2500,cap:RARE},
   sheriff:{tier:'rare',name:'Delegado',hint:'Há quem durma de porta aberta.',about:'Ninguém te rouba, e recebe 16.000 por dia.',base:16000},

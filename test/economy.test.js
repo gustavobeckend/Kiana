@@ -125,15 +125,15 @@ test('usáveis das contas: 5 por loja, mais fortes a cada uma, e o que cada tipo
     eco.sql("UPDATE wallet SET account=? WHERE user='a'").run(n);assert.equal(ui.shop('1',a,'premium',10+n).flatMap(flat).filter(c=>c.type===9).length,5);
     for(const id of uses(n)){const r=eco.buyPower('1','a',id,POWERS[id].price);assert.match(ui.powerResult('1',r),/guardado|vale até/);refuses(()=>eco.buyPower('1','a',id,POWERS[id].price),/já/);validate(ui.confirm('1','power',id,1));}
     if(n>1)for(const id of uses(n)){const old=uses(n-1).find(x=>POWERS[x].family===POWERS[id].family);assert.ok(POWERS[id].value>POWERS[old].value&&POWERS[id].price>POWERS[old].price);if(POWERS[id].ms)assert.ok(eco.full('1','a',old));}
-    const ticket=POWERS[uses(n).find(id=>POWERS[id].family==='bilhete')];assert.ok(ticket.price>avg*(ticket.value-1));
+    const ticket=POWERS[uses(n).find(id=>POWERS[id].family==='bilhete')];assert.ok(ticket.price>avg*(ticket.value-1)&&ticket.price<avg*ticket.value*1.1);
   }
   // Os passes dão no máximo o que custam, sem contar o bônus.
   const top=[800,700,500,450,300];for(const p of Object.values(POWERS).filter(p=>p.family==='passe'))assert.ok(top.slice(0,p.value).reduce((n,x)=>n+x,0)<=p.price*1.01);
   validate(ui.bag('1',a));assert.equal(eco.xpTimes('1','a'),4);assert.equal(eco.bombProof('1','a'),true);
   // Conversa e daily, que gasta só o melhor bilhete.
   give('a',0);rolls=[2];eco.message({guild,author:{id:'a',bot:false},member:a,channelId:'c'});assert.equal(cash('a')%20,0);assert.ok(cash('a')>=20);
-  rolls=[0,300];assert.equal(eco.daily('1','a').amount,7500);assert.deepEqual(eco.owned('1','a','bilhete').map(p=>p.value).sort((x,y)=>x-y),[3,8,15]);
-  own('dailyinfinite');now+=DAY;rolls=[0,300];assert.equal(eco.daily('1','a').amount,4500);assert.equal(eco.owned('1','a','bilhete').length,2);now+=DAY;rolls=[0,300];eco.daily('1','a');now+=DAY;rolls=[0,300];assert.equal(eco.daily('1','a').amount,1200);assert.equal(eco.owned('1','a','bilhete').length,1);
+  rolls=[0,300];assert.equal(eco.daily('1','a').amount,300*80);assert.deepEqual(eco.owned('1','a','bilhete').map(p=>p.value).sort((x,y)=>x-y),[6,20,36]);
+  own('dailyinfinite');now+=DAY;rolls=[0,300];assert.equal(eco.daily('1','a').amount,300*40);assert.equal(eco.owned('1','a','bilhete').length,3);
   // Passe: completa as que mais pagam, e o bônus entra com a última.
   own('agendainfinite');give('a',0);const list=eco.missions('1','a').list,left=list.filter(m=>m.progress<m.goal).map(m=>m.reward).sort((x,y)=>y-x);assert.equal(list.length,7);assert.equal(new Set(list.map(m=>m.kind)).size,7);assert.match(JSON.stringify(ui.missions('1',a)),/eco:pass/);
   assert.equal(eco.useMissionPass('1','a',a).coins,left.slice(0,5).reduce((n,x)=>n+x,0));assert.equal(eco.owned('1','a','passe').length,3);
@@ -157,8 +157,8 @@ test('bomba: carteira grande perde 3%, até 60.000 por dia, e o Rei das Bombas n
 test('efeitos dos itens das contas: renda, daily, agenda, bomba, roubo e caixas',()=>{
   const own=id=>eco.givePower('1','a',id);
   own('fundo');give('a',0,1000);eco.sql("UPDATE wallet SET interest_at=? WHERE user='a'").run(now);now+=DAY;assert.equal(eco.account('1','a').bank,6005);
-  own('reforcado');rolls=[0,301];assert.equal(eco.daily('1','a').amount,451);assert.equal(eco.blocked('1','a','daily'),null);own('daily');now+=DAY;rolls=[0,300];assert.equal(eco.daily('1','a').amount,600);
-  own('dailyblack');now+=DAY;rolls=[0,300];assert.equal(eco.daily('1','a').amount,900);assert.ok(eco.blocked('1','a','daily'));
+  own('reforcado');rolls=[0,301];assert.equal(eco.daily('1','a').amount,451);assert.equal(eco.blocked('1','a','daily'),null);own('daily');now+=DAY;rolls=[0,300];assert.equal(eco.daily('1','a').amount,750);
+  own('dailyblack');now+=DAY;rolls=[0,300];assert.equal(eco.daily('1','a').amount,1200);assert.ok(eco.blocked('1','a','daily'));
   const run=()=>{for(const m of eco.missions('1','a').list)eco.tx(()=>{const w=eco.wallet('1','a');for(let i=m.progress;i<m.goal;i++)eco.advance(w,m.kind);eco.save(w);});};
   own('agenda');assert.deepEqual([eco.missions('1','a').bonus,eco.missions('1','a').list.length],[2000,4]);run();own('refresh');eco.refreshMissions('1','a');assert.equal(eco.missions('1','a').bonus,100);
   give('a',10000,0);assert.equal(eco.bomb('1','a').lost,500);own('colete');assert.equal(eco.bomb('1','a').lost,238);assert.equal(eco.blocked('1','a','insurance'),null);
@@ -197,7 +197,7 @@ test('salário fixo, por porcentagem, ausência longa e troca de cargo',()=>{
   a.roles.cache.set('work',{});assert.equal(get(a),1710);now+=HOUR;assert.equal(get(a),1720);
   const b=member('b','vip');give('b',1000);get(b);now+=DAY;assert.equal(get(b),1010); // 30% ao mês = 1% ao dia
   const c=member('c','vip');give('c',50);get(c);now+=DAY;assert.equal(get(c),50);now+=DAY;assert.equal(get(c),51);
-  const d=member('d','vip');give('d',10000000);get(d);now+=DAY;assert.equal(get(d),10001000);
+  const d=member('d','vip');give('d',10000000);get(d);now+=DAY;assert.equal(get(d),10002500);
 });
 test('aposta paga o dobro, respeita o intervalo e o pé de coelho vale uma vez',()=>{
   give('a',1000);rolls=[1];assert.equal(eco.bet('1','a',200,'heads').won,true);assert.equal(cash('a'),1200);
@@ -214,11 +214,11 @@ test('roubo: só profissão que rouba, nunca o banco, com escudo, espera e multa
   setup({jobs:[job('l','thief',{canRob:true,every:'day'}),job('p','work')]});
   const t=member('t','thief'),v=member('v');give('v',1000,5000);
   refuses(()=>eco.rob('1',member('x','work'),'v'),/profissão/);
-  rolls=[0,20];assert.deepEqual(eco.rob('1',t,'v'),{won:true,amount:200,glove:false,trapped:false});
+  rolls=[0,20];assert.deepEqual(eco.rob('1',t,'v'),{won:true,amount:200,got:200,glove:false,trapped:false});
   assert.deepEqual([cash('t'),cash('v'),eco.wallet('1','v').bank],[200,800,5000]);
   refuses(()=>eco.rob('1',t,'v'),/escondendo/);now+=HOUR;refuses(()=>eco.rob('1',t,'v'),/há pouco tempo/);
   now+=2*HOUR;eco.givePower('1','v','shield');refuses(()=>eco.rob('1',t,'v'),/Escudo/);
-  now+=13*HOUR;give('v',800,5000);give('t',10,2000);rolls=[99];assert.deepEqual(eco.rob('1',t,'v'),{won:false,amount:201,glove:false,trapped:false});
+  now+=13*HOUR;give('v',800,5000);give('t',10,2000);rolls=[99];assert.deepEqual(eco.rob('1',t,'v'),{won:false,amount:201,got:201,glove:false,trapped:false});
   assert.deepEqual([cash('t'),eco.wallet('1','t').bank,cash('v')],[0,1815,1001]);
   give('v',10,5000);now+=4*HOUR;refuses(()=>eco.rob('1',t,'v'),/fora do banco/);
 });
@@ -304,7 +304,7 @@ test('configurar cria o mercador ao ligar, renomeia, e recusa dados ruins',async
   // Nome mudado direto no servidor aparece no site e é mantido.
   guild.roles.cache.get(id).name='Vendedor';b=base();assert.equal(b.merchantName,'Vendedor');await eco.configure(guild,b);assert.equal(eco.config('1').merchantRoleId,id);
   b.jobs=[{name:'Padeiro',roleId:'work',pay:'fixed',every:'day',amount:50,open:true}];await eco.configure(guild,b);const saved=eco.config('1').jobs[0];assert.equal(saved.canRob,false);
-  for(const [pay,every,over,message] of [['fixed','hour',84,/máximo é 83 mimos por hora/],['fixed','day',2001,/2\.000 mimos por dia/],['percent','day',1.1,/1% ao dia/],['percent','month',31,/30% ao mês/],['percent','year',101,/100% ao ano/]]){b=base();Object.assign(b.jobs[0],{pay,every,amount:over});await assert.rejects(eco.configure(guild,b),message);b.jobs[0].amount=RULES.salary.max[pay][every];await eco.configure(guild,b);}
+  for(const [pay,every,over,message] of [['fixed','hour',209,/máximo é 208 mimos por hora/],['fixed','day',5001,/5\.000 mimos por dia/],['percent','day',1.1,/1% ao dia/],['percent','month',31,/30% ao mês/],['percent','year',101,/100% ao ano/]]){b=base();Object.assign(b.jobs[0],{pay,every,amount:over});await assert.rejects(eco.configure(guild,b),message);b.jobs[0].amount=RULES.salary.max[pay][every];await eco.configure(guild,b);}
   assert.deepEqual(eco.describe(guild).payMax,RULES.salary.max);
   b=base();Object.assign(b.jobs[0],{pay:'fixed',every:'day'});b.jobs[0].amount=60;await eco.configure(guild,b);assert.equal(eco.config('1').jobs[0].id,saved.id);
   const bad=async(change,pattern)=>{const x=base();change(x);await assert.rejects(eco.configure(guild,x),pattern);};
@@ -396,11 +396,11 @@ test('Pé de coelho: o preço salvo antigo sobe uma vez, e o novo não dá lucro
   const price=()=>eco.power('1','luck').price,client={guilds:{cache:new Collection([['1',guild],['2',{}]])}},boot=()=>{eco.start(client);eco.stop();};
   assert.equal(price(),24000);setup({powers:{luck:{on:false,price:300}}});assert.equal(price(),300);boot();assert.equal(price(),24000);assert.equal(eco.power('1','luck').on,false);
   setup({luckRepriced:true,pricesRevised:undefined,dailyRepriced:undefined,powers:{shield:{on:true,price:400},daily:{on:true,price:500},box:{on:true,price:250},luck:{on:true,price:900}}});boot();assert.deepEqual(['shield','daily','box','luck'].map(id=>eco.power('1',id).price),[1000,2000,350,900]);
-  setup({luckRepriced:true,pricesRevised:true,itemsRepriced:undefined,powers:{glove:{on:true,price:400},trap:{on:true,price:350}}});boot();assert.deepEqual(['glove','trap'].map(id=>eco.power('1',id).price),[1200,350]);boot();assert.equal(eco.power('1','trap').price,350);
+  setup({luckRepriced:true,pricesRevised:true,itemsRepriced:undefined,powers:{glove:{on:true,price:400},trap:{on:true,price:350}}});boot();assert.deepEqual(['glove','trap'].map(id=>eco.power('1',id).price),[1500,350]);boot();assert.equal(eco.power('1','trap').price,350);
   assert.equal(store.get('2').economy,undefined);
   const config=structuredClone(eco.describe(guild).config);config.powers.luck.price=900;await eco.configure(guild,config);boot();assert.equal(price(),900);
   // Melhor caso: um número na roleta com a maior aposta.
-  const bet=30000,L=RULES.luck,gain=(35*bet*(1+L.bonus/100)-36*(bet-Math.min(L.backMax,bet*L.back/100)))/37;assert.ok(gain>20000&&gain<POWERS.luck.price,String(gain));
+  const bet=30000,L=RULES.luck,gain=(35*bet*(1+L.bonus/100)-36*bet*(1-L.back/100))/37;assert.ok(gain>20000&&gain<POWERS.luck.price,String(gain));
 });
 test('itens novos: luva, armadilha, seguro e refresh',()=>{
   setup({jobs:[job('l','thief',{canRob:true,amount:1,every:'day'})]});const t=member('t','thief'),v=member('v');give('t',10000);give('v',10000);const buy=(m,id)=>eco.buyPower('1',m.id,id,POWERS[id].price,m);
@@ -508,7 +508,7 @@ test('limite semanal entre membros: 100 mil enviados e 150 mil recebidos, em /pa
   setup({interest:0});old('a');old('b');old('c');const s=member('s','merc');for(const u of ['a','b','c'])give(u,900000);const T=new EconomyUI(eco,store).trades;
   eco.pay('1','a','b',60000);const t=T.start('1','a','b');T.offerCoins(t,'a',40001);T.offerPieces(t,'b',[loot('b')]);await rejects(T.confirm(t,'a',t.rev,fetcher),/mandar mais 40000/);T.offerCoins(t,'a',40000);await T.confirm(t,'a',t.rev,fetcher);assert.equal(await T.confirm(t,'b',t.rev,fetcher),true);
   refuses(()=>eco.pay('1','a','c',1),/<@a> só pode mandar mais 0/);refuses(()=>eco.pay('1','c','b',50001),/<@b> só pode receber mais 50000/);eco.pay('1','c','b',50000);
-  refuses(()=>eco.addItem(guild,s,{name:'Doação',price:100001}),/100000/);const id=eco.addItem(guild,s,{name:'Quadro',price:50001});await rejects(eco.buyItem(guild,members.get('c'),id,50001),/mandar mais 50000/);await rejects(eco.buyItem(guild,members.get('a'),id,50001),/mandar mais 0/);
+  refuses(()=>eco.addItem(guild,s,{name:'Doação',price:500001}),/500000/);const id=eco.addItem(guild,s,{name:'Quadro',price:50001});await rejects(eco.buyItem(guild,members.get('c'),id,50001),/mandar mais 50000/);await rejects(eco.buyItem(guild,members.get('a'),id,50001),/mandar mais 0/);
   const left=cash('c');assert.equal(left,850000);now+=7*DAY;await eco.buyItem(guild,members.get('c'),id,50001);assert.equal(eco.inventory('1','c')[0].price,50001);assert.equal(eco.weekly('1','s','pay:received'),50001);
 });
 test('Líder do Bitcoin: cada mimo rende uma vez, e dar voltas com o dinheiro não gera nada',async()=>{
@@ -530,7 +530,7 @@ test('telas da troca: oferta pelo menu e pelo formulário, aviso de prejuízo, e
   const screen=()=>main.sent.at(-1)[1].components,id=action=>screen().flatMap(flat).find(x=>x.custom_id?.includes(':'+action))?.custom_id;
   const press=async(m,customId,extra={},kind='button')=>{const x=interaction(kind,m,{customId,...extra});await ui.handle(x.i);await trade.queue;return x.sent;};
   assert.match(validate((await press(c,id('itens')))[0][1].components),/outras duas pessoas/);await rejectsScreen(press(b,id('itens')),/não tem nada guardado/);
-  const pick=(await press(a,id('itens')))[0][1];assert.equal(pick.flags&64,64);const menu=pick.components.flatMap(flat).find(x=>x.type===3);assert.deepEqual(menu.options.map(o=>[o.label,o.description]),[['Missão rara','sugerido: a partir de 50.000'],['Luva de ladrão','sugerido: a partir de 960'],['*Espada*','sugerido: a partir de 800']]);
+  const pick=(await press(a,id('itens')))[0][1];assert.equal(pick.flags&64,64);const menu=pick.components.flatMap(flat).find(x=>x.type===3);assert.deepEqual(menu.options.map(o=>[o.label,o.description]),[['Missão rara','sugerido: a partir de 50.000'],['Luva de ladrão','sugerido: a partir de 1.200'],['*Espada*','sugerido: a partir de 800']]);
   await press(a,menu.custom_id,{values:['m',item]});assert.equal((await press(b,id('mimos')))[0][0],'modal');await press(b,id('mimos'),{fields:{getTextInputValue:()=>'10.000'}},'modal');
   let view=validate(screen());assert.match(view,/último andar[^]*400 mensagens[^]*sugerido: a partir de 50\.000/);assert.match(view,/Atenção, <@a>/);assert.doesNotMatch(view,/Empresário|Atenção, <@b>/);
   await press(b,id('mimos'),{fields:{getTextInputValue:()=>'51.000'}},'modal');assert.doesNotMatch(validate(screen()),/Atenção/);
@@ -552,15 +552,15 @@ test('/demitir: confirma antes, vence em um minuto, e libera a vaga e as missõe
   now+=DAY;rolls=[1996,0];talk(a);assert.ok(eco.special.rare('1','a'));rolls=[];
   [[,p]]=await run('slash',{commandName:'demitir'});await run('button',{customId:buttons(p)[0].custom_id});assert.ok(!a.roles.cache.has('work'));assert.match(validate((await run('slash',{commandName:'demitir'}))[0][1].components),/não tem nenhum emprego/);
 });
-test('limite de salário: 2.000 por dia somando os empregos, também nos que já existiam',()=>{
+test('limite de salário: 5.000 por dia somando os empregos, também nos que já existiam',()=>{
   const earn=(jobs,time,...roles)=>{setup({jobs,interest:0});const m=member('a',...roles);give('a',0);eco.sql('DELETE FROM paycheck').run();eco.account('1','a',m);now+=time;return eco.account('1','a',m).cash;};
-  assert.equal(earn([job('p','work',{amount:10000})],DAY,'work'),83*24);assert.equal(earn([job('p','work',{amount:10000,every:'day'})],DAY,'work'),2000);
-  const two=[job('p','work',{amount:83}),job('q','vip',{every:'day',amount:2000})],both=earn(two,DAY,'work','vip');assert.ok(both<=2000&&both>=1998,String(both));
+  assert.equal(earn([job('p','work',{amount:10000})],DAY,'work'),208*24);assert.equal(earn([job('p','work',{amount:10000,every:'day'})],DAY,'work'),5000);
+  const two=[job('p','work',{amount:208}),job('q','vip',{every:'day',amount:5000})],both=earn(two,DAY,'work','vip');assert.ok(both<=5000&&both>=4990,String(both));
   // Recebendo de hora em hora, o limite é o mesmo.
-  setup({jobs:two});const m=member('a','work','vip');give('a',0);eco.sql('DELETE FROM paycheck').run();eco.account('1','a',m);for(let n=0;n<24;n++){now+=HOUR;eco.account('1','a',m);}assert.ok(cash('a')<=2000&&cash('a')>1970,String(cash('a')));
-  assert.equal(eco.config('1').jobs[0].amount,83);
+  setup({jobs:two});const m=member('a','work','vip');give('a',0);eco.sql('DELETE FROM paycheck').run();eco.account('1','a',m);for(let n=0;n<24;n++){now+=HOUR;eco.account('1','a',m);}assert.ok(cash('a')<=5000&&cash('a')>4950,String(cash('a')));
+  assert.equal(eco.config('1').jobs[0].amount,208);
   // Um emprego pequeno ao lado de um grande continua rendendo.
-  const small=earn([job('p','work',{amount:1}),job('q','vip',{every:'day',amount:2000})],DAY,'work','vip');assert.ok(small>=1998&&small<=2000);
+  const small=earn([job('p','work',{amount:1}),job('q','vip',{every:'day',amount:5000})],DAY,'work','vip');assert.ok(small>=4990&&small<=5000);
 });
 // Empregos privilegiados
 const ALL=Object.fromEntries(Object.keys(JOBS).map(id=>[id,{on:true,roleId:null}]));
@@ -686,6 +686,40 @@ test('loterias das contas: acesso, prêmios separados e um anúncio só',async()
   assert.equal(cash('b'),199500+10100);assert.equal(cash('a'),182900+2010000);assert.deepEqual(L.levels.map((_,n)=>eco.lottery('1','a',n).pot),[20100,90900,301500,1005000,2000000]);
   const x=interaction('button',a,{customId:'eco:quick:3',channelId:'ch'});await ui.handle(x.i);assert.match(validate(x.sent[0][1].components),/Loteria Black[^]*Bilhete comprado/);assert.equal(eco.lottery('1','a',3).tickets.length,1);
 });
+test('ganhos por conta: daily, aposta máxima e envio semanal sobem, sem abrir brecha',()=>{
+  const a=member('a'),b=member('b'),level=(id,n)=>eco.tx(()=>{const w=eco.wallet('1',id);w.account=n;eco.save(w);}),avg=RULES.daily.reduce((n,x)=>n+x.chance*(x.min+x.max)/2000,0);give('a',3e6);give('b',3e6);
+  const best=[0,1.5,2,3,4];
+  for(const n of [0,1,2,3,4]){
+    level('a',n);now+=DAY;rolls=[0,300];assert.equal(eco.daily('1','a').amount,300*[1,2,4,6,10][n]);
+    refuses(()=>eco.bet('1','a',[1000,1500,2000,3000,5000][n]+1,'heads',a),/Você pode apostar até/);
+    if(n<4)refuses(()=>eco.pay('1','a','b',[100000,150000,200000,300000][n]+1),/mandar mais/);
+    // Os itens de daily se pagam em menos de seis meses, e o bilhete nunca dá lucro na média, nem para quem recebe numa troca.
+    if(n){const item=Object.values(POWERS).find(p=>p.family==='daily'&&p.shop===n);const days=item.price/(avg*RULES.dailyTimes[n]*(best[n]-1));assert.ok(days>100&&days<180,String(days));}
+  }
+  // O turbinado soma um prêmio da conta grátis.
+  eco.givePower('1','a','daily');now+=DAY;rolls=[0,300];assert.equal(eco.daily('1','a').amount,3300);
+  // Contas grátis só enchem os primeiros 150.000 do que uma Infinite recebe.
+  eco.countWeekly('1','a','pay:received',100000);eco.pay('1','b','a',50000);refuses(()=>eco.pay('1','b','a',1),/contas menores/);refuses(()=>eco.checkTable('1',['a','b'],1000),/contas menores/);
+  level('b',4);eco.pay('1','b','a',400000);refuses(()=>eco.pay('1','b','a',100000),/mandar mais 50000/);
+  // Cargo de apostador vezes a conta. O Pé de coelho vale só sobre os primeiros 30.000.
+  const id='g3';guild.roles.cache.set(id,role(id,'Grande Apostador'));setup({gamblerRoles:[null,null,id]});a.roles.cache.set(id,1);refuses(()=>eco.bet('1','a',150001,'heads',a),/150000/);
+  now+=5000;eco.givePower('1','a','luck');rolls=[1];assert.equal(eco.bet('1','a',150000,'heads',a).bonus,15000);now+=5000;eco.givePower('1','a','luck');rolls=[0];assert.equal(eco.bet('1','a',150000,'heads',a).back,10500);
+  const gain=(bet,times,chance)=>{const part=Math.min(bet,30000);return chance*(times-1)*(bet+part/2)-(1-chance)*(bet-part*.35);};for(const bet of [30000,90000,150000])for(const [times,chance] of [[2,.5],[36,1/37],[20,1/216]])assert.ok(gain(bet,times,chance)<POWERS.luck.price);
+});
+test('roubo de carteira cheia: 2%, multa maior, e limites do dia para a vítima e para o ladrão',()=>{
+  setup({interest:0,jobs:[job('l','thief',{canRob:true,every:'day'})]});const ts=['t','u','x','y','z','w'].map(id=>member(id,'thief')),[t,u]=ts;for(const m of ts)give(m.id,0);
+  const rob=(thief,to,...r)=>{now+=4*HOUR;rolls=r;const x=eco.rob('1',thief,to);rolls=[];return x;};now=(dayOf(now)+1)*DAY+3*HOUR;
+  give('v',40000);assert.equal(rob(t,'v',0,25).amount,1000);give('v',100000);assert.equal(rob(t,'v',0,10).amount,2000);
+  now=(dayOf(now)+1)*DAY+3*HOUR;give('v',3e6);assert.equal(rob(t,'v',0,10).amount,30000);give('o',3e6);now+=HOUR;refuses(()=>rob(t,'o',0,10),/Você já roubou o máximo/);
+  // Bomba e roubo dividem os mesmos 60.000.
+  assert.equal(eco.bomb('1','v').lost,30000);refuses(()=>rob(u,'v',0,10),/já perdeu o máximo/);
+  now=(dayOf(now)+1)*DAY+3*HOUR;give('v',3e6);eco.givePower('1','v','seguranca');assert.equal(rob(u,'v',0,10).amount,7500);
+  // Escudo cobre 2.000; Luva leva até 10.000; quem falha paga metade, e a vítima só fica com a multa comum.
+  give('p',3e6);eco.givePower('1','p','shield');assert.equal(rob(ts[2],'p',0,10).amount,28000);give('q',100000);eco.givePower('1','q','shield');refuses(()=>rob(ts[3],'q'),/Escudo/);
+  give('r',3e6);eco.givePower('1','y','glove');assert.equal(rob(ts[3],'r',94,10).amount,10000);
+  now=(dayOf(now)+1)*DAY+3*HOUR;give('s',3e6);give('z',100000);let r=rob(ts[4],'s',99);assert.deepEqual([r.amount,r.got,cash('z'),cash('s')],[15000,500,85000,3000500]);
+  eco.givePower('1','s','trap');r=rob(ts[4],'s',99);assert.deepEqual([r.amount,r.got,r.trapped],[45000,1500,true]);
+});
 test('loteria antiga: vira a normal, com os bilhetes e o prêmio guardados',()=>{
   const file=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'loteria-')),'e.sqlite'),{DatabaseSync}=require('node:sqlite'),old=new DatabaseSync(file);
   old.exec(`CREATE TABLE lottery(guild TEXT PRIMARY KEY,pot INTEGER NOT NULL,draw_at INTEGER NOT NULL,channel TEXT,last TEXT);
@@ -749,11 +783,11 @@ test('21 entre pessoas conta no limite semanal e não conta para o cargo de apos
   await play([34,35,0]);assert.equal(eco.weekly('1','b','pay:sent'),2000);await play([34,9]);assert.deepEqual([cash('a'),cash('b')],[5500,2000]);
   assert.deepEqual([eco.weekly('1','b','pay:sent'),eco.weekly('1','a','pay:received')],[2500,2500]);
   await play([34,38]);assert.deepEqual([cash('a'),cash('b')],[4500,1000]);assert.deepEqual([eco.weekly('1','b','pay:sent'),eco.weekly('1','a','pay:sent')],[2500,0]);
-  eco.countWeekly('1','b','pay:sent',RULES.weekTransfer.sent-3499);
+  eco.countWeekly('1','b','pay:sent',RULES.weekTransfer.sent[0]-3499);
   assert.match(validate((await play()).sent[0][1].components),/só pode mandar mais 999/);assert.deepEqual([cash('a'),cash('b')],[4500,1000]);
   // Contra a Kiana segue livre.
   const T=table();await T.open(b,1000);await T.press(b,'start');assert.ok(['playing','done'].includes(T.seen.game.state));
-  const c=member('c');give('c',1000);eco.countWeekly('1','a','pay:received',RULES.weekTransfer.received-3000);
+  const c=member('c');give('c',1000);eco.countWeekly('1','a','pay:received',RULES.weekTransfer.received[0]-3000);
   const F=table();await F.open(c,1000);assert.match(validate((await F.press(a,'join')).sent[0][1].components),/só pode receber mais 500/);
 });
 test('roleta e caça-níquel nas telas: pedido inválido explica, e só quem apostou repete',async()=>{
