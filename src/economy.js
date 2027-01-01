@@ -23,7 +23,9 @@ const RULES={
     {id:'black',limit:3500000,yieldUpTo:300000,extra:2.5},
     {id:'infinite',limit:5000000,yieldUpTo:400000,extra:3.5}
   ],maxRate:4,vault:10000,maxVaults:10,maxIdleDays:30},
-  bomb:{percent:5,max:500},
+  // Carteira pequena perde 5%, até 500. Da grande vão 3%, até 60.000 por bomba e por dia.
+  // insured: quanto o Seguro de bomba cobre em cada uma.
+  bomb:{percent:5,max:500,rich:3,richMax:60000,insured:2000},
   // Quem lucra goal em apostas ganha o cargo, que sobe a aposta máxima. Do menor para o maior.
   bet:{max:1000,cooldown:5000,tiers:[
     {name:'Apostador',goal:50000,max:5000},
@@ -45,8 +47,9 @@ const RULES={
   // rare: uma caixa em mil traz o Pé de coelho.
   box:{rare:1000,nothing:30,power:20,jackpot:5,jackpotPrize:1000,min:50,max:400},
   // crates: nada ou o prêmio grande, em %; o resto são mimos, de min a max vezes o preço de fábrica.
-  // Só a Caixa de luxo traz Pé de coelho. Todas devolvem em média cerca de 80% do preço.
-  crates:{nothing:20,jackpot:5,luck:10,luxo:{min:.2,max:.6},others:{min:.4,max:.9}},
+  // item: dos prêmios em mimos, quantos pontos vêm com um usável da mesma loja junto.
+  // Só a Caixa de luxo traz Pé de coelho. Contando os itens, todas devolvem em média de 80% a 90% do preço.
+  crates:{nothing:10,item:30,luxo:{luck:12,jackpot:6,min:.1,max:.4},others:{luck:0,jackpot:8,min:.25,max:.6}},
   missions:{bonus:100},
   maxPrice:10000000,
   // Quanto cada pessoa pode mandar, e quanto pode receber, de outros membros por semana: /pay, trocas e lojas de mercadores.
@@ -82,7 +85,7 @@ const POWERS={
   // bomba e roubo, % a menos de perda; cofre, espaço no banco; xp, % a mais.
   // Agenda e renda se pagam em 4 a 7 meses de uso diário.
   luxo:{price:10000,shop:1,family:'caixa',value:60000,instant:true},
-  agenda:{price:120000,shop:1,family:'agenda',value:1000,forever:true},
+  agenda:{price:120000,shop:1,family:'agenda',value:2000,slots:1,forever:true},
   reforcado:{price:60000,shop:1,family:'daily',value:1.5,forever:true},
   poupanca:{price:45000,shop:1,family:'renda',value:300,forever:true},
   capacete:{price:30000,shop:1,family:'bomba',value:25,forever:true},
@@ -90,7 +93,7 @@ const POWERS={
   cofregold:{price:60000,shop:1,family:'cofre',value:50000,forever:true},
   xpgold:{price:50000,shop:1,family:'xp',value:10,forever:true},
   caixaplatinum:{price:30000,shop:2,family:'caixa',value:180000,instant:true},
-  agendaplatinum:{price:250000,shop:2,family:'agenda',value:1800,forever:true},
+  agendaplatinum:{price:250000,shop:2,family:'agenda',value:4000,slots:2,forever:true},
   diario:{price:200000,shop:2,family:'daily',value:2,forever:true},
   renda:{price:200000,shop:2,family:'renda',value:1200,forever:true},
   colete:{price:90000,shop:2,family:'bomba',value:50,forever:true},
@@ -98,7 +101,7 @@ const POWERS={
   cofreplatinum:{price:200000,shop:2,family:'cofre',value:200000,forever:true},
   xpplatinum:{price:150000,shop:2,family:'xp',value:25,forever:true},
   caixablack:{price:100000,shop:3,family:'caixa',value:600000,instant:true},
-  agendablack:{price:450000,shop:3,family:'agenda',value:2800,forever:true},
+  agendablack:{price:450000,shop:3,family:'agenda',value:7000,slots:3,forever:true},
   dailyblack:{price:400000,shop:3,family:'daily',value:3,forever:true},
   fundo:{price:1000000,shop:3,family:'renda',value:5000,forever:true},
   radar:{price:500000,shop:3,family:'radar',value:2,forever:true},
@@ -106,13 +109,35 @@ const POWERS={
   seguranca:{price:500000,shop:3,family:'roubo',value:75,forever:true},
   cofreblack:{price:500000,shop:3,family:'cofre',value:500000,forever:true},
   caixainfinite:{price:300000,shop:4,family:'caixa',value:1800000,instant:true},
-  agendainfinite:{price:800000,shop:4,family:'agenda',value:4000,forever:true},
+  agendainfinite:{price:800000,shop:4,family:'agenda',value:12000,slots:4,forever:true},
   dailyinfinite:{price:700000,shop:4,family:'daily',value:4,forever:true},
   holding:{price:2000000,shop:4,family:'renda',value:10000,forever:true},
   satelite:{price:1500000,shop:4,family:'radar',value:3,forever:true},
   seguro:{price:1000000,shop:4,family:'bomba',value:100,forever:true},
   guardacostas:{price:1200000,shop:4,family:'roubo',value:90,forever:true},
   cofreinfinite:{price:900000,shop:4,family:'cofre',value:1000000,forever:true},
+  // Usáveis das lojas das contas, também em ordem de shop. O bilhete custa mais do que rende a mais, em média;
+  // o resto tem limite por semana. passe, missões completadas; bilhete e turbo, multiplicador; blindagem, horas.
+  passegold:{price:1000,shop:1,use:true,family:'passe',value:1,ms:null,week:2,hold:1},
+  bilhetegold:{price:1200,shop:1,use:true,family:'bilhete',value:3,ms:null,hold:1},
+  turbogold:{price:600,shop:1,use:true,family:'turbo',value:2,ms:3*HOUR,week:3,hold:1},
+  elixirgold:{price:2000,shop:1,use:true,family:'elixir',value:2,ms:4*HOUR,week:2,hold:1},
+  blindagemgold:{price:2500,shop:1,use:true,family:'blindagem',value:24,ms:24*HOUR,week:1,hold:1},
+  passeplatinum:{price:1800,shop:2,use:true,family:'passe',value:2,ms:null,week:2,hold:1},
+  bilheteplatinum:{price:2300,shop:2,use:true,family:'bilhete',value:5,ms:null,hold:1},
+  turboplatinum:{price:1100,shop:2,use:true,family:'turbo',value:3,ms:3*HOUR,week:3,hold:1},
+  elixirplatinum:{price:4000,shop:2,use:true,family:'elixir',value:2.5,ms:6*HOUR,week:2,hold:1},
+  blindagemplatinum:{price:4000,shop:2,use:true,family:'blindagem',value:36,ms:36*HOUR,week:1,hold:1},
+  passeblack:{price:2600,shop:3,use:true,family:'passe',value:3,ms:null,week:2,hold:1},
+  bilheteblack:{price:4000,shop:3,use:true,family:'bilhete',value:8,ms:null,hold:1},
+  turboblack:{price:2200,shop:3,use:true,family:'turbo',value:5,ms:3*HOUR,week:3,hold:1},
+  elixirblack:{price:9000,shop:3,use:true,family:'elixir',value:3,ms:8*HOUR,week:2,hold:1},
+  blindagemblack:{price:6500,shop:3,use:true,family:'blindagem',value:48,ms:48*HOUR,week:1,hold:1},
+  passeinfinite:{price:4000,shop:4,use:true,family:'passe',value:5,ms:null,week:2,hold:1},
+  bilheteinfinite:{price:6200,shop:4,use:true,family:'bilhete',value:12,ms:null,hold:1},
+  turboinfinite:{price:3800,shop:4,use:true,family:'turbo',value:8,ms:3*HOUR,week:3,hold:1},
+  elixirinfinite:{price:20000,shop:4,use:true,family:'elixir',value:4,ms:12*HOUR,week:2,hold:1},
+  blindageminfinite:{price:10000,shop:4,use:true,family:'blindagem',value:72,ms:72*HOUR,week:1,hold:1},
   box:{price:350,instant:true}
 };
 // O nome de cada conta, que é também o da loja dela.
@@ -130,7 +155,9 @@ const MISSIONS={
   // Cada meta tem o seu prêmio, de 200 a 800: quanto mais difícil, mais paga.
   messages:{goals:[20,30,50],rewards:[300,450,700]},
   voice:{goals:[20,30,60],rewards:[350,500,800]},
-  daily:{goals:[1],rewards:[200]},deposit:{goals:[1],rewards:[200]},rep:{goals:[1],rewards:[250]},bet:{goals:[1],rewards:[250]}
+  daily:{goals:[1],rewards:[200]},deposit:{goals:[1],rewards:[200]},rep:{goals:[1],rewards:[250]},bet:{goals:[1],rewards:[250]},
+  // Só aparecem nas missões extras da Agenda.
+  wager:{goals:[1000,3000],rewards:[300,500]},games:{goals:[5,10],rewards:[300,450]},buy:{goals:[1],rewards:[250]}
 };
 const PAY={fixed:['hour','day'],percent:['day','month','year']};
 const DAYS={day:1,month:30,year:365},PAY_NAMES={fixed:{hour:' mimos por hora',day:' mimos por dia'},percent:{day:'% ao dia',month:'% ao mês',year:'% ao ano'}};
@@ -305,7 +332,7 @@ class Economy{
     this.special.places.set(key,message.channelId);
     this.tx(()=>{
       const w=this.open(guild,user,message.member);
-      if(earns&&cfg.messageMax>0){const coins=this.random(1,cfg.messageMax+1);w.cash+=coins+this.special.starBonus(guild,user,coins);}
+      if(earns&&cfg.messageMax>0){const coins=this.random(1,cfg.messageMax+1);w.cash+=coins*Math.max(1,this.best(guild,user,'turbo'))+this.special.starBonus(guild,user,coins);}
       if(counts)this.advance(w,'messages');
       this.save(w);
     });
@@ -327,7 +354,7 @@ class Economy{
     }
     // O bônus da Estrela pede três pessoas: com uma segunda conta não basta.
     const members=[...rooms.values()].filter(list=>list.length>1).flat(),crowd=new Set([...rooms.values()].filter(list=>list.length>2).flat());
-    if(members.length)this.tx(()=>{for(const member of members){const w=this.open(guild.id,member.id,member);w.cash+=cfg.voice+(crowd.has(member)?this.special.starBonus(guild.id,member.id,cfg.voice):0);this.advance(w,'voice');this.save(w);}});
+    if(members.length)this.tx(()=>{for(const member of members){const w=this.open(guild.id,member.id,member);w.cash+=cfg.voice*Math.max(1,this.best(guild.id,member.id,'turbo'))+(crowd.has(member)?this.special.starBonus(guild.id,member.id,cfg.voice):0);this.advance(w,'voice');this.save(w);}});
   }
   levelUp(guild,user,before,after){
     if(!this.enabled(guild)||after<=before)return 0;
@@ -341,9 +368,11 @@ class Economy{
       if(w.daily_day===today)fail('Você já pegou o prêmio de hoje. Volte {when}.',{when:'<t:'+nextDay(now)/1000+':R>'});
       w.daily_day=today;
       let roll=this.random(1000);
-      const {min,max}=RULES.daily.find(tier=>(roll-=tier.chance)<0),times=Math.max(this.hasPower(guild,user,'daily')?2:1,this.best(guild,user,'daily')),boosted=times>1,amount=Math.floor(this.random(min,max+1)*times);
+      const {min,max}=RULES.daily.find(tier=>(roll-=tier.chance)<0),usual=Math.max(this.hasPower(guild,user,'daily')?2:1,this.best(guild,user,'daily')),ticket=this.best(guild,user,'bilhete'),times=Math.max(usual,ticket),amount=Math.floor(this.random(min,max+1)*times);
+      // O bilhete só é gasto quando vale mais do que a pessoa já tem.
+      if(ticket>usual)this.takePower(guild,user,this.owned(guild,user,'bilhete').find(p=>p.value===ticket).id);
       w.cash+=amount;this.advance(w,'daily');this.save(w);
-      return {amount,boosted};
+      return {amount,times};
     });
   }
 
@@ -353,6 +382,9 @@ class Economy{
     const seed=Number(BigInt(/^\d+$/.test(guild)?guild:0)%9973n)+day,extra=['daily','deposit','rep'][seed%3];
     // Cada Refresh traz outras três. A terceira é sempre algo que ainda dá para fazer no mesmo dia, e nunca repete a anterior.
     const fresh=user?this.refreshes(guild,user,day):0,again=extra==='deposit'?['deposit','bet']:['bet','deposit'],kinds=['messages','voice',fresh?again[fresh%2]:extra];
+    // As extras da Agenda. Depois de um Refresh, só o que dá para fazer mais de uma vez por dia.
+    const slots=user?Math.max(0,...this.owned(guild,user,'agenda').map(p=>p.slots)):0,more=(fresh?['deposit','bet','wager','games','buy']:['daily','deposit','rep','bet','wager','games','buy']).filter(kind=>!kinds.includes(kind));
+    for(let n=0;n<slots;n++)kinds.push(more[(seed+fresh+n)%more.length]);
     return kinds.map((kind,i)=>{const {goals,rewards}=MISSIONS[kind],n=(seed+i+fresh)%goals.length;return {kind,goal:goals[n],reward:rewards[n]};});
   }
   // Quantas vezes a pessoa trocou as missões do dia.
@@ -373,13 +405,26 @@ class Economy{
     return {list,all:list.every(m=>m.progress>=m.goal),reset:nextDay(this.clock()),bonus:Math.max(RULES.missions.bonus,this.refreshes(guild,user,day)?0:this.best(guild,user,'agenda'))};
   }
   // Roda dentro de uma transação; o prêmio cai na hora em que a missão completa.
-  advance(w,kind){
-    this.special.step(w,kind);
+  // Completa na hora as missões que mais pagam, com o melhor passe guardado.
+  useMissionPass(guild,user,member){
+    return this.tx(()=>{
+      const pass=this.owned(guild,user,'passe').sort((a,b)=>b.value-a.value)[0];if(!pass)fail('Você não tem um passe de missão guardado.');
+      const day=dayOf(this.clock()),w=this.open(guild,user,member),done=this.missions(guild,user).list.filter(m=>m.progress<m.goal).sort((a,b)=>b.reward-a.reward).slice(0,pass.value),before=w.cash;
+      if(!done.length)fail('Você já completou as missões de hoje.');
+      this.takePower(guild,user,pass.id);
+      for(const m of done)this.progress(w,m.kind,m.goal-m.progress,day);
+      this.save(w);return {n:done.length,coins:w.cash-before};
+    });
+  }
+  advance(w,kind){this.special.step(w,kind);this.progress(w,kind);}
+  // As jogadas contam para as missões de apostar, jogar e, sozinho, para o total apostado.
+  played(w,amount){this.advance(w,'bet');this.progress(w,'games');if(amount)this.progress(w,'wager',amount);}
+  progress(w,kind,by=1){
     const day=dayOf(this.clock()),mission=this.missionsFor(w.guild,day,w.user).find(m=>m.kind===kind);if(!mission)return;
     const row=this.sql('SELECT progress FROM mission WHERE guild=? AND user=? AND day=? AND kind=?').get(w.guild,w.user,day,kind)?.progress||0;
-    if(row>=mission.goal)return;
-    this.sql('INSERT INTO mission VALUES(?,?,?,?,1) ON CONFLICT(guild,user,day,kind) DO UPDATE SET progress=progress+1').run(w.guild,w.user,day,kind);
-    if(row+1<mission.goal)return;
+    if(row>=mission.goal)return;by=Math.min(by,mission.goal-row);
+    this.sql('INSERT INTO mission VALUES(?,?,?,?,?) ON CONFLICT(guild,user,day,kind) DO UPDATE SET progress=progress+excluded.progress').run(w.guild,w.user,day,kind,by);
+    if(row+by<mission.goal)return;
     const {all,bonus}=this.missions(w.guild,w.user);w.cash+=mission.reward+(all?bonus:0);
   }
   rep(guild,user){if(this.enabled(guild))this.tx(()=>{const w=this.open(guild,user);this.advance(w,'rep');this.save(w);});}
@@ -492,7 +537,7 @@ class Economy{
     const result=this.tx(()=>{
       const w=this.open(guild,user,member);this.debit(w,amount);
       const {pay:prize,...rest}=play(),{bonus,back}=this.useLuck(w,amount,prize),pay=prize+bonus;
-      w.cash+=pay+back;this.advance(w,'bet');this.special.bet(w,amount,pay+back);this.save(w);this.countBet(guild,user,pay+back-amount);return {...rest,pay,amount,bonus,back,cash:w.cash};
+      w.cash+=pay+back;this.played(w,amount);this.special.bet(w,amount,pay+back);this.save(w);this.countBet(guild,user,pay+back-amount);return {...rest,pay,amount,bonus,back,cash:w.cash};
     });
     this.lastBet.set(key,now);return result;
   }
@@ -538,7 +583,7 @@ class Economy{
       const held=this.sql('SELECT amount FROM stake WHERE guild=? AND user=?').get(guild,user);
       if(!held)return [user,{pay:0,bonus:0,back:0}];
       const w=this.open(guild,user),{bonus,back}=this.useLuck(w,held.amount,amount),pay=amount+bonus;
-      w.cash+=pay+back;this.advance(w,'bet');
+      w.cash+=pay+back;this.played(w,solo?held.amount:0);
       // Mesa em grupo não conta para o Cassino, a missão rara nem o cargo de apostador: dá para combinar o resultado.
       if(solo){this.special.bet(w,held.amount,pay+back);this.countBet(guild,user,pay+back-held.amount);}
       else if(winners&&losers)this.countWeekly(guild,user,amount?'pay:received':'pay:sent',Math.floor(held.amount*(amount?losers:winners)/shares));
@@ -556,10 +601,12 @@ class Economy{
     if(!this.enabled(guild))return {lost:0,insured:false};
     return this.tx(()=>{
       if(this.special.is(guild,user,'bombs'))return {lost:0,insured:false};
-      const w=this.open(guild,user),full=Math.min(RULES.bomb.max,Math.floor(w.cash*RULES.bomb.percent/100)),less=this.best(guild,user,'bomba'),lost=less===100?full:Math.ceil(full*(100-less)/100);
+      const w=this.open(guild,user),B=RULES.bomb,today='bomb:'+dayOf(this.clock()),full=Math.max(Math.min(B.max,Math.floor(w.cash*B.percent/100)),Math.min(B.richMax,Math.floor(w.cash*B.rich/100))),less=this.best(guild,user,'bomba'),lost=less===100?full:Math.min(Math.ceil(full*(100-less)/100),Math.max(0,B.richMax-this.weekly(guild,user,today)));
       const always=less===100,insured=lost>0&&(always||this.hasPower(guild,user,'insurance'));
-      if(insured){if(!always)this.usePower(guild,user,'insurance');}else{w.cash-=lost;this.special.flow(guild,'bombs',user,lost);}
-      this.save(w);return {lost:insured?0:lost,insured};
+      if(insured&&!always)this.usePower(guild,user,'insurance');
+      const paid=always?0:Math.max(0,lost-(insured?B.insured:0));
+      if(paid){w.cash-=paid;this.countWeekly(guild,user,today,paid);this.special.flow(guild,'bombs',user,paid);}
+      this.save(w);return {lost:paid,insured};
     });
   }
   canRob(guild,member){return this.special.is(guild,member.id,'boss')||this.jobsOf(guild,member).some(job=>job.canRob);}
@@ -571,6 +618,7 @@ class Economy{
       const thief=this.open(guild,user,member),victim=this.open(guild,victimId),at=ms=>'<t:'+Math.ceil(ms/1000)+':R>';
       if(now<thief.rob_at+R.cooldown)fail('Você ainda está se escondendo. Tente de novo {when}.',{when:at(thief.rob_at+R.cooldown)});
       if(this.hasPower(guild,victimId,'shield'))fail('Essa pessoa está com um Escudo contra roubo.');
+      if(this.best(guild,victimId,'blindagem'))fail('Essa pessoa está com uma Blindagem.');
       if(this.special.is(guild,victimId,'sheriff'))fail('Ninguém rouba o Delegado.');
       const own=this.special.of(guild,user),boss=own?.job==='boss'?own:null,room=boss?this.special.room(boss):Infinity;
       if(room<=0)fail('Você já roubou o máximo de hoje.');
@@ -597,8 +645,11 @@ class Economy{
 
   // Poderes
   powerUntil(guild,user,power){return this.sql('SELECT until FROM power WHERE guild=? AND user=? AND power=?').get(guild,user,power)?.until||0;}
-  // O melhor item para sempre que a pessoa tem de um tipo, ou 0.
-  best(guild,user,family){return Math.max(0,...this.activePowers(guild,user).map(p=>POWERS[p.power]).filter(p=>p.forever&&p.family===family).map(p=>p.value));}
+  // Os itens das lojas das contas que a pessoa tem de um tipo, e o valor do melhor, ou 0.
+  owned(guild,user,family){return this.activePowers(guild,user).map(p=>({id:p.power,...POWERS[p.power]})).filter(p=>p.family===family);}
+  best(guild,user,family){return Math.max(0,...this.owned(guild,user,family).map(p=>p.value));}
+  xpTimes(guild,user){return this.enabled(guild)?Math.max(this.hasPower(guild,user,'xp')?2:1,1+this.best(guild,user,'xp')/100,this.best(guild,user,'elixir')):1;}
+  bombProof(guild,user){return this.hasPower(guild,user,'bomb')||this.enabled(guild)&&this.best(guild,user,'blindagem')>0;}
   // A conta que abre a loja do item. Se o administrador desligou essa conta, vale a próxima à venda, ou a maior que houver.
   shopNeeds(guild,shop){const on=RULES.bank.accounts.map((a,n)=>this.power(guild,a.id).on?n+1:0).filter(Boolean);return on.find(n=>n>=shop)??on.at(-1)??0;}
   shopOpen(w,shop){return w.account>=Math.min(shop,this.shopNeeds(w.guild,shop));}
@@ -625,7 +676,8 @@ class Economy{
       return this.nextAccount(w)===id?null:{key:'As contas são compradas em ordem, uma de cada vez.',vars:{},locked:true};
     }
     if(POWERS[id].forever&&this.hasPower(guild,user,id))return {key:'Você já tem esse item, e ele é para sempre.',vars:{}};
-    const {shop,family,value,forever}=POWERS[id];
+    const {shop,family,value,forever,use}=POWERS[id];
+    if(use&&POWERS[id].ms&&this.best(guild,user,family)>value)return {key:'Você já tem um item melhor que esse.',vars:{}};
     if(forever&&this.best(guild,user,family)>=value)return {key:'Você já tem um item melhor que esse.',vars:{}};
     if(shop&&!this.shopOpen(this.wallet(guild,user),shop))return {key:'Só quem tem a Conta {name} ou uma maior pode comprar.',vars:{name:SHOPS[this.shopNeeds(guild,shop)-1]},locked:true};
     if(POWERS[id].forever)return null;
@@ -666,17 +718,21 @@ class Economy{
       else if(id==='box')Object.assign(result,this.openBox(w));
       else result.until=this.givePower(guild,user,id);
       if(POWERS[id].week)this.countWeekly(guild,user,'buy:'+id);
-      this.special.spend(w,price,id);
+      this.special.spend(w,price,id);this.progress(w,'buy');
       this.save(w);result.cash=w.cash;return result;
     });
   }
   openCrate(w,id){
-    const B=RULES.crates,{price,value}=POWERS[id],own=B[id]||B.others,luck=B[id]?B.luck:0,roll=this.random(100);
+    const B=RULES.crates,{price,value}=POWERS[id],own=B[id]||B.others,{luck,jackpot}=own,roll=this.random(100);
     if(roll<B.nothing)return {prize:'nothing'};
     // Quem já tem um Pé de coelho guardado recebe mimos no lugar.
     if(roll<B.nothing+luck&&!this.full(w.guild,w.user,'luck'))return {prize:'power',power:'luck',until:this.givePower(w.guild,w.user,'luck')};
-    const coins=roll>=100-B.jackpot?value:this.random(Math.round(price*own.min),Math.round(price*own.max)+1);
-    w.cash+=coins;return {prize:'coins',coins};
+    if(roll>=100-jackpot){w.cash+=value;return {prize:'coins',coins:value};}
+    const coins=this.random(Math.round(price*own.min),Math.round(price*own.max)+1);w.cash+=coins;
+    // O item não conta na semana, mas não passa do máximo que dá para guardar. Sem espaço, vêm só os mimos.
+    const options=Object.keys(POWERS).filter(x=>POWERS[x].use&&POWERS[x].shop===POWERS[id].shop&&!this.full(w.guild,w.user,x));
+    if(roll<B.nothing+luck||roll>=B.nothing+luck+B.item||!options.length)return {prize:'coins',coins};
+    const item=options[this.random(options.length)];this.givePower(w.guild,w.user,item);return {prize:'coins',coins,item};
   }
   openBox(w){
     const B=RULES.box,rare=this.random(B.rare)===B.rare-1,roll=this.random(100);
@@ -824,6 +880,7 @@ class Economy{
         // O que um mercador vende só muda de mãos, então não conta para o Magnata.
         if(item.seller){const s=this.open(guild.id,item.seller);s.cash+=price;this.special.arrived(s,price);this.save(s);}
         else this.special.spend({guild:guild.id,user:member.id},price);
+        const buyer=this.open(guild.id,member.id);this.progress(buyer,'buy');this.save(buyer);
         return {item,until,cash:this.wallet(guild.id,member.id).cash};
       });
     }finally{this.busy.delete(key);}
